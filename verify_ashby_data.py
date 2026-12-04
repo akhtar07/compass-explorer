@@ -69,13 +69,6 @@ for r in R:
         if r['K'] is not None: chk(close(r['K'], K, 0.006) and close(r['G'], G, 0.006), f'{i} K/G')
         else: chk(K is None or G is None or not (0 < K < 1000 and 0 < G < 1000), f'{i} admissible JARVIS tensor was dropped')
     if r['K'] is not None:
-        from pymatgen.core import Composition
-        fc = Composition(r['formula']).fractional_composition
-        kk = [(float(x), Element(str(el_)).bulk_modulus) for el_, x in fc.items()]
-        if any(k is None for _, k in kk): chk(r['kflag'] is None, f'{i} kflag without element K')
-        else:
-            kr = 1 / sum(x / float(k) for x, k in kk); kv = sum(x * float(k) for x, k in kk)
-            chk((r['kflag'] is not None) == (not (kr / 3 <= r['K'] <= 3 * kv)), f'{i} kflag')
         K, G = r['K'], r['G']
         chk(close(r['E'], 9 * K * G / (3 * K + G), 0.02 + 1e-3 * r['E']), f'{i} E')
         chk(-1 < r['nu'] < 0.5, f'{i} nu range')
@@ -88,13 +81,48 @@ for r in R:
     else: bad.append(f'{i} missing from binaries_all')
 print(f'compounds: {len(R)} rows checked against raw + binaries_all')
 
+# ---- plausibility status, recomputed independently from the stated rules
+from pymatgen.core import Composition
+RU = C['meta']['rules']
+def emod(e, kind):
+    v = getattr(Element(e), kind); return None if v is None else float(v)
+EL_K = [emod(e, 'bulk_modulus') for e in {x for p in pairs for x in (p['A'], p['B'])}]
+chk(abs(RU['K_FLOOR'] - min(v for v in EL_K if v is not None)) < 1e-9, 'K floor')
+T = [r for r in R if r['K'] is not None]
+own = {}
+for r in T:
+    comp = Composition(r['formula']); fails = 0; made = 0
+    for col, kind in (('K', 'bulk_modulus'), ('G', 'rigidity_modulus')):
+        m = {str(e): emod(str(e), kind) for e in comp.elements}
+        if None in m.values(): continue
+        made += 1; x = {str(e): comp.get_atomic_fraction(e) for e in comp.elements}
+        reuss = 1 / sum(x[e] / m[e] for e in m); voigt = sum(x[e] * m[e] for e in m)
+        fails += not (reuss / RU['KF'] <= r[col] <= RU['KF'] * voigt)
+    fails += r['K'] < RU['K_FLOOR']; fails += r['G'] / r['K'] < RU['GK_MIN']
+    own[r['id']] = (fails, made)
+grp = {}
+for r in T: grp.setdefault((r['pair'], Composition(r['formula']).reduced_formula, r['sg']), []).append(r)
+for r in T:
+    fails, made = own[r['id']]
+    for t in grp[(r['pair'], Composition(r['formula']).reduced_formula, r['sg'])]:
+        if t['src'] == r['src']: continue
+        made += 1
+        if max(t['K'] / r['K'], r['K'] / t['K'], t['G'] / r['G'], r['G'] / t['G']) > RU['TWIN'] and not (own[t['id']][0] and not own[r['id']][0]):
+            fails += 1; break
+    exp = 'flag' if fails else 'ok' if made else 'unchecked'
+    chk(r['chk'] == exp, f"{r['id']} status {r['chk']} vs {exp}")
+    chk((r['kflag'] is not None) == (exp == 'flag'), f"{r['id']} kflag text")
+for r in R:
+    if r['K'] is None: chk(r['chk'] is None and r['kflag'] is None, f"{r['id']} status without tensor")
+print(f'plausibility status: {len(T)} tensors recomputed')
+
 # ---- dft_by_system elastic reference must be a shipped admissible compound, values identical
 byid = {r['id']: r for r in R}
 DS = json.load(open(D / 'dft_by_system.json')); ne = 0
 for k, v in DS.items():
     e = v.get('elastic')
     if not e: continue
-    ne += 1; r = byid.get(e['id']); chk(r is not None and r['K'] is not None and r['pair'] == k, f'{k} elastic ref {e["id"]}')
+    ne += 1; r = byid.get(e['id']); chk(r is not None and r['K'] is not None and r['pair'] == k and r['chk'] == 'ok', f'{k} elastic ref {e["id"]}')
     if r: chk(close(e['bulk_GPa'], r['K'], 0.05 + 1e-9) and close(e['young_GPa'], r['E'], 0.05 + 1e-9) and close(e['rho'], r['rho'], 5e-4 + 1e-9), f'{k} elastic values')
 print(f'dft_by_system: {ne} elastic references checked')
 
@@ -115,12 +143,20 @@ for s, r in E.items():
     chk(close(r['cte'], None if cte is None else float(cte) * 1e6, 1e-6), f'{s} cte')
     chk(close(r['nu'], el.poissons_ratio, 1e-9), f'{s} nu')
     chk(r['block'] == el.block, f'{s} block')
-P = {x['symbol']: x for x in csv.DictReader(open(RAW / 'prices/wikipedia_prices_oldid1387559755.csv'))}
-for s, r in E.items():
-    if s not in P: chk(r['price'] is None, f'{s} price without source'); continue
-    t = P[s]['price_USD_per_kg'].replace('–', '-'); lo, _, hi = t.partition('-')
-    ref = (float(lo) + float(hi)) / 2 if hi else float(lo)
-    chk(close(r['price'], ref, 1e-9) and r['price_year'] == int(P[s]['year']), f'{s} price')
+import re
+wt = (RAW / 'prices/wikipedia_prices_oldid1387559755.wikitext').read_text()
+P = {}
+for blk in wt.split('\n|-'):
+    line = next((l for l in blk.split('\n') if re.match(r'^\|\s*\d+\s*\|\|', l)), None)
+    if line is None: continue
+    cells = [c.strip() for c in line.lstrip('|').split('||')]
+    if len(cells) < 8 or not cells[0].isdigit() or cells[1] in P: continue
+    nums = re.findall(r'val\|([0-9.]+)', cells[5]); yr = cells[7][:4]
+    if nums and yr.isdigit(): P[cells[1]] = ([float(n) for n in nums], int(yr))
+for s_, r in E.items():
+    if s_ not in P: chk(r['price'] is None, f'{s_} price without source'); continue
+    v, yr = P[s_]
+    chk(abs(r['price'] - sum(v) / len(v)) <= 1e-6 * r['price'] and r['price_year'] == yr, f'{s_} price {r["price"]} vs {v} {yr}')
 print(f'elements: {len(E)} checked via pymatgen Element API + price snapshot')
 
 # ---- site elemental layer equals the cited values; props are exact min/max/mean
@@ -136,6 +172,9 @@ for p in pairs:
         chk(pr == {'min': round(min(a, b), 3), 'max': round(max(a, b), 3), 'mean': round((a + b) / 2, 3)}, f'{p["pair"]} {ax} prop')
 print(f'pairs.json props: {len(pairs)} systems x {len(AX)} axes checked')
 
+json.dump(dict(status='FAIL' if bad else 'PASS', mismatches=len(bad), compounds=len(R), tensors=len(T), elements=len(E),
+               systems=len(pairs), elastic_refs=ne, date=__import__('datetime').date.today().isoformat()),
+          open(D / 'ashby_verify.json', 'w'), indent=1)
 if bad:
     print(f'FAIL: {len(bad)} mismatches'); [print('  ', b) for b in bad[:40]]; sys.exit(1)
 print('PASS: zero mismatches')

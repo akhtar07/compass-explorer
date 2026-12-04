@@ -299,17 +299,23 @@ function Provenance({ children }) {
   )
 }
 
+function Stamp() {
+  const v = useApp().useLazy('ashby_verify')
+  if (!v) return null
+  return <div><b>Verification.</b> verify_ashby_data.py ({v.date}) re-derived every value from the raw harvests (DFT entries by id, cross-checked against the separately processed binaries table), recomputed every plausibility status, re-read the element values through pymatgen's unit-aware API and re-parsed the price wikitext: <b>{v.status}</b>, {v.mismatches} mismatches over {v.compounds.toLocaleString()} entries, {v.tensors.toLocaleString()} tensors, {v.elements} elements, {v.systems} systems.</div>
+}
+
 const matchQ = (q, ...fields) => { if (!q) return false; const t = q.trim().toLowerCase(); return !!t && fields.some(f => f && String(f).toLowerCase().includes(t)) }
 
 // common dataset styling: search matches enlarged, others faded while a search is active
 function styleDs(data, color, { q, r = 3, sel, fs }) {
   const any = !!q?.trim()
   return {
-    data, backgroundColor: c => { const h = c.raw?.hit; return color + (any && !h ? '30' : 'cc') },
+    data, backgroundColor: c => { const h = c.raw?.hit; return color + ((any && !h) || c.raw?.unc ? '40' : 'cc') },
     borderColor: c => (c.raw === sel || c.raw?.flag || fs?.has(c.raw) ? '#111827' : color),
     borderWidth: c => (c.raw === sel ? 2.5 : c.raw?.hit || c.raw?.flag || fs?.has(c.raw) ? 1.5 : 0),
     pointRadius: c => (c.raw === sel ? 7 : c.raw?.hit ? 6 : fs?.has(c.raw) ? r + 2.5 : r),
-    pointHoverRadius: 8, pointStyle: c => (c.raw?.flag ? 'rectRot' : 'circle'),
+    pointHoverRadius: 8, pointStyle: c => (c.raw?.flag ? 'rectRot' : c.raw?.unc ? 'triangle' : 'circle'),
   }
 }
 
@@ -345,13 +351,13 @@ function CompoundAshby({ pairs, seg }) {
       if (stab === 'hull50' && !(r.hull != null && r.hull <= 0.05)) continue
       const x = cget(r, xK), y = cget(r, yK)
       if (!posOk(x, xLog) || !posOk(y, yLog)) continue
-      const flag = elAx && !!r.kflag
-      if (flag && hideKf) continue
-      out.push({ x, y, r, label: r.formula, flag, hit: matchQ(q, r.formula, r.pair, r.id) })
+      const flag = elAx && r.chk === 'flag', unc = elAx && r.chk === 'unchecked'
+      if ((flag || unc) && hideKf) continue
+      out.push({ x, y, r, label: r.formula, flag, unc, hit: matchQ(q, r.formula, r.pair, r.id) })
     }
     return out
   }, [rows, srcOn, stab, xK, yK, xLog, yLog, q, hideKf, elAx])
-  const clean = useMemo(() => pts.filter(p => !p.flag), [pts])
+  const clean = useMemo(() => pts.filter(p => !p.flag && !p.unc), [pts])
 
   const gOk = guideAllowed(C_AXES[xK], C_AXES[yK], xLog, yLog)
   const g = gOk ? guide : 0
@@ -380,17 +386,17 @@ function CompoundAshby({ pairs, seg }) {
         `${C_AXES[yK].label}: ${fmtN(p.y)}${unitTxt(C_AXES[yK].unit)}`,
         `hull (${p.r.src}): ${p.r.hull == null ? '–' : (p.r.hull * 1000).toFixed(0) + ' meV/atom'}${p.r.stable ? ' · stable' : ''}`,
         `system label: ${(pairs.find(x => x.pair === p.r.pair)?.truth || []).map(c => CLASS_LABEL[c]).join(' + ')}`,
-        ...(p.flag ? [`⚠ ${p.r.kflag}`] : []), 'click for details']),
+        ...(p.flag ? [`⚠ ${p.r.kflag}`] : []), ...(p.unc ? ['elastic tensor unchecked: no constituent moduli tabulated and no twin entry'] : []), 'click for details']),
     },
   }), [xK, yK, xLog, yLog, ct, drawLabels, pareto, front, g, selPt, pairs])
 
   const meta = raw?.meta
   const exportCSV = () => downloadCSV(`ashby_compounds_${xK}_${yK}.csv`,
-    ['system', 'formula', 'source', 'source_id', 'spacegroup', 'Ef_eV_atom', 'hull_eV_atom_own_db', 'stable_own_db', 'density_g_cm3', 'K_GPa', 'G_GPa', 'E_GPa', 'poisson', 'plausibility_flag', 'pareto'],
-    pts.map(p => [p.r.pair, p.r.formula, p.r.src, p.r.id, p.r.sg, p.r.Ef, p.r.hull, p.r.stable, p.r.rho, p.r.K, p.r.G, p.r.E, p.r.nu, p.r.kflag, fs.has(p) ? 1 : 0]))
+    ['system', 'formula', 'source', 'source_id', 'spacegroup', 'Ef_eV_atom', 'hull_eV_atom_own_db', 'stable_own_db', 'density_g_cm3', 'K_GPa', 'G_GPa', 'E_GPa', 'poisson', 'elastic_check_status', 'plausibility_flag', 'pareto'],
+    pts.map(p => [p.r.pair, p.r.formula, p.r.src, p.r.id, p.r.sg, p.r.Ef, p.r.hull, p.r.stable, p.r.rho, p.r.K, p.r.G, p.r.E, p.r.nu, p.r.chk, p.r.kflag, fs.has(p) ? 1 : 0]))
 
   const rank = useMemo(() => g ? [...clean].sort((a, b) => index(b.x, b.y, g) - index(a.x, a.y, g)).slice(0, 25) : [], [g, clean])
-  const nKf = pts.filter(p => p.flag).length
+  const nKf = pts.filter(p => p.flag).length, nUnc = pts.filter(p => p.unc).length
 
   return (
     <>
@@ -419,20 +425,22 @@ function CompoundAshby({ pairs, seg }) {
               <Toggle key={s} on={srcOn[s]} set={v => setSrcOn(o => ({ ...o, [s]: v }))} title={`Show ${s} entries`}>
                 <span className="w-2 h-2 rounded-full" style={{ background: SRC_COLOR[s] }} />{s}
               </Toggle>))}
-            {elAx && <Toggle on={hideKf} set={setHideKf} title="Hide elastic tensors flagged as implausible against the constituent elements">hide flagged ({hideKf ? '–' : nKf})</Toggle>}
+            {elAx && <Toggle on={hideKf} set={setHideKf} title="Hide elastic tensors that failed a plausibility check or could not be checked">hide flagged / unchecked ({hideKf ? '–' : nKf + nUnc})</Toggle>}
           </div>
         </div>
         <Tools n={pts.length} labels={labels} setLabels={setLabels} guideOk={gOk} guide={guide} setGuide={setGuide}
           pareto={pareto} setPareto={setPareto} dirX={ax.dirX} setDirX={ax.setDirX} dirY={ax.dirY} setDirY={ax.setDirY}
           q={q} setQ={setQ} onExport={exportCSV} placeholder="formula, system or id" />
         <KeyRow groups={groups} pts={pts} total={rows.length}
-          extra={elAx && nKf > 0 && <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rotate-45 border border-[var(--ink)]" />plausibility flag <span className="mono">{nKf}</span></span>} />
+          extra={elAx && <>
+            <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rotate-45 border border-[var(--ink)]" />failed a plausibility check <span className="mono">{nKf}</span></span>
+            <span className="inline-flex items-center gap-1.5"><span className="text-[10px]">▲</span>unchecked <span className="mono">{nUnc}</span></span></>} />
         {meta && <Provenance>
           <div><b>Sources.</b> MP: {meta.sources.MP}. JARVIS: {meta.sources.JARVIS}. OQMD entries carry no density or moduli and are not in this layer. All coordinates of a point come from the same database entry; MP and JARVIS entries for the same compound are separate points, never averaged.</div>
-          <div><b>Elastic admissibility.</b> {meta.n_elastic} tensors kept. MP: {meta.filters.mp_elastic_present} present, rejected {meta.filters.mp_elastic_rejected_reuss_nonpositive} (non-positive Reuss bound), {meta.filters.mp_elastic_rejected_voigt_below_reuss} (Voigt below Reuss), {meta.filters.mp_elastic_rejected_out_of_range} (outside 0–1000 GPa), {meta.filters.mp_elastic_rejected_missing || 0} (incomplete). JARVIS: {meta.filters.jarvis_elastic_present} present, {meta.filters.jarvis_elastic_rejected_out_of_range} rejected (non-positive or ≥ 1000 GPa). MP tensors whose Voigt and Reuss bounds differ by more than a factor {meta.rules.VR_MAX} are also rejected ({meta.filters.mp_elastic_rejected_bounds_diverge}): the compliance is then near-singular and the Hill mean is not meaningful.</div>
-          <div><b>Plausibility flag.</b> A kept tensor is flagged (diamond, excluded from rankings and the Pareto front) when its K lies outside [K<sub>Reuss</sub>/{meta.rules.KF}, {meta.rules.KF}·K<sub>Voigt</sub>] of the constituent elements' tabulated bulk moduli: {meta.filters.kcheck_flagged} flagged, {meta.filters.kcheck_passed} passed, {meta.filters.kcheck_not_possible_no_element_K} not checkable (an element has no tabulated K). Flagged values are shown, not altered; some (e.g. layered tellurides) may be genuine.</div>
+          <div><b>Elastic admissibility.</b> {meta.n_elastic} tensors kept. MP: {meta.filters.mp_elastic_present} present, rejected {meta.filters.mp_elastic_rejected_reuss_nonpositive || 0} (non-positive Reuss bound), {meta.filters.mp_elastic_rejected_voigt_below_reuss || 0} (Voigt below Reuss), {meta.filters.mp_elastic_rejected_out_of_range || 0} (outside 0–1000 GPa), {meta.filters.mp_elastic_rejected_missing || 0} (incomplete). JARVIS: {meta.filters.jarvis_elastic_present} present, {meta.filters.jarvis_elastic_rejected_out_of_range || 0} rejected (non-positive or ≥ 1000 GPa). MP tensors whose Voigt and Reuss bounds differ by more than a factor {meta.rules.VR_MAX} are also rejected ({meta.filters.mp_elastic_rejected_bounds_diverge || 0}): the compliance is then near-singular and the Hill mean is not meaningful.</div>
+          <div><b>Plausibility checks</b> on each kept tensor (values are shown, never altered). (i) K and (ii) G within [M<sub>Reuss</sub>/{meta.rules.KF}, {meta.rules.KF}·M<sub>Voigt</sub>] of the constituent elements' tabulated moduli; (iii) the same compound (formula and space group) in the other database agrees within a factor {meta.rules.TWIN} in K and G (a disagreement is attributed to the twin when only the twin fails another check); necessary conditions (iv) K ≥ {meta.rules.K_FLOOR} GPa (the softest element, {meta.rules.K_FLOOR_EL}) and (v) G/K ≥ {meta.rules.GK_MIN}. Status: <b>ok</b> {meta.filters.status_ok} (passed at least one of i–iii, failed none), <b>flagged</b> {meta.filters.status_flag} (diamond), <b>unchecked</b> {meta.filters.status_unchecked} (triangle; none of i–iii possible). Rankings, the Pareto front and the per-system elastic reference use ok tensors only.</div>
           <div><b>Definitions.</b> E = 9KG/(3K+G); ν = (3K−2G)/(2(3K+G)); MP moduli are Voigt–Reuss–Hill averages, JARVIS moduli are Voigt averages (systematically ≥ Hill). Hull distance and stability refer to the entry's own database and are not comparable across databases. Guide lines: for modulus M against density ρ on log–log axes, lines of constant M/ρ, M^½/ρ, M^⅓/ρ have slopes 1, 2, 3.</div>
-          <div><b>Verification.</b> verify_ashby_data.py re-derives every row from the raw harvests by id and cross-checks it against the separately processed binaries table: zero mismatches.</div>
+          <Stamp />
         </Provenance>}
       </div>
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
@@ -533,13 +541,12 @@ function SystemAshby({ pairs, dft, seg }) {
     pairs.forEach(p => {
       const d = dft?.[p.pair]; const x = X.get(p, d), y = Y.get(p, d)
       if (!posOk(x, xLog) || !posOk(y, yLog)) return
-      out.push({ x, y, p, d, cls: dominantClass(p.truth) || 'isomorphous', label: p.pair, hit: matchQ(q, p.pair, d?.elastic?.for),
-        flag: (X.grp === 'ref' || Y.grp === 'ref') && !!d?.elastic?.kflag })
+      out.push({ x, y, p, d, cls: dominantClass(p.truth) || 'isomorphous', label: p.pair, hit: matchQ(q, p.pair, d?.elastic?.for), })
     })
     return out
   }, [pairs, dft, xK, yK, xLog, yLog, q])
   const vis = useMemo(() => pts.filter(p => !hidden.has(p.cls)), [pts, hidden])
-  const gOk = guideAllowed(X, Y, xLog, yLog) && !mixed
+  const gOk = guideAllowed(X, Y, xLog, yLog) && X.grp === 'ref' && Y.grp === 'ref'
   const g = gOk ? guide : 0
   const front = useMemo(() => pareto ? paretoFront(vis, ax.dirX, ax.dirY) : [], [pareto, vis, ax.dirX, ax.dirY])
   const fs = useMemo(() => new Set(front), [front])
@@ -559,7 +566,7 @@ function SystemAshby({ pairs, dft, seg }) {
         guide: g ? { m: g, through: selPt, color: ct.accent2, font: ct.font } : null },
       tooltip: tooltipOpts(ct, p => p.p.pair, p => [
         `${X.label}: ${fmtN(p.x)}${unitTxt(X.unit)}`, `${Y.label}: ${fmtN(p.y)}${unitTxt(Y.unit)}`,
-        ...((X.grp === 'ref' || Y.grp === 'ref') && p.d?.elastic ? [`elastic reference: ${p.d.elastic.for} (${p.d.elastic.source} ${p.d.elastic.id})`, ...(p.d.elastic.kflag ? [`⚠ ${p.d.elastic.kflag}`] : [])] : []),
+        ...((X.grp === 'ref' || Y.grp === 'ref') && p.d?.elastic ? [`elastic reference: ${p.d.elastic.for} (${p.d.elastic.source} ${p.d.elastic.id})`] : []),
         `CALPHAD label: ${p.p.truth.map(c => CLASS_LABEL[c]).join(' + ')}`, 'click to select · double-click opens']),
     },
   }), [X, Y, xLog, yLog, ct, drawLabels, pareto, front, g, selPt])
@@ -595,7 +602,7 @@ function SystemAshby({ pairs, dft, seg }) {
           <span className="text-[11px] text-[var(--dim)] ml-auto"><span className="mono">{vis.length}</span> visible</span>
         </div>
         <Provenance>
-          <div><b>Elastic-reference compound.</b> Per system, the admissible elastic entry (filters as in the compound layer; unflagged entries preferred) with the lowest own-database hull distance, Materials Project preferred over JARVIS. Its density, K, G, E, ν all come from that one entry, named in the tooltip.</div>
+          <div><b>Elastic-reference compound.</b> Per system, the elastic entry with status ok (admissibility filters and plausibility checks as in the compound layer) with the lowest own-database hull distance, Materials Project preferred over JARVIS; systems without an ok tensor have no reference. Its density, K, G, E, ν all come from that one entry, named in the tooltip.</div>
           <div><b>Elemental midpoints.</b> (A+B)/2 of tabulated pure-element values (pymatgen compilation; prices from a cited Wikipedia snapshot). They are not alloy properties and not a rule-of-mixtures prediction for any compound.</div>
           <div><b>System summaries.</b> Stable = on the convex hull (≤ 1 meV/atom) of any of MP, OQMD, JARVIS; counted as distinct formulas. Lowest formation energy among those stable compounds.</div>
         </Provenance>
@@ -658,7 +665,7 @@ function ElementInner({ raw, axes, elements, seg, navigate, theme, ct }) {
   const pts = useMemo(() => Object.entries(raw.el).flatMap(([s, r]) => {
     const x = r[xK], y = r[yK]
     if (!posOk(x, xLog) || !posOk(y, yLog)) return []
-    const flags = r.flags.filter(f => f.startsWith(xK + ' ') || f.startsWith(yK + ' ') || (f.startsWith('E ') && (xK === 'E' || yK === 'E')) || (f.startsWith('Tm') && (xK === 'Tm' || yK === 'Tm')))
+    const flags = r.flags.filter(f => f.keys.includes(xK) || f.keys.includes(yK)).map(f => f.text)
     if (hideFlag && flags.length) return []
     return [{ x, y, s, r, label: s, b: r.block, flag: flags.length > 0, flags, hit: matchQ(q, s, elements[s]?.name) }]
   }), [raw, xK, yK, xLog, yLog, q, hideFlag, elements])
@@ -684,7 +691,7 @@ function ElementInner({ raw, axes, elements, seg, navigate, theme, ct }) {
         guide: g ? { m: g, through: selPt, color: ct.accent2, font: ct.font } : null },
       tooltip: tooltipOpts(ct, p => `${elements[p.s]?.name || p.s} (${p.s})`, p => [
         `${X.label}: ${fmtN(p.x)}${unitTxt(X.unit)}`, `${Y.label}: ${fmtN(p.y)}${unitTxt(Y.unit)}`,
-        ...(xK === 'price' || yK === 'price' ? [`price year ${p.r.price_year}${p.r.price_range ? `, midpoint of ${p.r.price_range}` : ''}`] : []),
+        ...(xK === 'price' || yK === 'price' ? [`price: ${p.r.price_src}, ${p.r.price_year}${p.r.price_range ? `, midpoint of ${p.r.price_range}` : ''}`] : []),
         ...p.flags.map(f => `⚠ ${f}`), 'click for details']),
     },
   }), [X, Y, xK, yK, xLog, yLog, ct, labels, pts, pareto, front, g, selPt, elements])
@@ -712,7 +719,8 @@ function ElementInner({ raw, axes, elements, seg, navigate, theme, ct }) {
         <Provenance>
           <div><b>Element values.</b> {raw.meta.source}. Converted from the units pymatgen states (kg/m³ → g/cm³, Ω·m → µΩ·cm, K⁻¹ → 10⁻⁶/K). Coverage varies by property (e.g. {raw.meta.n.E} elements have E, {raw.meta.n.HV} have Vickers hardness).</div>
           <div><b>Prices.</b> {raw.meta.price_source}. Ranges are plotted at their midpoint; the year of each quote is in the tooltip. Pu and Am are priced on that page only as isotopes and are omitted.</div>
-          <div><b>Cross-check flags</b> (values are never altered): melting point differing from MAGPIE or JARVIS by more than max(10 K, 2 %); tabulated E inconsistent with 9KG/(3K+G) by more than 15 % (the tabulated E, K and G are then not mutually consistent); density or E differing by more than 1 % from the uncited table an earlier version of this site used. Flagged points are drawn as diamonds.</div>
+          <div><b>Cross-check flags</b> (values are never altered; a flag marks every axis it affects): melting point differing from MAGPIE or JARVIS by more than max(10 K, 2 %); tabulated E, K, G mutually inconsistent (E differs from 9KG/(3K+G) by more than 15 %), which marks E, K, G, ν and E/ρ; density or E differing by more than 1 % from the uncited table an earlier version of this site used. Flagged points are drawn as diamonds.</div>
+          <Stamp />
         </Provenance>
       </div>
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
@@ -739,9 +747,9 @@ function ElementCard({ s, raw, axes, elements, onClose, navigate }) {
       <table className="w-full"><tbody>
         {Object.entries(axes).map(([k, a]) => (
           <tr key={k} className="border-t border-[var(--border)]"><td className="py-0.5 text-[var(--dim)] pr-2">{a.label}</td>
-            <td className="py-0.5 mono text-right">{r[k] == null ? '–' : `${fmtN(r[k])}${unitTxt(a.unit)}`}{k === 'price' && r.price_year ? ` (${r.price_year})` : ''}</td></tr>))}
+            <td className="py-0.5 mono text-right">{r[k] == null ? '–' : `${fmtN(r[k])}${unitTxt(a.unit)}`}{k === 'price' && r.price_year ? ` (${r.price_src}, ${r.price_year})` : ''}</td></tr>))}
       </tbody></table>
-      {r.flags.length > 0 && <div className="text-[11px] flex flex-col gap-0.5" style={{ color: '#d97706' }}>{r.flags.map(f => <span key={f}>⚠ {f}</span>)}</div>}
+      {r.flags.length > 0 && <div className="text-[11px] flex flex-col gap-0.5" style={{ color: '#d97706' }}>{r.flags.map(f => <span key={f.text}>⚠ {f.text} <span className="text-[var(--dim)]">(affects {f.keys.map(k => axes[k]?.label || k).join(', ')})</span></span>)}</div>}
       <button className="pill self-start" onClick={() => navigate('search', s)}><ExternalLink size={12} /> list {s} systems</button>
     </div>
   )

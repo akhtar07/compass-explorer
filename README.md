@@ -43,7 +43,7 @@ Live: https://akhtar07.github.io/compass-explorer/
 | `meta.json`, `elements.json` | `build_site_data.py` | build stamp; per-element COMPASS inputs |
 | `../phasegrid/*.json`, `../phase/*.png` | `build_phase.py` | equilibrium-grid field maps and static renderings |
 | `ashby_compounds.json` | `build_ashby_data.py` | one row per MP / JARVIS-DFT entry in the 970 systems (density, K, G, E, ν, Ef, own-DB hull), elastic admissibility filters and plausibility flags, counts in `meta.filters` |
-| `ashby_elements.json`, density / modulus / price in `elements.json`, `props` in `pairs.json` | `build_ashby_data.py` | tabulated element properties (pymatgen compilation, units converted), prices from the Wikipedia snapshot in `../data/raw/prices` (oldid in its README); cross-check flags |
+| `ashby_elements.json`, density / modulus / price in `elements.json`, `props` in `pairs.json` | `build_ashby_data.py` | tabulated element properties (pymatgen compilation, units converted), prices parsed from the raw wikitext of a pinned Wikipedia revision in `../data/raw/prices`; cross-check flags |
 | `dft_by_system.json` | `../build_dft_by_system.py` | per-system DFT summary; elastic reference taken from `ashby_compounds.json` (run after `build_ashby_data.py`) |
 | `dft_by_system.json`, `property_*.json` | earlier builders | DFT and property layers |
 

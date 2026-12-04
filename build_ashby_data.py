@@ -47,7 +47,7 @@ def iso(K, G):
 filt = Counter()
 VR_MAX = 2.0     # Voigt/Reuss bound ratio above which the compliance is near-singular and the Hill mean is not meaningful
 KF = 3.0         # plausibility: K outside [K_Reuss/KF, KF*K_Voigt] of the constituent elements' tabulated K -> flagged
-COLS = ['pair', 'formula', 'src', 'id', 'sg', 'Ef', 'hull', 'stable', 'rho', 'K', 'G', 'E', 'nu', 'AU', 'gap', 'nat', 'dim', 'kflag']
+COLS = ['pair', 'formula', 'src', 'id', 'sg', 'Ef', 'hull', 'stable', 'rho', 'K', 'G', 'E', 'nu', 'AU', 'gap', 'nat', 'dim', 'kflag', 'chk']
 rows = []
 
 # ------------------------------------------------------------------ Materials Project
@@ -80,7 +80,7 @@ for d in json.load(open(RAW / 'mp/summary_metal_binaries.json')):
     hull = num(d.get('energy_above_hull'))
     rows.append([pair, d.get('formula_pretty'), 'MP', d['material_id'], sym.get('symbol'),
                  num(d.get('formation_energy_per_atom')), hull, bool(d.get('is_stable')), num(d.get('density')),
-                 K, G, E, nu, AU, num(d.get('band_gap')), d.get('nsites'), None, None])
+                 K, G, E, nu, AU, num(d.get('band_gap')), d.get('nsites'), None, None, None])
 filt['mp_elastic_orphan_ids'] = len(set(el_mp) - mp_ids)  # elastic docs whose material is outside the site systems
 
 # ------------------------------------------------------------------ JARVIS-DFT
@@ -99,25 +99,66 @@ for d in json.load(open(RAW / 'jarvis/jarvis_metal_binaries.json')):
     hull = num(d.get('ehull'))
     rows.append([pair, d.get('formula'), 'JARVIS', d['jid'], d.get('spg_symbol'),
                  num(d.get('formation_energy_peratom')), hull, hull is not None and hull <= 0.001, num(d.get('density')),
-                 K, G, E, nu, None, num(d.get('optb88vdw_bandgap')), d.get('nat'), d.get('dimensionality'), None])
+                 K, G, E, nu, None, num(d.get('optb88vdw_bandgap')), d.get('nat'), d.get('dimensionality'), None, None])
 
-# plausibility of K against the constituent elements (pymatgen tabulated K); flag only, never removed
+# ---- plausibility of each kept tensor (flags only, nothing removed). Three independent checks:
+#  K vs constituents: K within [K_Reuss/KF, KF*K_Voigt] of the elements' tabulated bulk moduli (pymatgen)
+#  G vs constituents: same with the tabulated shear (rigidity) moduli
+#  twin: the same compound (system, reduced formula, space-group symbol) in the OTHER database with an admissible
+#        tensor; K and G must agree within a factor TWIN
+# chk = 'flag' if any check fails, 'ok' if none fails and at least one could be made, 'unchecked' if none could be made.
 from pymatgen.core import Element
-_KE = {}
-def kel(sym):
-    if sym not in _KE:
-        v = Element(sym).bulk_modulus; _KE[sym] = float(v) if v is not None else None
-    return _KE[sym]
-iK, iF = COLS.index('K'), COLS.index('kflag')
+TWIN = 2.0
+_EM = {}
+def emod(sym, attr):
+    if (sym, attr) not in _EM:
+        v = getattr(Element(sym), attr); _EM[sym, attr] = float(v) if v is not None else None
+    return _EM[sym, attr]
+ix = {c: i for i, c in enumerate(COLS)}
+red = {}
 for r in rows:
-    if r[iK] is None: continue
+    if r[ix['K']] is not None: red[id(r)] = Composition(r[1]).reduced_formula
+twins = {}
+for r in rows:
+    if r[ix['K']] is not None: twins.setdefault((r[0], red[id(r)], r[ix['sg']]), []).append(r)
+GK_MIN = 0.05   # G/K below this = near shear instability (the lowest values for elemental metals are about 0.1)
+_kel = {e: emod(e, 'bulk_modulus') for e in {x for p in PAIRS for x in (p['A'], p['B'])}}
+K_FLOOR_EL = min((v, e) for e, v in _kel.items() if v is not None)[1]; K_FLOOR = _kel[K_FLOOR_EL]
+cons = {}       # id(row) -> (failures, n_checks_made) of the constituent checks
+for r in rows:
+    if r[ix['K']] is None: continue
+    why, made = [], 0
     fc = Composition(r[1]).fractional_composition
-    ks = [(float(x), kel(str(e))) for e, x in fc.items()]
-    if any(k is None for _, k in ks): filt['kcheck_not_possible_no_element_K'] += 1; continue
-    kr = 1 / sum(x / k for x, k in ks); kv = sum(x * k for x, k in ks)
-    if not (kr / KF <= r[iK] <= KF * kv):
-        r[iF] = f'K {r[iK]:.1f} GPa outside [{kr / KF:.0f}, {KF * kv:.0f}] set by the constituent elements'; filt['kcheck_flagged'] += 1
-    else: filt['kcheck_passed'] += 1
+    for col, attr, lab in (('K', 'bulk_modulus', 'K'), ('G', 'rigidity_modulus', 'G')):
+        ms = [(float(x), emod(str(e), attr)) for e, x in fc.items()]
+        if any(m is None for _, m in ms): filt[f'chk_{lab}_constituent_not_possible'] += 1; continue
+        made += 1; lo = 1 / sum(x / m for x, m in ms) / KF; hi = KF * sum(x * m for x, m in ms)
+        if not (lo <= r[ix[col]] <= hi):
+            why.append(f'{lab} {r[ix[col]]:.1f} GPa outside [{lo:.0f}, {hi:.0f}] set by the constituent elements'); filt[f'chk_{lab}_constituent_fail'] += 1
+        else: filt[f'chk_{lab}_constituent_pass'] += 1
+    if r[ix['K']] < K_FLOOR:   # necessary conditions: they can fail a tensor but never vouch for one (no `made`)
+        why.append(f'K {r[ix["K"]]:.2f} GPa below the softest element in the set ({K_FLOOR_EL}, {K_FLOOR:g} GPa)'); filt['chk_K_floor_fail'] += 1
+    if r[ix['G']] / r[ix['K']] < GK_MIN:
+        why.append(f'G/K = {r[ix["G"]] / r[ix["K"]]:.3f} < {GK_MIN}: near shear instability'); filt['chk_GK_fail'] += 1
+    else: filt['chk_GK_pass'] += 1
+    cons[id(r)] = (why, made)
+for r in rows:
+    if r[ix['K']] is None: continue
+    why, made = list(cons[id(r)][0]), cons[id(r)][1]
+    tw = [t for t in twins[(r[0], red[id(r)], r[ix['sg']])] if t[2] != r[2]]
+    if tw:
+        made += 1
+        dis = [t for t in tw if max(t[ix['K']] / r[ix['K']], r[ix['K']] / t[ix['K']], t[ix['G']] / r[ix['G']], r[ix['G']] / t[ix['G']]) > TWIN]
+        # a disagreement is blamed on the twin when the twin fails a constituent / G/K check and this entry fails none
+        blame_me = [t for t in dis if not (cons[id(t)][0] and not cons[id(r)][0])]
+        if blame_me:
+            t = blame_me[0]; why.append(f'disagrees with {t[2]} {t[3]} (same formula and space group): K {t[ix["K"]]:.1f}, G {t[ix["G"]]:.1f} GPa'); filt['chk_twin_disagree'] += 1
+        elif dis: filt['chk_twin_disagree_blamed_on_twin'] += 1
+        else: filt['chk_twin_agree'] += 1
+    else: filt['chk_twin_none'] += 1
+    r[ix['kflag']] = '; '.join(why) or None
+    r[ix['chk']] = 'flag' if why else 'ok' if made else 'unchecked'
+    filt[f'status_{r[ix["chk"]]}'] += 1
 
 RND = dict(Ef=4, hull=4, rho=4, K=2, G=2, E=2, nu=4, AU=3, gap=3)
 for r in rows:
@@ -128,7 +169,7 @@ n_el = sum(r[COLS.index('K')] is not None for r in rows)
 meta = dict(
     sources={'MP': 'data/raw/mp/summary_metal_binaries.json + elasticity_metal_binaries.json (harvest 2026-06-14); K, G Voigt-Reuss-Hill',
              'JARVIS': 'data/raw/jarvis/jarvis_metal_binaries.json (dft_3d, harvest 2026-06-14); K, G Voigt (kv, gv)'},
-    rules={'VR_MAX': VR_MAX, 'KF': KF},
+    rules={'VR_MAX': VR_MAX, 'KF': KF, 'TWIN': TWIN, 'GK_MIN': GK_MIN, 'K_FLOOR': K_FLOOR, 'K_FLOOR_EL': K_FLOOR_EL},
     definitions={'E': '9KG/(3K+G), GPa', 'nu': '(3K-2G)/(2(3K+G))', 'stable': 'hull <= 1 meV/atom in the entry\'s own database',
                  'AU': 'MP universal anisotropy index', 'rho': 'g/cm3 of the relaxed DFT cell'},
     filters=dict(sorted(filt.items())), n_rows=len(rows), n_elastic=n_el,
@@ -161,12 +202,19 @@ SPEC = [('rho', 'Density of solid', 'kg m^-3', 1e-3, 'g/cm³', 'Density'),
 for k, f, u, *_ in SPEC:
     assert U.get(f) == u, (f, U.get(f), u)          # unit stated by pymatgen must be the one converted from
 
-price = {r['symbol']: r for r in csv.DictReader(open(RAW / 'prices/wikipedia_prices_oldid1387559755.csv'))}
-def pval(s):
-    s = s.replace('–', '-')
-    if '-' in s: a, b = s.split('-'); return (float(a) + float(b)) / 2, True
-    return float(s), False
-
+import re
+WIKI = RAW / 'prices/wikipedia_prices_oldid1387559755.wikitext'   # action=raw of that revision, fetched 2026-12-04
+def _vals(cell): return [float(a) * (10 ** int(e) if e else 1) for a, e in re.findall(r'\{\{val\|([0-9.]+)(?:\|e=(-?\d+))?[^}]*\}\}', cell)]
+price = {}
+for L in WIKI.read_text().splitlines():
+    m = re.match(r'^\|\s*(\d+)\s*\|\|\s*([A-Z][a-z]?)\s*\|\|(.*)', L)
+    if not m or m.group(2) in price: continue          # first row per symbol = the element row (isotope rows follow)
+    c = [x.strip() for x in m.group(3).split('||')]
+    if len(c) < 7: continue                              # 'Not traded' / 'No reliable price' rows
+    v = _vals(c[3]); y = re.match(r'\d{4}', c[5])
+    if not v or not y: continue
+    src = re.split(r'<ref|\{\{', c[6])[0].replace('[[', '').replace(']]', '').strip()
+    price[m.group(2)] = dict(v=v, year=int(y.group(0)), src=src)
 import subprocess   # the retired hand-typed table, read from the last commit that had it (comparison flags only)
 old_src = subprocess.check_output(['git', 'show', '148f3cc:build_property_layer.py'], cwd=HERE, text=True)
 def legacy(name):
@@ -181,30 +229,30 @@ for s in SYMS:
         rec[k] = None if v is None else float(f'{v * fac:.6g}')
     fl = []
     if s in price:
-        rec['price'], rng = pval(price[s]['price_USD_per_kg']); rec['price_year'] = int(price[s]['year'])
-        rec['price_range'] = price[s]['price_USD_per_kg'] if rng else None
-    else: rec['price'] = rec['price_year'] = rec['price_range'] = None
+        v = price[s]['v']; rec['price'] = float(f'{sum(v) / len(v):.6g}'); rec['price_year'] = price[s]['year']
+        rec['price_range'] = '–'.join(f'{x:g}' for x in v) if len(v) > 1 else None; rec['price_src'] = price[s]['src']
+    else: rec['price'] = rec['price_year'] = rec['price_range'] = rec['price_src'] = None
     if rec['E'] and rec['rho']: rec['E_rho'] = float(f"{rec['E'] / rec['rho']:.4g}")
     else: rec['E_rho'] = None
     # cross-checks -> flags (values never altered)
     for ref, lab in (('MAGPIE_MeltingT', 'MAGPIE'), ('JARVIS_mp', 'JARVIS')):
         r = num(EL[s].get(ref))
         if rec['Tm'] and r and abs(r - rec['Tm']) > max(10, 0.02 * rec['Tm']):
-            fl.append(f'Tm {rec["Tm"]:g} K vs {lab} {r:g} K'); flags['Tm_disagree'] += 1
+            fl.append(dict(keys=['Tm'], text=f'Tm {rec["Tm"]:g} K vs {lab} {r:g} K')); flags['Tm_disagree'] += 1
     if rec['E'] and rec['K'] and rec['G']:
         Ei = 9 * rec['K'] * rec['G'] / (3 * rec['K'] + rec['G'])
         if abs(Ei - rec['E']) / rec['E'] > 0.15:
-            fl.append(f'E {rec["E"]:g} vs 9KG/(3K+G) = {Ei:.0f} GPa'); flags['E_isotropic_inconsistent'] += 1
+            fl.append(dict(keys=['E', 'K', 'G', 'nu', 'E_rho'], text=f'tabulated E {rec["E"]:g}, K {rec["K"]:g}, G {rec["G"]:g} GPa are mutually inconsistent: 9KG/(3K+G) = {Ei:.0f} GPa')); flags['E_isotropic_inconsistent'] += 1
     for k in ('rho', 'E'):
         o = OLD[k].get(s)
         if o is not None and (rec[k] is None or abs(o - rec[k]) / o > 0.01):
-            fl.append(f'{k} {rec[k]} vs earlier site table {o}'); flags[f'{k}_vs_old_table'] += 1
+            fl.append(dict(keys=[k, 'E_rho'], text=f'{k} {rec[k]} vs {o} in the uncited table an earlier site version used')); flags[f'{k}_vs_old_table'] += 1
     rec['flags'] = fl
     rec['block'] = pmg.Element(s).block
     out[s] = rec
 
 emeta = dict(source=f'pymatgen {md.version("pymatgen")} periodic_table.json (compilation, largely WebElements)',
-             price_source='Wikipedia, Prices of chemical elements, oldid 1387559755 (fetched 2026-12-04); range midpoints',
+             price_source='Wikipedia, Prices of chemical elements, oldid 1387559755 (raw wikitext fetched 2026-12-04, parsed directly); range midpoints; each row cites its primary source',
              axes={k: dict(label=lab, unit=unit) for k, f, u, fac, unit, lab in SPEC} |
                   {'price': dict(label='Price', unit='USD/kg'), 'E_rho': dict(label='Specific stiffness E/ρ', unit='GPa·cm³/g')},
              n={k: sum(out[s][k] is not None for s in SYMS) for k in [x[0] for x in SPEC] + ['price', 'E_rho']},
