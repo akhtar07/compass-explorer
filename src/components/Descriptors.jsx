@@ -3,43 +3,43 @@ import { BookOpen, Sigma } from 'lucide-react'
 import { CLASSES, CLASS_COLOR, CLASS_LABEL, dominantClass } from '../lib/util'
 
 const D = [
-  { id:'D1', name:'Dominant-orbital energy mismatch', img:'d1_mismatch.png',
-    formula:'D₁ = |ε_l̂A − ε_l̂B|',
-    desc:'Energy gap between the dominant (highest-occupied, priority d>p>s) valence orbitals of A and B, from PAW-PBE free-atom eigenvalues.' },
-  { id:'D2', name:'Bond-weighted multi-orbital mismatch', img:'d2_weighted.png',
+  { id:'D1', name:'Dominant-level offset', img:'d1_mismatch.png',
+    formula:'D₁ = |ε_A − ε_B|',
+    desc:'Offset between the dominant valence levels of A and B (priority d > p > s among occupied shells, f never taken). ε are occupied-PDOS centroids of PAW-PBE isolated atoms, aligned to the vacuum level of the 15 Å cell.' },
+  { id:'D2', name:'Occupation-weighted offset', img:'d2_weighted.png',
     formula:'D₂ = Σ nₗᴬ nₗ′ᴮ |εₗᴬ − εₗ′ᴮ| / Σ nₗᴬ nₗ′ᴮ',
-    desc:'Occupation-weighted average energy mismatch over all occupied valence orbitals — captures the deep filled-d manifolds the single-orbital D₁ misses.' },
+    desc:'Offset averaged over every pair of occupied valence levels, weighted by their occupations.' },
   { id:'D3', name:'Mean dominant-orbital energy', img:'d3_mean.png',
-    formula:'D₃ = ½(ε_l̂A + ε_l̂B)',
-    desc:'Average absolute energy of the two dominant valence orbitals — sets the common energy scale of the pair.' },
-  { id:'D4', name:'Valence-character similarity', img:'d4_cosine.png',
-    formula:'D₄ = (vᴬ·vᴮ)/(|vᴬ||vᴮ|),  v = [n_s,n_p,n_d]',
-    desc:'Cosine similarity of the valence-electron vectors: 1 = identical orbital character (favours solid solution), 0 = orthogonal (favours compounds).' },
+    formula:'D₃ = ½(ε_A + ε_B)',
+    desc:'Mean of the two dominant levels: the common energy scale of the pair.' },
+  { id:'D4', name:'Valence-shell similarity', img:'d4_cosine.png',
+    formula:'D₄ = cos(v_A, v_B),  v = [n_s, n_p, n_d, n_f]',
+    desc:'Cosine of the free-atom occupation vectors (Zn, Cd, Hg d¹⁰ as core; Mg (2,0,0,0)). Dominated by the largest shell, so it acts mainly as a block indicator.' },
   { id:'D5', name:'Harrison coupling', img:'d5_harrison.png',
-    formula:'D₅ = |H_AB|',
-    desc:'Dominant inter-atomic Harrison hopping magnitude between A and B, from the universal η constants and the bond length d = r_mA + r_mB.' },
-  { id:'D6', name:'Bond-stabilization energy', img:'d6_bond.png',
-    formula:'D₆ = n_b|H_AB|² / √(D₁² + 4|H_AB|²)',
-    desc:'Two-level bonding stabilization (half-filled n_b = 0.5) — correlates with the DFT/LOBSTER |ICOHP| (r = 0.88 for pure metals).' },
-  { id:'D7', name:'Size mismatch (Hume–Rothery)', formula:'D₇ = (r_mA − r_mB)/(r_mA + r_mB)',
-    desc:'Relative metallic-radius difference — the quantitative form of the classical 15 % solid-solubility rule.' },
-  { id:'D8', name:'Electronegativity difference', formula:'D₈ = |χᴬ − χᴮ|  (Allred–Rochow)',
-    desc:'Charge-transfer driving force for compound formation — the electronegativity leg of the Hume–Rothery rules.' },
-  { id:'D9', name:'Geometric-mean cohesion', formula:'D₉ = √(|ICOHP_A|·|ICOHP_B|)', bonding:true,
-    desc:'Geometric mean of the elemental nearest-neighbour bond strengths (DFT/LOBSTER |ICOHP|) — the cohesion scale of the pair.' },
-  { id:'D10', name:'Cohesion mismatch', formula:'D₁₀ = ||ICOHP_A| − |ICOHP_B||', bonding:true,
-    desc:'Absolute difference in elemental bond strength — large mismatch disfavours a common solid solution.' },
-  { id:'D11', name:'Geometric-mean bond order', formula:'D₁₁ = √(ICOBI_A·ICOBI_B)', bonding:true,
-    desc:'Geometric mean of the elemental Crystal-Orbital Bond Indices — the electron-sharing (covalency) scale. Top predictor of the immiscible class.' },
-  { id:'D12', name:'Bond-order mismatch', formula:'D₁₂ = |ICOBI_A − ICOBI_B|', bonding:true,
-    desc:'Absolute difference in elemental bond order between A and B.' },
+    formula:'D₅ = |H_AB|,  d = 0.905 (r₀A + r₀B)',
+    desc:'Harrison σ coupling for the channel set by the two dominant orbitals (ss, sp, pp ∝ 1/d²; sd, pd ∝ r_d^{3/2}/d^{7/2} with r_d of the d-dominant partner; dd ∝ r_dA^{3/2} r_dB^{3/2}/d⁵), with Harrison’s Solid State Table r_d and Wigner–Seitz r₀.' },
+  { id:'D6', name:'Two-level coupling energy', img:'d6_bond.png',
+    formula:'D₆ = n_b|H_AB|² / √(D₁² + 4|H_AB|²),  n_b = ½',
+    desc:'Energy of a two-level bond with fixed occupancy. It is a coupling energy, not a band-filling cohesion model; for a pure metal D₆ = |H|/4.' },
+  { id:'D7', name:'Size mismatch', formula:'D₇ = |r₀A − r₀B| / (r₀A + r₀B)',
+    desc:'Relative difference of the experimental Wigner–Seitz radii (one radius set for every element).' },
+  { id:'D8', name:'Electronegativity difference', formula:'D₈ = |χ_A − χ_B|  (Allred–Rochow)',
+    desc:'Electronegativity difference. Within COMPASS-9 it adds nothing once the group distance D₁₃ is present.' },
   { id:'D13', name:'Periodic-group distance', noimg:true,
     formula:'D₁₃ = |G_A − G_B|',
-    desc:'Absolute difference in periodic-table group (column) number between A and B — a cheap, DFT-free measure of valence-count separation. Part of COMPASS-9; it is the root split of the immiscible and intermetallic decision rules (see "Why this classification" on any system page).' },
+    desc:'IUPAC group difference, with the lanthanides and actinides in group 3. Attribution in both COMPASS-9 and MAGPIE concentrates on this periodic-group axis and on size.' },
+  { id:'D9', name:'Legacy: geometric-mean |ICOHP|', formula:'D₉ = √(|ICOHP_A|·|ICOHP_B|)', bonding:true,
+    desc:'Per-element DFT + LOBSTER bond strength. Not part of COMPASS-9; used only in a control on the systems whose elements both have LOBSTER data.' },
+  { id:'D10', name:'Legacy: |ICOHP| difference', formula:'D₁₀ = ||ICOHP_A| − |ICOHP_B||', bonding:true,
+    desc:'Not part of COMPASS-9 (control only).' },
+  { id:'D11', name:'Legacy: geometric-mean ICOBI', formula:'D₁₁ = √(ICOBI_A·ICOBI_B)', bonding:true,
+    desc:'Per-element crystal-orbital bond index. Not part of COMPASS-9 (control only).' },
+  { id:'D12', name:'Legacy: ICOBI difference', formula:'D₁₂ = |ICOBI_A − ICOBI_B|', bonding:true,
+    desc:'Not part of COMPASS-9 (control only).' },
 ]
 const NBINS = 24
 
-// per-class histogram of one descriptor over the ground-truth set (dominant class per pair)
+// per-class histogram of one descriptor over the labelled set (dominant class per pair)
 function classHist(pairs, id) {
   const vals = []
   pairs.forEach(p => { const v = p.D?.[id]; if (v == null || isNaN(v)) return; vals.push([v, dominantClass(p.truth)]) })
@@ -57,13 +57,13 @@ function classHist(pairs, id) {
 const tick = v => Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2)
 
 function StripChart({ h }) {
-  if (!h) return <div className="text-[10.5px] text-[var(--faint)] mt-2">no values in the 970-pair set</div>
+  if (!h) return <div className="text-[10.5px] text-[var(--faint)] mt-2">no values</div>
   const W = 240, rowH = 9, gap = 2, left = 0, H = CLASSES.length * (rowH + gap) + 14
   const bw = W / NBINS
   return (
     <div className="mt-2">
       <div className="flex items-center justify-between text-[10px] text-[var(--dim)] mb-1">
-        <span>distribution by ground-truth class</span>
+        <span>distribution by dominant label</span>
         <span className="mono">n = {h.total}</span>
       </div>
       <svg viewBox={`0 0 ${W + 70} ${H}`} className="w-full" style={{ maxHeight: 70 }} role="img" aria-label="per-class histogram">
@@ -92,14 +92,15 @@ export default function Descriptors({ pairs = [] }) {
       <div className="card p-4 flex flex-col gap-2">
         <div className="flex items-center gap-2 text-[10.5px] uppercase tracking-[.12em] text-[var(--dim)]"><BookOpen size={13} className="text-[var(--accent)]" /> Descriptor definitions</div>
         <p className="text-[var(--dim)] text-sm max-w-3xl leading-relaxed">
-          COMPASS describes each binary pair (A, B) with physically-motivated descriptors. The benchmarked
-          set is <b className="text-[var(--text)]">COMPASS-9</b> = D₁–D₈ + D₁₃: D₁–D₈ are orbital/Hume–Rothery descriptors from Harrison
-          tight-binding theory and free-atom data, and D₁₃ is a cheap periodic-group descriptor; none needs DFT.
-          D₉–D₁₂ are optional first-principles bonding descriptors from DFT + LOBSTER (|ICOHP| and ICOBI),
-          available for the subset of systems whose elements have LOBSTER data. See the Benchmark tab for
-          how COMPASS-9 compares with MAGPIE and the classical rules on the 970 ground-truth systems.
-          Each card ends with the descriptor's distribution over the ground-truth set, one strip per dominant class
-          (each strip scaled to its own peak so the shapes compare, counts at right).
+          <b className="text-[var(--text)]">COMPASS-9</b> (Chemical-Orbital Mismatch, Periodicity And Size Set) is nine closed-form
+          functions of per-element quantities: vacuum-aligned PBE free-atom levels, free-atom valence occupations, Harrison
+          tight-binding couplings with tabulated d-state radii, Wigner–Seitz radii, Allred–Rochow electronegativity and the
+          periodic group. It needs no calculation on the alloy. Under leave-one-element-out validation it is level with a
+          three-feature Miedema model and below the 132-feature composition statistics (MAGPIE); its orbital-energy and coupling
+          block is load-bearing on its own but adds nothing once convex-hull stability is present (Benchmark tab). D₉–D₁₂ are
+          legacy per-element LOBSTER quantities kept for reference; they are not part of COMPASS-9. Per-element inputs are on the
+          Periodic Table tab (Model accuracy or Property heatmap mode, hover an element). Each card ends with the descriptor's
+          distribution over the {pairs.filter(p => p.D?.D1 != null).length} learned systems, one strip per dominant label (scaled to its own peak).
         </p>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">

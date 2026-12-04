@@ -7,9 +7,9 @@ import { useApp, useChartTheme } from '../lib/app'
 ChartJS.register(LinearScale, PointElement, Tooltip, Legend)
 
 export const D_SHORT = {
-  D1: 'dominant-orbital mismatch', D2: 'bond-weighted mismatch', D3: 'mean orbital energy', D4: 'valence similarity',
+  D1: 'dominant-level offset', D2: 'weighted level offset', D3: 'mean orbital energy', D4: 'valence similarity',
   D5: 'Harrison coupling', D6: 'bond stabilization', D7: 'size mismatch', D8: 'electronegativity diff.',
-  D9: 'mean cohesion', D10: 'cohesion mismatch', D11: 'mean bond order', D12: 'bond-order mismatch', D13: 'group distance',
+  D9: 'legacy |ICOHP| mean', D10: 'legacy |ICOHP| difference', D11: 'legacy ICOBI mean', D12: 'legacy ICOBI difference', D13: 'group distance',
 }
 const DOPTS = Object.keys(D_SHORT)
 const PRIORITY = ['intermetallic', 'immiscible', 'partial', 'isomorphous']
@@ -92,7 +92,7 @@ export default function ClassMap({ pairs, dft }) {
           label: ctx => {
             const r = ctx.raw
             const lines = [`${xD} = ${r.x.toFixed(3)}   ${yD} = ${r.y.toFixed(3)}`]
-            if (r.pair) lines.push(`ground truth: ${r.pair.truth.map(c => CLASS_LABEL[c]).join(' + ')}`)
+            if (r.pair) lines.push(`CALPHAD label: ${r.pair.truth.map(c => CLASS_LABEL[c]).join(' + ')}`)
             if (r.n != null) lines.push(`${r.n} DFT-stable compound${r.n === 1 ? '' : 's'}`)
             lines.push('click to open')
             return lines
@@ -112,7 +112,7 @@ export default function ClassMap({ pairs, dft }) {
           <div className="flex flex-col gap-1">
             <label className="text-xs text-[var(--dim)]">Colour by</label>
             <div className="seg">
-              <button className={colorBy === 'class' ? 'on' : ''} onClick={() => setColorBy('class')}>Ground-truth class</button>
+              <button className={colorBy === 'class' ? 'on' : ''} onClick={() => setColorBy('class')}>CALPHAD label</button>
               <button className={colorBy === 'stable' ? 'on' : ''} onClick={() => setColorBy('stable')}>DFT-stable count</button>
             </div>
           </div>
@@ -125,7 +125,7 @@ export default function ClassMap({ pairs, dft }) {
           </div>
           <div className="text-xs text-[var(--dim)] ml-auto max-w-sm leading-relaxed">
             {colorBy === 'class'
-              ? 'Coloured by dominant ground-truth class (inter > immis > partial > iso). Click a legend entry to hide a class; click any point for its full page.'
+              ? 'Coloured by dominant CALPHAD label (inter > immis > partial > iso). Click a legend entry to hide a class; click any point for its full page.'
               : <>Viridis scale: dark = 0, bright = <span className="mono">{maxStable}</span> DFT-stable compounds. Click any point for its full page.</>}
           </div>
         </div>
@@ -145,7 +145,7 @@ export default function ClassMap({ pairs, dft }) {
         <div className="text-[11px] text-[var(--dim)]">
           <span className="mono">{shown}</span> of <span className="mono">{total}</span> systems plotted with both descriptors
           {needle && <> · <span className="mono">{nHl}</span> highlighted for “{hl.trim()}”</>}
-          {total < pairs.length && <> · <span className="mono">{pairs.length - total}</span> lack a value (D9–D12 need LOBSTER data for both elements)</>}
+          {total < pairs.length && <> · <span className="mono">{pairs.length - total}</span> lack a value (Am systems have no descriptors; legacy D9–D12 need LOBSTER data for both elements)</>}
         </div>
       </div>
       <div className="card glow p-4" style={{ height: 560 }}>

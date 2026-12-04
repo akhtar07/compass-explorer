@@ -29,7 +29,7 @@ export default function App() {
 
 function Shell() {
   const app = useApp()
-  const { ready, error, route, navigate, theme, toggleTheme, elements, groups, labels, pairs, axes, dft, pairIndex, back } = app
+  const { ready, error, route, navigate, theme, toggleTheme, elements, groups, labels, pairs, axes, dft, pairIndex, back, meta } = app
   const [palette, setPalette] = useState(false)
 
   useEffect(() => {
@@ -55,7 +55,7 @@ function Shell() {
             <span className="w-9 h-9 rounded-xl chip-grad grad-border flex items-center justify-center"><Compass className="text-[var(--accent)]" size={22} /></span>
             <span>
               <span className="block font-extrabold text-lg leading-tight grad-text tracking-tight">COMPASS</span>
-              <span className="hidden sm:block text-[10.5px] text-[var(--dim)] leading-tight">Binary-alloy phase explorer · {nPairs || '…'} ground-truth systems</span>
+              <span className="hidden sm:block text-[10.5px] text-[var(--dim)] leading-tight">Binary-alloy phase explorer · {nPairs || '…'} CALPHAD-labelled systems</span>
             </span>
           </a>
           <nav className="ml-auto flex items-center gap-0.5 overflow-x-auto">
@@ -107,10 +107,11 @@ function Shell() {
       <CommandPalette tabs={TABS} open={palette} onClose={() => setPalette(false)} />
 
       <footer className="max-w-[1400px] w-full mx-auto px-5 py-6 text-[11px] text-[var(--dim)] border-t border-[var(--border)] mt-8 leading-relaxed">
-        <span className="grad-text font-semibold">COMPASS</span> · {nPairs} ground-truth binary phase classifications
-        (isomorphous / partial / immiscible / intermetallic) · orbital / Hume-Rothery descriptors COMPASS-9 (D₁–D₈ + D₁₃), optional
-        bonding descriptors D₉–D₁₂ · {nStable.toLocaleString()} DFT-stable compounds linked from Materials Project, OQMD &amp; JARVIS ·
-        every prediction is out-of-fold (leave-one-element-out) · benchmark numbers generated from the paper's result files ·
+        <span className="grad-text font-semibold">COMPASS</span> · {nPairs} binary systems labelled algorithmically from pycalphad
+        equilibrium calculations of CALPHAD assessments ({meta?.labels || 'v2.0'}) · {meta?.n_learning} learned, Am systems shown but not learned ·
+        descriptors {meta?.descriptors || 'COMPASS-9'} · {nStable.toLocaleString()} DFT-stable compounds from Materials Project, OQMD &amp; JARVIS ·
+        every prediction is out-of-fold (leave-one-element-out) · {meta?.n_unassessed} unassessed binaries predicted ·
+        all numbers generated from the paper's result files{meta?.paper_commit ? ` (paper ${meta.paper_commit}, built ${meta.built})` : ''} ·
         <a className="link ml-1" href={REPO} target="_blank" rel="noreferrer">source</a> · press <span className="kbd">/</span> to jump anywhere.
       </footer>
     </div>

@@ -7,7 +7,7 @@ import { useApp } from '../lib/app'
 // ("La" / "lanthanum"), a pair ("Al-La"), a phase behaviour ("immiscible",
 // "forms compounds"), a property need ("light and stiff, cheap"), or a compound
 // formula ("AlAg2"). Layer that with click-to-toggle phase facets, a "forms
-// compounds" filter and live sorting. Results are rich animated cards (ground-truth
+// compounds" filter and live sorting. Results are rich animated cards (CALPHAD
 // class + MAGPIE probabilities + multi-source DFT badges + thumbnail); click one
 // for the full system page. Deterministic parser — no API key required.
 
@@ -164,7 +164,7 @@ function StatTile({ value, label, sub, grad }) {
   )
 }
 
-// ---- conic-gradient donut of the ground-truth class mix (multi-label: every label counted) ----
+// ---- conic-gradient donut of the CALPHAD label mix (multi-label: every label counted) ----
 function ClassDonut({ counts }) {
   const tot = CLASSES.reduce((s, c) => s + counts[c], 0) || 1
   let acc = 0
@@ -177,7 +177,7 @@ function ClassDonut({ counts }) {
         </div>
       </div>
       <div className="flex flex-col gap-0.5 text-[11px]">
-        <div className="k mb-0.5" style={{ marginTop: 0 }}>ground-truth labels (multi-label)</div>
+        <div className="k mb-0.5" style={{ marginTop: 0 }}>CALPHAD labels (multi-label)</div>
         {CLASSES.map(c => (
           <div key={c} className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full" style={{ background: CLASS_COLOR[c] }} />
@@ -302,7 +302,7 @@ export default function Selector({ pairs, elements, axes, dft, initialQuery = ''
           <Sparkles size={14} className="text-[var(--accent)]" /> One-stop binary-alloy explorer
         </div>
         <h2 className="text-2xl md:text-[34px] font-extrabold leading-[1.1] tracking-tight max-w-4xl">
-          Search <span className="grad-text">{pairs.length}</span> ground-truth binary systems —
+          Search <span className="grad-text">{pairs.length}</span> CALPHAD-labelled binary systems —
           phase diagram, descriptors, out-of-fold prediction and DFT in one place
         </h2>
         <div className="relative">
@@ -328,7 +328,7 @@ export default function Selector({ pairs, elements, axes, dft, initialQuery = ''
           ))}
         </div>
         <div className="flex flex-wrap gap-3">
-          <StatTile value={pairs.length} label="ground-truth systems" sub="4-class multi-label" grad />
+          <StatTile value={pairs.length} label="labelled systems" sub="4-class multi-label" grad />
           <StatTile value={hero.nEl} label="elements with descriptors" />
           <StatTile value={hero.nStable} label="DFT-stable compounds" sub="MP · OQMD · JARVIS" />
           <StatTile value={CLASSES.length} label="phase classes" sub="iso · partial · immis · inter" />
@@ -428,7 +428,7 @@ export default function Selector({ pairs, elements, axes, dft, initialQuery = ''
                   ))}
                 </div>
                 <ProbBar prob={p.prob} />
-                {p.pred?.length > 0 && <div className="text-[10px] text-[var(--dim)] mt-1">MAGPIE (out-of-fold) → {p.pred.map(c => CLASS_LABEL[c].split(' ')[0]).join(', ')}</div>}
+                {p.pred?.length > 0 && <div className="text-[10px] text-[var(--dim)] mt-1">MAGPIE + hull (out-of-fold) → {p.pred.map(c => CLASS_LABEL[c].split(' ')[0]).join(', ')}</div>}
                 <DftBadges d={d} />
                 {reasons?.length > 0 && <div className="text-[11px] text-[var(--dim)] leading-snug mt-1">{reasons.join(' · ')}</div>}
               </div>

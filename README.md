@@ -1,108 +1,63 @@
 # COMPASS Explorer
 
-Interactive one-stop explorer for the COMPASS binary-alloy phase-classification
-framework: 970 binary systems with ground-truth phase labels (isomorphous /
-partial / immiscible / intermetallic), orbital / Hume-Rothery descriptors, and
-multi-source DFT properties (Materials Project, OQMD, JARVIS).
+Interactive explorer for the 970-system CALPHAD-labelled binary-alloy benchmark of
+*Composition statistics, convex-hull stability and orbital descriptors for binary-alloy
+phase behaviour*. Each system carries one or more of four labels (isomorphous / partial /
+immiscible / intermetallic) extracted algorithmically from pycalphad equilibrium
+calculations of published CALPHAD assessments (labels v2.0), the COMPASS-9 descriptors
+(v9), multi-source DFT properties (Materials Project, OQMD, JARVIS) and out-of-fold
+model predictions.
 
 Live: https://akhtar07.github.io/compass-explorer/
 
-## Descriptors
-- **COMPASS-9** = D1–D8 + D13. D1–D8 are orbital / Hume-Rothery descriptors from
-  Harrison tight-binding theory and free-atom data; D13 is the periodic-group
-  distance |G_A − G_B|. No DFT input.
-- **D9–D12** are optional DFT/LOBSTER bonding descriptors (|ICOHP|, ICOBI),
-  present only for systems whose elements have LOBSTER data.
+## What is on the site
+- **Search**: one-stop search (element, pair, phase behaviour, property need, formula),
+  phase facets, pin-and-compare.
+- **System page** (`#/pair/A-B`): an interactive phase diagram drawn from the equilibrium
+  grid the labels were read from (hover for phases and tie-line compositions, click to pin,
+  °C / K); the CALPHAD labels with their provenance (v1.0 and v1.1 manual readings, 1 / 5 /
+  10 at.% thresholds, T_m/2 reading); the out-of-fold XGBoost prediction on MAGPIE + hull
+  with a conformal set at a chosen α; the ten stored feature-set runs; per-system TreeSHAP
+  attribution of the COMPASS-9 model; nearest systems in COMPASS-9 space; DFT properties.
+  Am systems are shown but are outside the 963-system learning set.
+- **Periodic table**: classify by element (assessed partners coloured by label, unassessed
+  partners hatched and coloured by the model's prediction, with conformal sets), per-element
+  leave-one-element-out macro-F1 map, property heatmap; hover an element for its COMPASS
+  inputs (aligned levels, radii, electronegativity, group, vacuum offset).
+- **Benchmark**: the three pre-specified primary comparisons with Bonferroni intervals,
+  the feature-set ladder, per-class and threshold-free metrics, a forest of paired
+  differences (cluster and dyadic intervals), live ROC / PR and operating-point explorers,
+  calibration, block ablation, label-definition variants, study-bias controls, subsets and
+  assessment-year strata, single-database hulls, leave-one-family-out, conformal coverage,
+  other learners and the descriptor-correction ladder.
+- **Classification map**, **Ashby chart**, **Descriptors**, **Upload**.
+
+## Data (`public/data/`, all generated)
+| file | builder | content |
+|---|---|---|
+| `pairs.json` | `build_site_data.py` | labels v2.0 + variants, COMPASS-9 v9 (legacy D9–D12 kept), MAGPIE + hull prediction, conformal set, properties |
+| `predictions.json` | `build_site_data.py` | ten stored feature-set runs (4 dp) and conformal quantiles |
+| `benchmark.json` | `build_site_data.py` | every Benchmark-tab number, from the paper's result JSONs |
+| `attribution.json` | `build_site_data.py` | per-system out-of-fold TreeSHAP (COMPASS-9) and group means |
+| `unassessed.json` | `build_site_data.py` | 1315 unassessed binaries: probabilities and conformal sets |
+| `meta.json`, `elements.json` | `build_site_data.py` | build stamp; per-element COMPASS inputs |
+| `../phasegrid/*.json`, `../phase/*.png` | `build_phase.py` | equilibrium-grid field maps and static renderings |
+| `dft_by_system.json`, `property_*.json` | earlier builders | DFT and property layers |
+
+```bash
+PY=/home/faiz/softwares/mambaforge3/envs/pafi/bin/python
+PAPER_COMMIT=<hash> $PY build_site_data.py   # needs ../referee2 (result JSONs, stored runs)
+$PY build_phase.py 32                          # needs ../referee2/grids_v2
+```
+`build_site_data.py` refuses to run unless the stored runs reproduce the paper's macro-F1.
+
+## Run / deploy
+```bash
+npm install && npm run dev      # http://localhost:5173
+npm run build && npm run preview
+```
+GitHub Actions builds and publishes `dist/` to GitHub Pages on every push to `main`.
 
 ## Navigation
-Every view is a hash route, so links are shareable and the browser back button
-works:
-
-| Route | View |
-|---|---|
-| `#/` or `#/search?q=Ti` | one-stop search |
-| `#/table`, `#/map`, `#/ashby`, `#/descriptors`, `#/benchmark`, `#/upload` | tabs |
-| `#/pair/Ag-Al` | system page |
-| `#/compare/Ag-Al,Cu-Ni,Fe-Cr` | side-by-side comparison |
-
-Keyboard: `Ctrl K` / `⌘ K` or `/` opens the quick-jump palette (systems,
-elements, tabs). Pins persist across tabs and reloads; the bottom tray opens the
-comparison view.
-
-## Tabs
-- **Search** — instant one-stop search (element, pair, phase behaviour, property
-  need, formula), phase facets, pin-and-compare.
-- **Periodic Table** — click-to-classify (element → its 970-set partners → full
-  system page) and property heatmap over the elements.
-- **Classification Map** — scatter of any two descriptors, coloured by
-  ground-truth class or DFT-stable compound count.
-- **Ashby Chart** — element constants or binary systems positioned by extracted
-  DFT properties.
-- **Descriptors** — definitions of D1–D13 with live distributions over the
-  970 systems.
-- **Benchmark** — the paper's descriptor ladder (Hume-Rothery rule, e/a,
-  Miedema, COMPASS-9, MAGPIE, +DFT-hull) with per-class F1 and 95 % CIs, a
-  learner × feature-set matrix (XGBoost, nested Optuna, classifier chains,
-  MLP, EBM, TabPFN), leave-one-family-out, conformal coverage, y-scramble null,
-  the label-noise screen, and a threshold-free section: ROC / PR curves
-  computed in the browser from the stored out-of-fold probabilities, a
-  threshold explorer, paired ΔAUC with bootstrap CIs, cross-fitted thresholds
-  and reliability diagrams. Every number is read from
-  `public/data/benchmark.json` or `public/data/predictions.json`.
-- **Upload** — view your own phase-diagram image (client-side).
-
-Each system page shows the ground-truth label(s), the out-of-fold prediction
-of every stored model (XGBoost, TabPFN and classifier chains over e/a,
-Miedema, COMPASS-9, MAGPIE and the +DFT-hull hybrids) with per-class
-probability, a label-noise flag where the paper's consensus screen raised one,
-the D1–D13 radar, a "Why this classification" panel (decision-tree rules +
-TreeSHAP over COMPASS-9), the nearest systems in COMPASS-9 space and the
-source-tagged DFT properties.
-
-## Run locally
-```bash
-npm install
-npm run dev        # http://localhost:5173
-npm run build      # -> dist/
-npm run preview    # serve the production build
-```
-
-## Deploy
-GitHub Actions (`.github/workflows/deploy.yml`) builds and publishes `dist/`
-to GitHub Pages on every push to `main`. `base: './'` keeps all paths relative.
-(`netlify.toml` is kept only for reference.)
-
-## Data (`public/data/`)
-- `pairs.json` — 970 pairs: D1–D13 (D9–D12 where available), ground-truth
-  labels, out-of-fold XGBoost/MAGPIE predictions and probabilities, property
-  ranges, phase-diagram filename.
-- `predictions.json` — per-pair out-of-fold probabilities for ten stored
-  learner × feature-set combinations plus the label-noise flags; generated by
-  `build_predictions.py` from the paper's `data/processed/ml/adv/*.npz`.
-- `benchmark.json` — model results including the `threshold_free` block
-  (macro ROC/PR AUC with CIs, paired deltas, threshold sweeps, cross-fitted
-  thresholds, reliability); generated by `build_benchmark.py` from the paper's
-  `data/processed/ml/adv/adv_summary.json`.
-- `interpretability.json` — per-class rules and SHAP drivers.
-- `dft_by_system.json` — multi-source DFT properties per binary system.
-- `elements.json`, `element_properties.csv`, `property_*.json`,
-  `prop_labels.json` — element property layer.
-
-## Regeneration scripts (repo root)
-- `build_predictions.py` — rebuilds `predictions.json` and refreshes the
-  `pred` / `prob` fields of `pairs.json` from the stored out-of-fold
-  probabilities (run with the paper's `.venv_advml` Python; imports
-  `adv_common`).
-- `build_benchmark.py [adv_summary.json]` — rebuilds `benchmark.json`.
-- `sync_truth_labels.py [phase_labels_970.csv]` — syncs each pair's ground-truth
-  label list with the canonical 970-pair label table.
-- `add_d13_to_pairs.py`, `add_element_names.py`, `build_property_layer.py` —
-  earlier data-layer builders.
-
-## Source layout (`src/`)
-- `lib/app.jsx` — data loading, hash router, theme, global pins, lazy hooks
-  (`usePredictions`, `useInterp`, `useBenchmark`) and `useChartTheme`.
-- `lib/metrics.js` — ROC / PR curves, F1 at threshold, confusion matrix,
-  nearest-system search (all computed client-side).
-- `components/` — one file per tab plus `PairDetail`, `CompareView` and
-  `CommandPalette`.
+`#/`, `#/search?q=Ti`, `#/table`, `#/map`, `#/ashby`, `#/descriptors`, `#/benchmark`,
+`#/upload`, `#/pair/Ag-Rh`, `#/compare/Ag-Al,Cu-Ni`. `Ctrl K` or `/` opens quick jump.

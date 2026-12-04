@@ -1,5 +1,5 @@
 // Application-wide context: theme, hash router, core datasets, lazy datasets
-// (predictions / interpretability / benchmark) and the global pin-to-compare set.
+// (predictions / attribution / benchmark / unassessed / phase grids) and the global pin-to-compare set.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
 const AppCtx = createContext(null)
@@ -60,7 +60,8 @@ export function AppProvider({ children }) {
       fetch('./data/pairs.json').then(r => r.json()),
       fetch('./data/property_axes.json').then(r => r.json()),
       fetch('./data/dft_by_system.json').then(r => r.json()).catch(() => ({})),
-    ]).then(([elements, groups, labels, pairs, axes, dft]) => setCore({ elements, groups, labels, pairs, axes, dft: dft || {} }))
+      fetch('./data/meta.json').then(r => r.json()).catch(() => ({})),
+    ]).then(([elements, groups, labels, pairs, axes, dft, meta]) => setCore({ elements, groups, labels, pairs, axes, dft: dft || {}, meta: meta || {} }))
       .catch(e => { console.error('data load failed', e); setErr(String(e)) })
   }, [])
   const pairIndex = useMemo(() => {
@@ -110,5 +111,22 @@ export function useChartTheme() {
 
 // convenience hooks for the lazily loaded files
 export const usePredictions = () => useApp().useLazy('predictions')
-export const useInterp = () => useApp().useLazy('interpretability')
+export const useAttribution = () => useApp().useLazy('attribution')
+export const useUnassessed = () => useApp().useLazy('unassessed')
+
+// per-system phase grid (public/phasegrid/<pair>.json), cached across views
+const gridCache = new Map()
+export function usePhaseGrid(pair) {
+  const [g, setG] = useState(() => gridCache.get(pair) || null)
+  useEffect(() => {
+    if (!pair) return
+    if (gridCache.has(pair)) { setG(gridCache.get(pair)); return }
+    let live = true; setG(null)
+    fetch(`./phasegrid/${pair}.json`).then(r => r.ok ? r.json() : Promise.reject(r.status))
+      .then(j => { gridCache.set(pair, j); if (live) setG(j) })
+      .catch(() => { gridCache.set(pair, false); if (live) setG(false) })
+    return () => { live = false }
+  }, [pair])
+  return g
+}
 export const useBenchmark = () => useApp().useLazy('benchmark')

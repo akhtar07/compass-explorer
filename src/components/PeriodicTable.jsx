@@ -1,14 +1,20 @@
 import React, { useMemo, useState } from 'react'
 import { Grid3x3, ArrowUpRight, RotateCcw, Atom } from 'lucide-react'
 import { viridis, textOn, prettyProp, fmt, CLASSES, CLASS_COLOR, CLASS_LABEL,
-         sgToStructure, STRUCT_COLOR, STRUCT_ORDER } from '../lib/util'
-import { useApp } from '../lib/app'
+         sgToStructure, STRUCT_COLOR, STRUCT_ORDER, setLabel } from '../lib/util'
+import { useApp, useBenchmark, useUnassessed } from '../lib/app'
 import PairDetail from './PairDetail'
 
 export default function PeriodicTable({ elements, pairs, groups, labels, dft }) {
   const { openPair } = useApp()
-  const [mode, setMode] = useState('classify')   // 'classify' | 'heatmap'
-  const [prop, setProp] = useState('ICOHP')
+  const [mode, setMode] = useState('classify')   // 'classify' | 'heatmap' | 'accuracy'
+  const [prop, setProp] = useState('MAGPIE_MeltingT')
+  const [accSet, setAccSet] = useState('MAGPIE+hull')
+  const bench = useBenchmark()
+  const un = useUnassessed()
+  const accMap = bench?.per_element?.[accSet] || {}
+  const getUn = (a, b) => un?.pairs?.[`${a}-${b}`] || un?.pairs?.[`${b}-${a}`] || null
+  const unKey = (a, b) => un?.pairs?.[`${a}-${b}`] ? `${a}-${b}` : `${b}-${a}`
   const [selA, setSelA] = useState(null)
   const [selB, setSelB] = useState(null)
   const [hover, setHover] = useState(null)
@@ -45,7 +51,7 @@ export default function PeriodicTable({ elements, pairs, groups, labels, dft }) 
   const norm = v => (v == null || isNaN(v) || max === min) ? null : (v - min) / (max - min)
 
   function clickCell(sym) {
-    if (mode === 'heatmap') { setSelA(sym); return }
+    if (mode !== 'classify') { setSelA(sym); return }
     if (!selA) { setSelA(sym); setSelB(null) }
     else if (sym === selA) { setSelA(null); setSelB(null) }
     else { setSelB(sym) }
@@ -57,6 +63,9 @@ export default function PeriodicTable({ elements, pairs, groups, labels, dft }) 
     if (mode === 'heatmap') {
       const t = norm(e[prop]); return { bg: viridis(t), fg: textOn(t) }
     }
+    if (mode === 'accuracy') {
+      const v = accMap[sym]; return v == null ? { bg: 'var(--cell)', fg: 'var(--dim)' } : { bg: viridis(v), fg: textOn(v) }
+    }
     if (!selA) return { bg: e.has_data ? 'var(--cell-data)' : 'var(--cell)', fg: e.has_data ? 'var(--text)' : 'var(--dim)' }
     if (sym === selA) return { bg: 'var(--accent)', fg: '#04121f', ring: true }
     const pr = getPair(selA, sym)
@@ -67,11 +76,18 @@ export default function PeriodicTable({ elements, pairs, groups, labels, dft }) 
       const stops = labs.map((c, i) => `${CLASS_COLOR[c]} ${(i*100/n).toFixed(1)}% ${((i+1)*100/n).toFixed(1)}%`).join(', ')
       return { bg: `linear-gradient(135deg, ${stops})`, fg: '#0b1020' }
     }
+    const u = getUn(selA, sym)
+    if (u) {
+      const labs = CLASSES.filter((c, j) => u.MAGh.p[j] >= 0.5)
+      const n = labs.length || 1
+      const stops = labs.length ? labs.map((c, i) => `${CLASS_COLOR[c]}55 ${(i*100/n).toFixed(1)}% ${((i+1)*100/n).toFixed(1)}%`).join(', ') : 'var(--cell) 0 100%'
+      return { bg: `repeating-linear-gradient(45deg, transparent 0 3px, rgba(0,0,0,.18) 3px 4px), linear-gradient(135deg, ${stops})`, fg: 'var(--text)', dashed: true }
+    }
     return { bg: 'var(--cell)', fg: 'var(--dim)' }
   }
 
   const selPair = (selA && selB) ? getPair(selA, selB) : null
-  const detailEl = mode === 'heatmap' ? (selA && elements[selA]) : (hover && elements[hover])
+  const detailEl = mode !== 'classify' ? ((hover && elements[hover]) || (selA && elements[selA])) : (hover && elements[hover])
   const sideSym = mode === 'classify' ? (selA || hover) : null
   const sideEl = sideSym ? elements[sideSym] : null
   const reset = () => { setSelA(null); setSelB(null) }
@@ -80,13 +96,22 @@ export default function PeriodicTable({ elements, pairs, groups, labels, dft }) 
     <div className="flex flex-col gap-4">
       {/* mode + controls */}
       <div className="card p-4 flex flex-col gap-3">
-        <div className="flex items-center gap-2 text-[10.5px] uppercase tracking-[.12em] text-[var(--dim)]"><Grid3x3 size={13} className="text-[var(--accent)]" /> Periodic table · {mode === 'classify' ? 'binary phase behaviour by element' : 'element property heatmap'}</div>
+        <div className="flex items-center gap-2 text-[10.5px] uppercase tracking-[.12em] text-[var(--dim)]"><Grid3x3 size={13} className="text-[var(--accent)]" /> Periodic table · {mode === 'classify' ? 'binary phase behaviour by element' : mode === 'accuracy' ? 'where the models are accurate' : 'element property heatmap'}</div>
         <div className="flex flex-wrap items-center gap-3">
           <div className="seg">
             <button className={mode === 'classify' ? 'on' : ''} onClick={() => { setMode('classify'); reset() }}>Classify by element</button>
+            <button className={mode === 'accuracy' ? 'on' : ''} onClick={() => { setMode('accuracy'); reset() }}>Model accuracy</button>
             <button className={mode === 'heatmap' ? 'on' : ''} onClick={() => { setMode('heatmap'); reset() }}>Property heatmap</button>
           </div>
-          {mode === 'heatmap' ? (
+          {mode === 'accuracy' ? (
+            <>
+              <select className="sel min-w-[200px]" value={accSet} onChange={e => setAccSet(e.target.value)}>
+                {Object.keys(bench?.per_element || {}).map(k => <option key={k} value={k}>{setLabel(k)}</option>)}
+              </select>
+              <span className="text-xs text-[var(--dim)]">macro-F1 of the systems containing each element, leave-one-element-out</span>
+              <div className="flex items-center gap-2 ml-auto text-xs text-[var(--dim)] mono"><span>0</span><div className="h-3 w-36 rounded" style={{ background: `linear-gradient(90deg, ${[0,.25,.5,.75,1].map(viridis).join(',')})` }} /><span>1</span></div>
+            </>
+          ) : mode === 'heatmap' ? (
             <>
               <select className="sel min-w-[240px]" value={prop} onChange={e => setProp(e.target.value)}>
                 {Object.entries(groups).map(([g, arr]) => (
@@ -118,6 +143,7 @@ export default function PeriodicTable({ elements, pairs, groups, labels, dft }) 
               </span>
             ))}
             <span className="flex items-center gap-1.5 text-[var(--dim)]"><span className="w-3 h-3 rounded bg-[var(--cell)]" /> no data</span>
+            <span className="flex items-center gap-1.5 text-[var(--dim)]"><span className="w-3 h-3 rounded" style={{ background: `repeating-linear-gradient(45deg, transparent 0 3px, rgba(0,0,0,.25) 3px 4px), ${CLASS_COLOR.intermetallic}55`, outline: '1px dashed var(--dim)' }} /> hatched = no assessment; model prediction</span>
             <span className="flex items-center gap-1.5 text-[var(--dim)]">
               <span className="w-3 h-3 rounded" style={{ background: `linear-gradient(135deg, ${CLASS_COLOR.partial} 0 50%, ${CLASS_COLOR.intermetallic} 50% 100%)` }} />
               split = coexisting behaviours (e.g. partial + intermetallic)
@@ -133,11 +159,11 @@ export default function PeriodicTable({ elements, pairs, groups, labels, dft }) 
             {cells.map(e => {
               const st = cellStyle(e)
               const struct = sgToStructure(e['MAGPIE_SpaceGroupNumber'])
-              const symColor = struct ? STRUCT_COLOR[struct] : st.fg
+              const symColor = mode === 'classify' && struct ? STRUCT_COLOR[struct] : st.fg
               return (
                 <div key={e.symbol} className="elem-cell rounded-md p-1 select-none text-center"
                   style={{ gridColumn: e.col, gridRow: e.row, background: st.bg,
-                           outline: st.ring ? '2px solid var(--text)' : 'none' }}
+                           outline: st.ring ? '2px solid var(--text)' : st.dashed ? '1px dashed var(--dim)' : 'none', outlineOffset: st.dashed ? -1 : 0 }}
                   onMouseEnter={() => setHover(e.symbol)} onMouseLeave={() => setHover(null)}
                   onClick={() => clickCell(e.symbol)}
                   title={`${e.symbol}${struct ? ' · ' + struct : ''}${mode === 'classify' && selA && getPair(selA, e.symbol) ? ` · ${selA}-${e.symbol}: ${getPair(selA, e.symbol).truth.join(', ') || '—'}` : ''}`}>
@@ -145,6 +171,7 @@ export default function PeriodicTable({ elements, pairs, groups, labels, dft }) 
                   <div className="font-semibold text-[12px] leading-tight"
                        style={{ color: symColor, textShadow: '0 0 2px rgba(0,0,0,.85), 0 1px 1px rgba(0,0,0,.6)' }}>{e.symbol}</div>
                   {mode === 'heatmap' && <div className="text-[7px] leading-none mono" style={{ color: st.fg }}>{fmt(e[prop])}</div>}
+                  {mode === 'accuracy' && accMap[e.symbol] != null && <div className="text-[7px] leading-none mono" style={{ color: st.fg }}>{accMap[e.symbol].toFixed(2)}</div>}
                 </div>
               )
             })}
@@ -154,7 +181,7 @@ export default function PeriodicTable({ elements, pairs, groups, labels, dft }) 
           </div>
           {/* structure legend (symbol text colour) */}
           <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--dim)] mt-2">
-            <span className="uppercase tracking-wide">Symbol colour = ground-state structure:</span>
+            <span className="uppercase tracking-wide">Symbol colour (classify mode) = ground-state structure:</span>
             {STRUCT_ORDER.map(s => (
               <span key={s} className="font-semibold" style={{ color: STRUCT_COLOR[s], textShadow: '0 0 2px rgba(0,0,0,.7)' }}>{s}</span>
             ))}
@@ -165,13 +192,13 @@ export default function PeriodicTable({ elements, pairs, groups, labels, dft }) 
         {mode === 'classify' && (
           <div className="card glow p-4 w-full xl:w-[300px] shrink-0 min-h-[160px]">
             {sideEl ? <ElementStats e={sideEl} stats={elStats[sideEl.symbol]} selected={!!selA} selB={selB} onPick={sym => { if (selA) setSelB(sym) }} />
-              : <div className="text-[var(--dim)] text-sm flex items-start gap-2"><Atom size={16} className="shrink-0 mt-0.5 opacity-60" /> Hover an element to see how many ground-truth binaries it appears in and their class mix.</div>}
+              : <div className="text-[var(--dim)] text-sm flex items-start gap-2"><Atom size={16} className="shrink-0 mt-0.5 opacity-60" /> Hover an element to see how many labelled binaries it appears in and their class mix.</div>}
           </div>
         )}
-        {mode === 'heatmap' && (
+        {mode !== 'classify' && (
           <div className="card glow p-4 w-full xl:w-[300px] shrink-0">
-            {detailEl ? <ElementCard e={detailEl} labels={labels} /> :
-              <div className="text-[var(--dim)] text-sm">Hover or click an element for its properties; the table is coloured by <b>{prettyProp(prop, labels)}</b>.</div>}
+            {detailEl ? <ElementCard e={detailEl} labels={labels} acc={mode === 'accuracy' ? bench?.per_element : null} n={elStats[detailEl.symbol]?.n} /> :
+              <div className="text-[var(--dim)] text-sm">Hover or click an element for its COMPASS inputs and properties{mode === 'heatmap' ? <>; the table is coloured by <b>{prettyProp(prop, labels)}</b></> : <>; the table is coloured by the {setLabel(accSet)} macro-F1</>}.</div>}
           </div>
         )}
       </div>
@@ -186,13 +213,12 @@ export default function PeriodicTable({ elements, pairs, groups, labels, dft }) 
           <PairDetail pair={selPair} allPairs={pairs} dft={dft} />
         </div>
       )}
-      {mode === 'classify' && selA && selB && !selPair && (
-        <div className="card p-4 text-[var(--dim)] text-sm">No ground-truth phase diagram for <b>{selA}–{selB}</b> in the 970-pair set. Pick a coloured element instead.</div>
-      )}
+      {mode === 'classify' && selA && selB && !selPair && (getUn(selA, selB)
+        ? <UnassessedCard pairKey={unKey(selA, selB)} u={getUn(selA, selB)} meta={un.meta} />
+        : <div className="card p-4 text-[var(--dim)] text-sm">No CALPHAD assessment and no prediction for <b>{selA}–{selB}</b>.</div>)}
       {mode === 'classify' && selA && !selB && (
         <div className="card p-4 text-[var(--dim)] text-sm">
-          Coloured cells are elements with a ground-truth <b>{selA}</b>–X phase diagram in the 970-pair set.
-          Grey = no diagram for that combination. Click a coloured element (or a partner chip in the side card) to open its phase diagram, descriptors and prediction.
+          Solid cells are elements with a CALPHAD-assessed <b>{selA}</b>–X system, coloured by its labels. Hatched cells have no assessment: their colour is the model's prediction (MAGPIE + hull), with a conformal set on click. Grey = neither.
         </div>
       )}
     </div>
@@ -209,7 +235,7 @@ function ElementStats({ e, stats, selected, selB, onPick }) {
         <span className="text-[var(--dim)] text-sm">{e.name || ''} · Z=<span className="mono">{e.Z ?? '–'}</span></span>
       </div>
       <div className="flex gap-3 mt-2">
-        <div className="stat flex-1 py-2"><div className="v mono">{s.n}</div><div className="k">ground-truth partners</div></div>
+        <div className="stat flex-1 py-2"><div className="v mono">{s.n}</div><div className="k">labelled partners</div></div>
         <div className="stat flex-1 py-2"><div className="v mono">{s.nStable}</div><div className="k">DFT-stable compounds</div></div>
       </div>
       {s.n > 0 ? (
@@ -231,34 +257,84 @@ function ElementStats({ e, stats, selected, selB, onPick }) {
           </div>
         </>
       ) : (
-        <div className="text-[var(--dim)] text-xs mt-3">{e.has_data ? 'No ground-truth binaries in the 970-pair set.' : 'No COMPASS descriptors for this element.'}</div>
+        <div className="text-[var(--dim)] text-xs mt-3">{e.has_data ? 'No labelled binaries.' : 'Outside the 69-element set.'}</div>
       )}
     </div>
   )
 }
 
-function ElementCard({ e, labels }) {
+function ElementCard({ e, labels, acc, n }) {
+  const c = e.compass
   const rows = [
-    ['Metallic radius (Å)', e.r_metallic], ['Allred–Rochow EN', e.EN_allred_rochow],
-    ['|ICOHP| (eV/bond)', e.ICOHP], ['ICOBI', e.ICOBI],
-    ['Melting T (K)', e['MAGPIE_MeltingT']], ['1st ionization (eV)', e['JARVIS_first_ion_en']],
-    ['Electron affinity (eV)', e['JARVIS_elec_aff']], ['Thermal cond. (W/mK)', e['JARVIS_therm_cond']],
+    ['Melting T (K)', e['MAGPIE_MeltingT']], ['Covalent radius (pm)', e['MAGPIE_CovalentRadius']],
+    ['Mendeleev number', e['MAGPIE_MendeleevNumber']], ['GS volume (Å³/atom)', e['MAGPIE_GSvolume_pa']],
+    ['1st ionization (eV)', e['JARVIS_first_ion_en']], ['Thermal cond. (W/mK)', e['JARVIS_therm_cond']],
   ]
   return (
     <div className="fade-up">
       <div className="flex items-baseline gap-2 mb-2">
         <span className="text-3xl font-extrabold">{e.symbol}</span>
         <span className="text-[var(--dim)] text-sm">{e.name || ''} · Z=<span className="mono">{e.Z ?? '–'}</span></span>
-        {!e.has_data && <span className="ml-auto text-[10px]" style={{ color: '#d97706' }}>no COMPASS descriptors</span>}
+        {!c && <span className="ml-auto text-[10px]" style={{ color: '#d97706' }}>outside the 69 elements</span>}
       </div>
+      {acc && (
+        <div className="grid grid-cols-2 gap-1.5 mb-3">
+          {Object.entries(acc).map(([s, m]) => <div key={s} className="stat py-1.5"><div className="v mono text-[16px]">{m[e.symbol] != null ? m[e.symbol].toFixed(3) : '–'}</div><div className="k">{setLabel(s)}</div></div>)}
+          {n != null && <div className="col-span-2 text-[10.5px] text-[var(--dim)]">macro-F1 over the {n} labelled systems that contain {e.symbol}</div>}
+        </div>
+      )}
+      {c && (
+        <>
+          <div className="text-[11px] text-[var(--dim)] mb-1">COMPASS inputs (v9)</div>
+          <table className="tbl mb-2"><tbody>
+            <tr><td className="text-[var(--dim)]">dominant orbital</td><td className="num">{c.dom} · {c.eps_dom} eV</td></tr>
+            <tr><td className="text-[var(--dim)]">valence (s, p, d, f)</td><td className="num">{c.valence.join(', ')}</td></tr>
+            <tr><td className="text-[var(--dim)]">Wigner–Seitz r₀ (Å)</td><td className="num">{c.r0}</td></tr>
+            <tr><td className="text-[var(--dim)]">Harrison r_d (Å)</td><td className="num">{c.r_d ?? '–'}</td></tr>
+            <tr><td className="text-[var(--dim)]">Allred–Rochow χ</td><td className="num">{c.EN}</td></tr>
+            <tr><td className="text-[var(--dim)]">group (D13)</td><td className="num">{c.group ?? '–'}</td></tr>
+            <tr><td className="text-[var(--dim)]">vacuum level V_vac (eV)</td><td className="num">{c.Vvac ?? '–'}</td></tr>
+          </tbody></table>
+          <div className="text-[11px] text-[var(--dim)] mb-1">aligned valence levels (eV, occupation)</div>
+          <div className="flex flex-wrap gap-1 mb-3">{Object.entries(c.levels).map(([k, [o, x]]) => <span key={k} className="badge mono" style={{ background: k === c.dom ? 'var(--accent)' : 'var(--panel2)', color: k === c.dom ? '#04121f' : 'var(--text)' }}>{k}<sup>{o}</sup> {x ?? '–'}</span>)}</div>
+        </>
+      )}
       <table className="tbl"><tbody>
-        {rows.map(([k, v]) => (
-          <tr key={k}>
-            <td className="text-[var(--dim)]">{k}</td>
-            <td className="num">{fmt(v)}</td>
-          </tr>
-        ))}
+        {rows.map(([k, v]) => <tr key={k}><td className="text-[var(--dim)]">{k}</td><td className="num">{fmt(v)}</td></tr>)}
       </tbody></table>
+    </div>
+  )
+}
+
+function UnassessedCard({ pairKey, u, meta }) {
+  const TXT = { 0: 'no', 1: 'yes', 2: 'yes or no', 3: 'empty' }
+  return (
+    <div className="card glow p-4 fade-up">
+      <div className="flex items-center gap-2 flex-wrap mb-2">
+        <h3 className="text-lg font-extrabold tracking-tight">{pairKey}</h3>
+        <span className="badge" style={{ background: 'var(--panel3)', color: 'var(--dim)' }}>no CALPHAD assessment · model prediction</span>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {[['MAGh', 'MAGPIE + hull'], ['C9h', 'COMPASS-9 + hull']].map(([m, name]) => (
+          <div key={m}>
+            <div className="text-[11px] text-[var(--dim)] mb-1.5">{name} · out-of-fold macro-F1 {meta.oof_macro[m]?.toFixed(3)}</div>
+            {CLASSES.map((c, j) => (
+              <div key={c} className="flex items-center gap-2 mb-1.5">
+                <span className="w-28 text-[11px] font-medium" style={{ color: CLASS_COLOR[c] }}>{CLASS_LABEL[c]}</span>
+                <div className="flex-1 h-2 rounded-full bg-[var(--panel2)] overflow-hidden relative">
+                  <div className="h-full rounded-full" style={{ width: `${(u[m].p[j] * 100).toFixed(0)}%`, background: CLASS_COLOR[c] }} />
+                  <div className="absolute top-0 bottom-0 w-px bg-[var(--faint)]" style={{ left: '50%' }} />
+                </div>
+                <span className="w-9 text-right text-xs font-mono">{u[m].p[j].toFixed(2)}</span>
+                <span className={`w-16 text-right text-[10.5px] mono ${u[m].set[j] === 2 ? 'text-amber-500' : 'text-[var(--dim)]'}`}>{TXT[u[m].set[j]]}</span>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="text-[10.5px] text-[var(--dim)] mt-2 leading-relaxed">
+        Trained on all {meta.n_train} labelled systems ({meta.seeds} seeds; hull features without the bulk modulus, as for the unassessed predictions in the paper). Right column: Mondrian conformal set at α = {meta.alpha}. These systems have no CALPHAD assessment, so nothing here has been checked against a phase diagram.
+      </div>
     </div>
   )
 }

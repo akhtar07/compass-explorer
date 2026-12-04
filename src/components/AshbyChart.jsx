@@ -10,7 +10,7 @@ ChartJS.register(LinearScale, LogarithmicScale, PointElement, Tooltip, Legend)
 //  - Elements: the pure metallic elements (measurable constants / MAGPIE-JARVIS tables).
 //  - Binary systems (DFT): every 970 system positioned by its EXTRACTED multi-source
 //    DFT properties (elastic moduli, formation energy, hull distance, stable-compound
-//    count) and alloy property means, coloured by ground-truth class, click-through.
+//    count) and alloy property means, coloured by CALPHAD label, click-through.
 const SYS_AXES = {
   density:            { label: "Density (mean)", unit: 'g/cc', log: false, get: (p) => p.props?.density?.mean },
   youngs_modulus_GPa: { label: "Young's modulus (alloy mean)", unit: 'GPa', log: false, get: (p) => p.props?.youngs_modulus_GPa?.mean },
@@ -159,7 +159,7 @@ function SystemAshby({ pairs, dft, seg }) {
       tooltip: tooltipOpts(ct, ctx => [
         `${SYS_AXES[xK].label}: ${(+ctx.raw.x).toFixed(2)} ${SYS_AXES[xK].unit}`,
         `${SYS_AXES[yK].label}: ${(+ctx.raw.y).toFixed(2)} ${SYS_AXES[yK].unit}`,
-        `ground truth: ${ctx.raw.pair.truth.map(c => CLASS_LABEL[c]).join(' + ')}`, 'click to open']),
+        `CALPHAD label: ${ctx.raw.pair.truth.map(c => CLASS_LABEL[c]).join(' + ')}`, 'click to open']),
     },
   }), [xK, yK, xLog, yLog, ct, openPair, drawLabels])
 

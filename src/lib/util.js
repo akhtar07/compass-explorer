@@ -61,3 +61,22 @@ export const STRUCT_COLOR = {
   Hexagonal: '#fde047', Monoclinic: '#fdba74', Other: '#cbd5e1',
 }
 export const STRUCT_ORDER = ['FCC','BCC','HCP','Diamond','Rhombohedral','Tetragonal','Orthorhombic','Trigonal','Other']
+
+// display names of the stored feature-set runs (keys as in predictions.json / benchmark.json)
+export const SET_LABEL = {
+  'e/a (s+p)': 'e/a (s+p)', VEC: 'VEC', Miedema: 'Miedema', 'COMPASS-9': 'COMPASS-9', MAGPIE: 'MAGPIE',
+  'hull only': 'hull only', 'Miedema+hull': 'Miedema + hull', 'COMPASS-9+hull': 'COMPASS-9 + hull',
+  'MAGPIE+hull': 'MAGPIE + hull', 'COMPASS+MAGPIE+hull': 'COMPASS-9 + MAGPIE + hull',
+}
+export const setLabel = k => SET_LABEL[k] || k
+
+// Mondrian split-conformal set per class from the stored quantiles q[c] = [q_no, q_yes]:
+// 1 -> {yes}, 0 -> {no}, 2 -> {no, yes} (uncertain), 3 -> {} (empty)
+export function conformalSet(p, q) {
+  if (!p || !q) return null
+  return p.map((v, c) => {
+    const in0 = v <= q[c][0], in1 = (1 - v) <= q[c][1]
+    return in0 && in1 ? 2 : in1 ? 1 : in0 ? 0 : 3
+  })
+}
+export const SET_TEXT = { 0: 'no', 1: 'yes', 2: 'uncertain', 3: 'empty' }

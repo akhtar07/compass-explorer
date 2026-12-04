@@ -9,8 +9,8 @@ export default function CompareView({ systems, dft, onBack, onOpen, onRemove }) 
   const [copied, setCopied] = useState(false)
   const rows = [
     { k: 'thumb', label: '' },
-    { k: 'truth', label: 'Ground-truth class' },
-    { k: 'pred', label: 'MAGPIE prediction (out-of-fold)' },
+    { k: 'truth', label: 'CALPHAD label' },
+    { k: 'pred', label: 'MAGPIE + hull prediction (out-of-fold)' },
     ...CLASSES.map(c => ({ k: 'prob:' + c, label: `P(${CLASS_LABEL[c]})`, cls: c })),
     { k: 'n_stable', label: 'DFT-stable compounds', best: 'max' },
     { k: 'ground', label: 'Ground state' },
@@ -45,7 +45,7 @@ export default function CompareView({ systems, dft, onBack, onOpen, onRemove }) 
     if (k === 'thumb') return <img src={`./phase/${p.phase_img}`} className="w-full h-20 object-contain bg-white rounded" loading="lazy" />
     if (k === 'truth') return <div className="flex flex-wrap gap-1 justify-end">{p.truth.map(c => <span key={c} className="px-1.5 py-0.5 rounded text-[10px]" style={{ background: CLASS_COLOR[c] + '33', color: CLASS_COLOR[c] }}>{CLASS_LABEL[c]}</span>)}</div>
     if (k === 'pred') return <span className="text-[var(--dim)]">{p.pred?.map(c => CLASS_LABEL[c].split(' ')[0]).join(', ') || '—'}</span>
-    if (k.startsWith('prob:')) { const c = k.slice(5); const v = p.prob?.[c] ?? 0; return (
+    if (k.startsWith('prob:')) { const c = k.slice(5); if (p.prob?.[c] == null) return <span className="text-[var(--dim)]">not learned</span>; const v = p.prob[c]; return (
       <div className="flex items-center gap-1.5"><div className="flex-1 h-1.5 rounded bg-[var(--panel2)] overflow-hidden"><div className="h-full" style={{ width: `${v * 100}%`, background: CLASS_COLOR[c] }} /></div><span className="mono text-[10px] w-8 text-right">{v.toFixed(2)}</span></div>) }
     if (k === 'n_stable') return <span className="mono">{d?.n_stable ?? '—'}</span>
     if (k === 'ground') return d?.ground_state ? <>{d.ground_state.formula} <span className="mono text-[var(--dim)]">({d.ground_state.Ef})</span></> : '—'
