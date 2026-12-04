@@ -69,6 +69,7 @@ export default function DataPage() {
         <Stamp name="mpea_verify" label="Measured multicomponent alloys (verify_mpea_data.py)" />
         <Stamp name="multi_verify" label="Multicomponent designer inputs, checked against matminer YangSolidSolution (verify_multi_data.py)" />
         <Stamp name="expt_verify" label="Handbook solubilities and measured formation enthalpies (verify_expt_data.py)" />
+        <Stamp name="benchmark_controls_verify" label="Benchmark controls and reported-structure rows (verify_benchmark_controls.py)" />
       </div>
       <div className="card p-4 overflow-x-auto">
         <table className="w-full text-[12px]">

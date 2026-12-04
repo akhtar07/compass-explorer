@@ -60,7 +60,7 @@ H = M['meta']['hits']; ok_el = [e for e in cols if e in M['el']]
 dHm = np.array([[ref.get('-'.join(sorted((a, b))), np.nan) if a != b else 0.0 for b in cols] for a in cols])
 r_ = np.array([M['el'].get(e, {}).get('r') or np.nan for e in cols], float); tm = np.array([M['el'].get(e, {}).get('Tm') or np.nan for e in cols], float)
 ve = np.array([M['el'].get(e, {}).get('VEC', np.nan) for e in cols], float)
-yz = dict(tp=0, fp=0, fn=0, tn=0); guo = {}; used = 0; skipped = 0
+yz = dict(tp=0, fp=0, fn=0, tn=0); guo = {}; used = 0; skipped = 0; yzu = dict(tp=0, fp=0, fn=0, tn=0); guou = {}; seen = set()
 raw = mk[cols].to_numpy(float)
 for i in range(len(mk)):
     ph = mk['Phases'].iloc[i]; w = np.nan_to_num(raw[i])
@@ -76,6 +76,11 @@ for i in range(len(mk)):
     yz['tp' if pred and ss else 'fp' if pred else 'fn' if ss else 'tn'] += 1
     if ss:
         g = 'FCC_SS' if V >= 8.0 else 'BCC_SS' if V < 6.87 else 'FCC_PLUS_BCC'; guo.setdefault(ph, {}).setdefault(g, 0); guo[ph][g] += 1
+    key = (tuple((cols[j], round(c[j], 4)) for j in sorted(np.where(on)[0], key=lambda j: cols[j])), ph)
+    if key in seen: continue
+    seen.add(key); yzu['tp' if pred and ss else 'fp' if pred else 'fn' if ss else 'tn'] += 1
+    if ss: guou.setdefault(ph, {}).setdefault(g, 0); guou[ph][g] += 1
+if yzu != H['distinct']['yz'] or guou != H['distinct']['guo'] or len(seen) != H['distinct']['n']: bad.append(f'distinct hit rates {yzu} {len(seen)}')
 if yz != H['yz'] or guo != H['guo'] or used != H['n_rows_used'] or skipped != H['n_rows_skipped']: bad.append(f'rule hit rates {yz} {used} {skipped}')
 json.dump(dict(status='FAIL' if bad else 'PASS', mismatches=len(bad), values=len(M['el']) * 4 + len(M['dH']) + 7 * len(M['check']),
                date=datetime.date.today().isoformat(), vec_match_machaka=round(match, 4)), open(HERE / 'public/data/multi_verify.json', 'w'), indent=1)

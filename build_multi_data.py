@@ -92,6 +92,7 @@ MK = HERE.parent / 'data/raw/machaka_hea/HEA_Phase_DataSet_v1d.csv'
 assert hashlib.sha256(MK.read_bytes()).hexdigest() == 'e4bafd645cd3b1b58953e350d479f1ad60c63588a883d0ae9d8651d2c96eeb12'
 mk = pd.read_csv(MK, encoding='latin-1'); mcols = list(mk.columns[2:27])
 yz_tab = dict(tp=0, fp=0, fn=0, tn=0); guo_tab = {}; skipped = 0; used = 0
+yz_u = dict(tp=0, fp=0, fn=0, tn=0); guo_u = {}; seen = set()   # distinct (composition, observed phase) pairs counted once
 for r in mk.to_dict('records'):
     comp = {e: float(r[e]) for e in mcols if r[e] == r[e] and float(r[e]) > 0}
     ph = r['Phases']
@@ -105,11 +106,18 @@ for r in mk.to_dict('records'):
     if ss:
         g = 'FCC_SS' if q['VEC'] >= 8.0 else 'BCC_SS' if q['VEC'] < 6.87 else 'FCC_PLUS_BCC'
         guo_tab.setdefault(ph, {}).setdefault(g, 0); guo_tab[ph][g] += 1
+    tot = sum(comp.values()); key = (tuple(sorted((e, round(v / tot, 4)) for e, v in comp.items())), ph)
+    if key in seen: continue
+    seen.add(key); yz_u['tp' if pred and ss else 'fp' if pred else 'fn' if ss else 'tn'] += 1
+    if ss: guo_u.setdefault(ph, {}).setdefault(g, 0); guo_u[ph][g] += 1
 n_ss = sum(sum(v.values()) for v in guo_tab.values())
 hits = dict(source='Machaka et al., Data in Brief 38, 107346 (2021), CC BY 4.0; rows as published (repeated alloys counted per row)',
             n_rows_used=used, n_rows_skipped=skipped, yz=yz_tab,
             yz_precision=yz_tab['tp'] / max(1, yz_tab['tp'] + yz_tab['fp']), yz_recall=yz_tab['tp'] / max(1, yz_tab['tp'] + yz_tab['fn']),
             guo=guo_tab, guo_n=n_ss, guo_accuracy=sum(guo_tab.get(k, {}).get(k, 0) for k in guo_tab) / max(1, n_ss))
+n_su = sum(sum(v.values()) for v in guo_u.values())
+hits['distinct'] = dict(n=len(seen), yz=yz_u, yz_precision=yz_u['tp'] / max(1, yz_u['tp'] + yz_u['fp']), yz_recall=yz_u['tp'] / max(1, yz_u['tp'] + yz_u['fn']),
+                        guo=guo_u, guo_n=n_su, guo_accuracy=sum(guo_u.get(k, {}).get(k, 0) for k in guo_u) / max(1, n_su))
 print('rule hit rates:', {k: v for k, v in hits.items() if k != 'source'})
 
 meta = dict(built=datetime.date.today().isoformat(), R=R_GAS, hits=hits,

@@ -11,7 +11,11 @@
   "Cu-Pd": [
    {
     "kind": "artefact",
-    "text": "In the grid the ordered L1₂ state is the minimum of this description as pycalphad evaluates it (1.33 kJ/mol below disordered fcc at 900 K, x(Pd) = 0.5, and below the liquid even at 1546 K), whereas the published Cu–Pd diagram is a continuous disordered fcc solid solution at high temperature. The solubility curves, the missing isomorphous label and the intermetallic label of this system are affected."
+    "text": "In the grid the ordered L1₂ state is the minimum of this description as pycalphad evaluates it (1.33 kJ/mol below disordered fcc at 900 K, x(Pd) = 0.5) and it stays below the liquid at 1546 K (0.78 kJ/mol). The partitioned order–disorder model is read consistently (ordered and disordered parts agree at equal site fractions), so this is what the description gives as evaluated here; it has not been reproduced with the assessors' software. The Goodall (2019) compilation lists complete mutual solubility. The solubility curves, the missing isomorphous label and the intermetallic label of this system are affected."
+   },
+   {
+    "kind": "check",
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (D1_LPS (ordered), D2_LPS (ordered), L12_FCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
    },
    {
     "kind": "compilation",
@@ -21,25 +25,25 @@
   "Au-Cu": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (FCC_4SL (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (FCC_4SL (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
    }
   ],
   "Cd-Mg": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (HCP_4SL (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (HCP_4SL (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
    }
   ],
   "Co-Pt": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (FCC_4SL (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (FCC_4SL (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
    }
   ],
   "Fe-Ni": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (L12_FCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (L12_FCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
    },
    {
     "kind": "compilation",
@@ -49,13 +53,13 @@
   "Fe-Pt": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (FCC_4SL (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (FCC_4SL (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
    }
   ],
   "Fe-Rh": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
    },
    {
     "kind": "compilation",
@@ -65,37 +69,37 @@
   "Hf-Ru": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
    }
   ],
   "Mo-Nb": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
    }
   ],
   "Mo-Ta": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
    }
   ],
   "Ni-Pt": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (FCC_4SL (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (FCC_4SL (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
    }
   ],
   "Ru-Ti": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
    }
   ],
   "Ta-W": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
    }
   ],
   "Au-Pt": [

@@ -11,13 +11,15 @@ cu = json.load(open(RD / 'r2_cupd.json')); oa = json.load(open(RD / 'r2_ord_audi
 N = {}
 def add(p, kind, text): N.setdefault(p, []).append(dict(kind=kind, text=text))
 add('Cu-Pd', 'artefact', f"In the grid the ordered L1₂ state is the minimum of this description as pycalphad evaluates it "
-    f"({cu['T900']['ordering_gain']:.2f} kJ/mol below disordered fcc at 900 K, x(Pd) = 0.5, and below the liquid even at 1546 K), whereas the published "
-    f"Cu–Pd diagram is a continuous disordered fcc solid solution at high temperature. The solubility curves, the missing isomorphous label and the "
+    f"({cu['T900']['ordering_gain']:.2f} kJ/mol below disordered fcc at 900 K, x(Pd) = 0.5) and it stays below the liquid at 1546 K "
+    f"({cu['T1546']['ordering_gain']:.2f} kJ/mol). The partitioned order–disorder model is read consistently (ordered and disordered parts agree at "
+    f"equal site fractions), so this is what the description gives as evaluated here; it has not been reproduced with the assessors' software. "
+    f"The Goodall (2019) compilation lists complete mutual solubility. The solubility curves, the missing isomorphous label and the "
     f"intermetallic label of this system are affected.")
-for p, v in oa['parent_ord']['systems'].items():
-    if v['inter_only_parentord'] and 'y_intermetallic' in v['v2']:
-        add(p, 'check', f"The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description "
-            f"({', '.join(q.replace('#ORD', ' (ordered)') for q in v['parent_ord'])}). Many such orderings are real; this one has not been checked against the published diagram.")
+for p, v in oa['od_ord']['systems'].items():
+    if v['inter_only_od'] and 'y_intermetallic' in v['v2']:
+        add(p, 'check', f"The intermetallic label rests only on ordered states of an order–disorder description "
+            f"({', '.join(q.replace('#ORD', ' (ordered)') for q in v['od_ord'])}). Many such orderings are real; this one has not been checked against the published diagram.")
 WHY = dict(gap='a same-structure miscibility gap', diff='a two-phase field between different structures', ord='an ordered phase', nosolid='no fully solid isotherm at or above 298 K')
 for t in go['iso']['table']:
     a, b = t['pair'].split('-')

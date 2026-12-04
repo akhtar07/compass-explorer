@@ -235,6 +235,13 @@ bench = {
     'ablation': {k: pair_rec(v) for k, v in ABL['ablation'].items()},
     'single': {k: r4(v['macro'] if isinstance(v, dict) else v) for k, v in ABL['single'].items()},
     'controls': {k: (pair_rec(v) if isinstance(v, dict) and 'delta' in v else None) for k, v in CTL['controls'].items()},
+    'conditional': (lambda I: {'n_covered': I['n_covered'], 'rows': [
+        ['MAGPIE + hull', 'MAGPIE', pair_rec(I['controls']['hull gain'])],
+        ['MAGPIE + ICSD count', 'MAGPIE', pair_rec(I['controls']['MAGPIE+n_icsd'])],
+        ['MAGPIE + hull + ICSD count', 'MAGPIE + ICSD count', pair_rec(I['controls']['hull gain given n_icsd'])],
+        ['MAGPIE + hull, ICSD count = 0', 'MAGPIE', pair_rec(I['strata']['n_icsd = 0']['hull_gain'])],
+        ['MAGPIE + hull, ICSD count > 0', 'MAGPIE', pair_rec(I['strata']['n_icsd > 0']['hull_gain'])],
+        ['MAGPIE + hull + MP/JARVIS count', 'MAGPIE + MP/JARVIS count', pair_rec(I['mp_jarvis']['hull gain given n_entries(MP+JARVIS)'])]]})(J(RO / 'r2_prim_v9_icsd.json')),
     'learners': {k: {s: (r4(v[s]) if not isinstance(v[s], dict) else pair_rec(v[s])) for s in v}
                  for k, v in EX['learners'].items()},
     'multisource': {k: {'n_min_hull': v.get('n_min_hull'), 'COMPASS-9 gain': pair_rec(v['COMPASS-9: gain']),

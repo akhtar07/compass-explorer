@@ -520,6 +520,15 @@ function Robustness({ b }) {
             <tbody>{ctl.map(([k, v]) => <tr key={k}><td style={{ textAlign: 'left' }}>{k.replace(/\+/g, ' + ')}</td><td className="num font-semibold">{signed(v.delta)}</td><td className="num text-[var(--dim)]">{fmtCI(v.dyadic)}</td></tr>)}</tbody>
           </table>
         </div>
+        {b.conditional && <>
+          <div className="text-[11px] font-semibold mt-3 mb-1">Hull gain measured against a count of experimentally reported structures</div>
+          <div className="overflow-x-auto rounded-lg border border-[var(--border)]">
+            <table className="tbl"><thead><tr><th style={{ textAlign: 'left' }}>set</th><th style={{ textAlign: 'left' }}>against</th><th>n</th><th>Δ</th><th>dyadic 95 %</th></tr></thead>
+              <tbody>{b.conditional.rows.map(([a, r, v]) => <tr key={a + r}><td style={{ textAlign: 'left' }}>{a}</td><td style={{ textAlign: 'left' }}>{r}</td><td className="num">{v.n}</td><td className="num font-semibold">{signed(v.delta)}</td><td className="num text-[var(--dim)]">{fmtCI(v.dyadic)}</td></tr>)}</tbody>
+            </table>
+          </div>
+          <div className="text-[10.5px] text-[var(--dim)] mt-1.5">ICSD count: distinct ICSD structures among the OQMD entries of the pair, harvested for {b.conditional.n_covered} systems; rows with it use those systems only. A reported structure is usually a reported compound, so these counts partly encode the label: conditioning on them removes stability information as well as study bias.</div>
+        </>}
       </div>
 
       <div className="card glow p-4">
