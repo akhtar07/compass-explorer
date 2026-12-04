@@ -11,7 +11,7 @@
   "Cu-Pd": [
    {
     "kind": "artefact",
-    "text": "In the grid the ordered L1₂ state is the minimum of this description as pycalphad evaluates it (1.33 kJ/mol below disordered fcc at 900 K, x(Pd) = 0.5) and it stays below the liquid at 1546 K (0.78 kJ/mol). The partitioned order–disorder model is read consistently (ordered and disordered parts agree at equal site fractions), so this is what the description gives as evaluated here; it has not been reproduced with the assessors' software. The Goodall (2019) compilation lists complete mutual solubility. The solubility curves, the missing isomorphous label and the intermetallic label of this system are affected."
+    "text": "In the grid the ordered L1₂ state is the minimum of this description as pycalphad evaluates it (1.33 kJ/mol below disordered fcc at 900 K, x(Pd) = 0.5) and it stays below the liquid at 1546 K (0.78 kJ/mol). The partitioned order–disorder model is read consistently (ordered and disordered parts agree at equal site fractions), so this is what the description gives as evaluated here; it has not been reproduced with the assessors' software. The Goodall (2019) compilation lists complete mutual solubility. The solubility curves and the isomorphous label (present in the visual reading v1.0, absent here) are affected."
    },
    {
     "kind": "check",

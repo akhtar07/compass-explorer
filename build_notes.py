@@ -10,12 +10,15 @@ HERE = Path(__file__).resolve().parent; RD = HERE.parent / 'referee2'
 cu = json.load(open(RD / 'r2_cupd.json')); oa = json.load(open(RD / 'r2_ord_audit.json')); go = json.load(open(RD / 'r2_goodall.json'))
 N = {}
 def add(p, kind, text): N.setdefault(p, []).append(dict(kind=kind, text=text))
+_cp = oa['od_ord']['systems']['Cu-Pd']['models']
+assert all(m['n_compared'] > 0 and isinstance(m['max_abs_dG_equal_sites'], float) and m['max_abs_dG_equal_sites'] < 1e-6
+           for m in _cp.values() if m['disordered_phase']), 'Cu-Pd partitioned models not shown consistent'
 add('Cu-Pd', 'artefact', f"In the grid the ordered L1₂ state is the minimum of this description as pycalphad evaluates it "
     f"({cu['T900']['ordering_gain']:.2f} kJ/mol below disordered fcc at 900 K, x(Pd) = 0.5) and it stays below the liquid at 1546 K "
     f"({cu['T1546']['ordering_gain']:.2f} kJ/mol). The partitioned order–disorder model is read consistently (ordered and disordered parts agree at "
     f"equal site fractions), so this is what the description gives as evaluated here; it has not been reproduced with the assessors' software. "
-    f"The Goodall (2019) compilation lists complete mutual solubility. The solubility curves, the missing isomorphous label and the "
-    f"intermetallic label of this system are affected.")
+    f"The Goodall (2019) compilation lists complete mutual solubility. The solubility curves and the isomorphous label (present in the visual reading v1.0, "
+    f"absent here) are affected.")
 for p, v in oa['od_ord']['systems'].items():
     if v['inter_only_od'] and 'y_intermetallic' in v['v2']:
         add(p, 'check', f"The intermetallic label rests only on ordered states of an order–disorder description "
