@@ -527,7 +527,7 @@ function Robustness({ b }) {
               <tbody>{b.conditional.rows.map(([a, r, v]) => <tr key={a + r}><td style={{ textAlign: 'left' }}>{a}</td><td style={{ textAlign: 'left' }}>{r}</td><td className="num">{v.n}</td><td className="num font-semibold">{signed(v.delta)}</td><td className="num text-[var(--dim)]">{fmtCI(v.dyadic)}</td></tr>)}</tbody>
             </table>
           </div>
-          <div className="text-[10.5px] text-[var(--dim)] mt-1.5">ICSD count: distinct ICSD structures among the OQMD entries of the pair, harvested for {b.conditional.n_covered} systems; rows with it use those systems only. A reported structure is usually a reported compound, so these counts partly encode the label: conditioning on them removes stability information as well as study bias.</div>
+          <div className="text-[10.5px] text-[var(--dim)] mt-1.5">ICSD count: distinct ICSD structures among the OQMD entries of the pair, harvested for {b.conditional.n_covered} systems; rows with it use those systems only. A reported structure is usually a reported compound: a non-zero ICSD count coincides with the intermetallic label for {(100 * b.conditional.icsd_eq_inter).toFixed(1)} % of these systems, so conditioning on it removes stability information as well as study bias. The MP/JARVIS count includes computed entries.</div>
         </>}
       </div>
 

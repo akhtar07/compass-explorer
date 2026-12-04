@@ -23,6 +23,7 @@ src = {'MAGPIE + hull': I['controls']['hull gain'], 'MAGPIE + ICSD count': I['co
 rows = B['conditional']['rows']
 if [r[0] for r in rows] != list(src) or B['conditional']['n_covered'] != I['n_covered']: bad.append('conditional rows/n_covered')
 for a, r, g in rows: cmp(f'conditional/{a}', g, src[a])
+if abs(B['conditional']['icsd_eq_inter'] - I['frac_icsd_pos_eq_intermetallic']) > 1e-12: bad.append('icsd_eq_inter')
 json.dump(dict(status='FAIL' if bad else 'PASS', mismatches=len(bad), values=nval, date=datetime.date.today().isoformat()),
           open(HERE / 'public/data/benchmark_controls_verify.json', 'w'), indent=1)
 print(f'benchmark controls: {nval} values checked'); 

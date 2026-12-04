@@ -15,8 +15,8 @@ assert all(m['n_compared'] > 0 and isinstance(m['max_abs_dG_equal_sites'], float
            for m in _cp.values() if m['disordered_phase']), 'Cu-Pd partitioned models not shown consistent'
 add('Cu-Pd', 'artefact', f"In the grid the ordered L1₂ state is the minimum of this description as pycalphad evaluates it "
     f"({cu['T900']['ordering_gain']:.2f} kJ/mol below disordered fcc at 900 K, x(Pd) = 0.5) and it stays below the liquid at 1546 K "
-    f"({cu['T1546']['ordering_gain']:.2f} kJ/mol). The partitioned order–disorder model is read consistently (ordered and disordered parts agree at "
-    f"equal site fractions), so this is what the description gives as evaluated here; it has not been reproduced with the assessors' software. "
+    f"({cu['T1546']['ordering_gain']:.2f} kJ/mol). pycalphad applies the disordered part named in the database (A1_FCC), and the ordering energies are used as "
+    f"published, so this is what the description gives as evaluated here; it has not been reproduced with the assessors' software. "
     f"The Goodall (2019) compilation lists complete mutual solubility. The solubility curves and the isomorphous label (present in the visual reading v1.0, "
     f"absent here) are affected.")
 for p, v in oa['od_ord']['systems'].items():
