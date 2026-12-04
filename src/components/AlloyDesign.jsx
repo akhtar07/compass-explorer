@@ -5,6 +5,7 @@ import { FlaskConical, Download, X, Plus } from 'lucide-react'
 import { useApp, useChartTheme, useUnassessed } from '../lib/app'
 import { CLASSES, CLASS_COLOR, CLASS_LABEL, viridis, textOn, SET_TEXT } from '../lib/util'
 import { useSolubility, pct } from './SolubilityPanel'
+import { useExpt, hbSol, hbRef } from './ExptPanel'
 ChartJS.register(LinearScale, PointElement, Tooltip)
 
 // Alloy design: (1) solvent-centred solubility map + Darken-Gurry plot, (2) multi-element compatibility matrix.
@@ -51,10 +52,15 @@ function SolventMap() {
   const un = useUnassessed()
   const ct = useChartTheme()
   const [solvent, setSolvent] = useState('Fe')
+  const [src, setSrc] = useState('calphad')
+  const ex = useExpt()
+  const hb = src === 'handbook'
+  const fmt = v => (hb && v === 0 ? '0' : pct(v))
   const syms = useMemo(() => Object.values(elements).filter(e => e.has_data).map(e => e.symbol).sort(), [elements])
   const cell = s => {
     if (s === solvent) return { kind: 'self' }
-    const p = pairIndex[`${solvent}-${s}`]
+    const p = pairIndex[key(solvent, s)]
+    if (hb) { const v = hbSol(ex, solvent, s); return v === undefined ? { kind: 'hbnone', p } : { kind: 'hb', v, p } }
     if (p) { const v = solIn(sol, solvent, s); return { kind: 'assessed', v, p } }
     const u = un?.pairs?.[key(solvent, s)]
     if (u) return { kind: 'pred', u }
@@ -65,9 +71,9 @@ function SolventMap() {
     if (!sol) return []
     return syms.filter(s => s !== solvent && sol.el[s]?.r && sol.el[s]?.X != null).map(s => {
       const c = cell(s)
-      return { x: sol.el[s].r, y: sol.el[s].X, s, v: c.kind === 'assessed' ? c.v : undefined, kind: c.kind }
+      return { x: sol.el[s].r, y: sol.el[s].X, s, v: c.kind === 'assessed' || c.kind === 'hb' ? c.v : undefined, kind: c.kind }
     })
-  }, [sol, solvent, syms, un]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sol, solvent, syms, un, hb, ex]) // eslint-disable-line react-hooks/exhaustive-deps
   const ranked = pts.filter(p => p.v != null).sort((a, b) => b.v - a.v)
   const ellipse = dg?.r ? {
     id: 'dg', afterDatasetsDraw(chart) {
@@ -89,6 +95,10 @@ function SolventMap() {
         <div className="flex flex-wrap items-center gap-3">
           <label className="text-xs text-[var(--dim)]">Base metal (solvent)</label>
           <select className="sel" value={solvent} onChange={e => setSolvent(e.target.value)}>{syms.map(s => <option key={s}>{s}</option>)}</select>
+          <div className="seg text-[11px]" title="Which solubility to show">
+            <button className={!hb ? 'on' : ''} onClick={() => setSrc('calphad')}>CALPHAD (this work)</button>
+            <button className={hb ? 'on' : ''} onClick={() => setSrc('handbook')}>Handbook (Goodall 2019)</button>
+          </div>
           <span className="text-[11.5px] text-[var(--dim)]">Click a partner to make it the base, or double-click to open the system.</span>
           <div className="ml-auto flex items-center gap-2 text-[11px] text-[var(--dim)]">
             <span>0.01</span><div className="h-2.5 w-40 rounded" style={{ background: `linear-gradient(90deg, ${[0, .25, .5, .75, 1].map(viridis).join(',')})` }} /><span>100 at.% (log)</span>
@@ -105,6 +115,11 @@ function SolventMap() {
               else if (c.v != null) { bg = solColor(c.v); fg = textOn(solT(c.v)); sub = pct(c.v) }
               else { sub = '—' }
               title = `${e.symbol} in ${solvent}: ${c.v === undefined ? 'no equilibrium grid for this system' : c.v != null ? pct(c.v) + ' at.% max' : 'no single-phase terminal solid'} · ${c.p.truth.map(t => CLASS_LABEL[t]).join(' + ')}`
+            } else if (c.kind === 'hb') {
+              bg = solColor(c.v); fg = textOn(solT(c.v)); sub = fmt(c.v)
+              title = `${e.symbol} in ${solvent}: ${fmt(c.v)} at.% max (handbook, room-temperature ${solvent} phase) · ${hbRef(ex, solvent, e.symbol)}`
+            } else if (c.kind === 'hbnone') {
+              title = `${e.symbol} in ${solvent}: not tabulated in the handbook compilation`
             } else if (c.kind === 'pred') {
               border = 'var(--dim)'; sub = 'pred.'
               title = `${solvent}-${e.symbol}: not assessed; predicted ${CLASSES.filter((k, i) => c.u.MAGh.set[i] === 1).map(k => CLASS_LABEL[k]).join(' + ') || 'no confident class'}`
@@ -120,7 +135,8 @@ function SolventMap() {
           <div style={{ gridColumn: 3, gridRow: 6 }} className="rounded-md flex items-center justify-center text-[8px] text-[var(--faint)]">57–71</div>
           <div style={{ gridColumn: 3, gridRow: 7 }} className="rounded-md flex items-center justify-center text-[8px] text-[var(--faint)]">89–103</div>
         </div>
-        <div className="text-[11px] text-[var(--dim)]">Number = largest solubility of that element in {solvent} (at.%) over the solid range of the assessment; — = the {solvent}-rich terminal phase is never single-phase solid next to that partner; dashed = no CALPHAD assessment (model prediction in the tooltip).</div>
+        {hb ? <div className="text-[11px] text-[var(--dim)]">Number = maximum equilibrium solubility of that element in the room-temperature phase of {solvent}, at any temperature (at.%), compiled from phase-diagram handbooks by Goodall et al., Data in Brief 26, 104515 (2019), CC BY 4.0; covers 83 elements up to Bi, including unassessed pairs. Blank = not tabulated. Hover a cell for its source. For solvents with allotropes (e.g. Fe, Ti, Co) this can differ from the CALPHAD view, which follows the terminal phase of the assessment at each temperature.</div> :
+        <div className="text-[11px] text-[var(--dim)]">Number = largest solubility of that element in {solvent} (at.%) over the solid range of the assessment; — = the {solvent}-rich terminal phase is never single-phase solid next to that partner; dashed = no CALPHAD assessment (model prediction in the tooltip).</div>}
       </div>
       <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
         <div className="card p-4" style={{ height: 480 }}>
@@ -134,19 +150,19 @@ function SolventMap() {
                 onClick: (e, els, chart) => { if (els.length) setSolvent(chart.data.datasets[0].data[els[0].index].s) },
                 scales: { x: { title: { display: true, text: 'metallic radius (Å)', color: ct.dim }, grid: { color: ct.grid }, ticks: { color: ct.dim } },
                           y: { title: { display: true, text: 'electronegativity (Pauling)', color: ct.dim }, grid: { color: ct.grid }, ticks: { color: ct.dim } } },
-                plugins: { legend: { display: false }, tooltip: { callbacks: { title: i => i[0].raw.s, label: c => c.raw.v != null ? `max ${pct(c.raw.v)} at.% in ${solvent}` : c.raw.kind === 'pred' ? 'not assessed' : c.raw.kind === 'assessed' ? 'no single-phase terminal solid' : 'no data' } } } }} />
+                plugins: { legend: { display: false }, tooltip: { callbacks: { title: i => i[0].raw.s, label: c => c.raw.v != null ? `max ${fmt(c.raw.v)} at.% in ${solvent}` : c.raw.kind === 'pred' ? 'not assessed' : c.raw.kind === 'assessed' ? 'no single-phase terminal solid' : c.raw.kind === 'hbnone' ? 'not tabulated' : 'no data' } } } }} />
           </div>}
         </div>
         <div className="card p-4 flex flex-col">
-          <div className="text-xs font-semibold mb-1">Most soluble in {solvent} (assessed systems)</div>
+          <div className="text-xs font-semibold mb-1">Most soluble in {solvent} ({hb ? 'handbook values' : 'assessed systems'})</div>
           <div className="text-[11px] text-[var(--dim)] mb-2">Dashed ellipse: ±15 % radius, ±0.4 electronegativity around {solvent}; Darken–Gurry expect extensive solubility inside it.</div>
           <div className="overflow-y-auto max-h-[380px]">
             <table className="w-full text-[12px]"><thead className="text-[var(--dim)]"><tr><th className="text-left font-normal">solute</th><th className="text-right font-normal">max at.%</th><th className="text-right font-normal">inside ellipse</th></tr></thead>
               <tbody>{ranked.map(p => {
                 const inside = dg?.r && ((p.x - dg.r) / (0.15 * dg.r)) ** 2 + ((p.y - dg.X) / 0.4) ** 2 <= 1
                 return (
-                  <tr key={p.s} className="border-t border-[var(--border)] hover:bg-[var(--panel2)] cursor-pointer" onClick={() => openPair(key(solvent, p.s))}>
-                    <td className="py-1 mono">{p.s}</td><td className="py-1 mono text-right">{pct(p.v)}</td>
+                  <tr key={p.s} className="border-t border-[var(--border)] hover:bg-[var(--panel2)] cursor-pointer" onClick={() => pairIndex[key(solvent, p.s)] && openPair(key(solvent, p.s))}>
+                    <td className="py-1 mono">{p.s}</td><td className="py-1 mono text-right">{fmt(p.v)}</td>
                     <td className="py-1 text-right" style={{ color: inside ? '#22c55e' : 'var(--dim)' }}>{inside ? 'yes' : 'no'}</td></tr>)
               })}</tbody></table>
           </div>

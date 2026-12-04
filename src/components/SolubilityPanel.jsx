@@ -3,6 +3,7 @@ import { Scatter } from 'react-chartjs-2'
 import { Chart as ChartJS, LinearScale, PointElement, LineElement, Tooltip, Legend } from 'chart.js'
 import { Droplets } from 'lucide-react'
 import { useApp, useChartTheme } from '../lib/app'
+import { useExpt, hbSol, hbRef } from './ExptPanel'
 ChartJS.register(LinearScale, PointElement, LineElement, Tooltip, Legend)
 
 // Terminal solid solubility (solvus / solidus side of each terminal phase) read from the same pycalphad grid as
@@ -15,6 +16,7 @@ export default function SolubilityPanel({ pair }) {
   const { theme } = useApp()
   const ct = useChartTheme()
   const [unit, setUnit] = useState('C')
+  const ex = useExpt()
   const s = sol?.sys?.[pair.pair]
   const A = pair.A, B = pair.B
   const conv = t => (unit === 'C' ? t - 273.15 : t)
@@ -50,6 +52,8 @@ export default function SolubilityPanel({ pair }) {
     ['Continuous solid solution', s.iso ? 'yes, at some temperature' : 'no'],
     ['Intermediate phases (database names)', s.inter.length ? s.inter.join(', ') : 'none'],
   ]
+  const hbA = hbSol(ex, A, B), hbB = hbSol(ex, B, A)
+  const hb = ex && (hbA !== undefined || hbB !== undefined)
   const rules = [
     ['Size mismatch |Δr|/r (solvent ' + A + ' / ' + B + ')', s.dr_A == null ? '–' : `${s.dr_A.toFixed(1)} % / ${s.dr_B.toFixed(1)} %`, s.dr_A == null ? null : Math.max(s.dr_A, s.dr_B) <= 15, 'Hume-Rothery: ≤ 15 % favours extensive solubility'],
     ['Electronegativity difference |ΔX| (Pauling)', s.dX == null ? '–' : s.dX.toFixed(2), s.dX == null ? null : s.dX <= 0.4, 'Darken–Gurry: ≤ 0.4'],
@@ -69,6 +73,14 @@ export default function SolubilityPanel({ pair }) {
           <table className="w-full"><tbody>
             {rows.map(([k, v]) => <tr key={k} className="border-t border-[var(--border)]"><td className="py-1 pr-2 text-[var(--dim)]">{k}</td><td className="py-1 mono text-right">{v}</td></tr>)}
           </tbody></table>
+          {hb && <div>
+            <div className="text-[11px] font-semibold mb-1">Handbook values (Goodall et al. 2019, CC BY 4.0)</div>
+            <table className="w-full" title={hbRef(ex, A, B)}><tbody>
+              <tr className="border-t border-[var(--border)]"><td className="py-1 pr-2 text-[var(--dim)]">Max. solubility of {B} in {A} (room-temperature {A} phase)</td><td className="py-1 mono text-right">{hbA === undefined ? "not tabulated" : hbA === 0 ? "0 (none reported)" : `${pct(hbA)} at.%`}</td></tr>
+              <tr className="border-t border-[var(--border)]"><td className="py-1 pr-2 text-[var(--dim)]">Max. solubility of {A} in {B} (room-temperature {B} phase)</td><td className="py-1 mono text-right">{hbB === undefined ? "not tabulated" : hbB === 0 ? "0 (none reported)" : `${pct(hbB)} at.%`}</td></tr>
+            </tbody></table>
+            <div className="text-[10.5px] text-[var(--dim)] mt-0.5">Source: {hbRef(ex, A, B)}. The handbook value refers to the room-temperature phase of the solvent; the curve above follows whichever terminal phase the assessment has, so allotropic solvents can differ.</div>
+          </div>}
           <div>
             <div className="text-[11px] font-semibold mb-1">Classical rules (for comparison with the assessment)</div>
             <table className="w-full"><tbody>
