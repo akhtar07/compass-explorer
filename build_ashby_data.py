@@ -115,6 +115,12 @@ def emod(sym, attr):
         v = getattr(Element(sym), attr); _EM[sym, attr] = float(v) if v is not None else None
     return _EM[sym, attr]
 ix = {c: i for i, c in enumerate(COLS)}
+def _inconsistent(sym):   # tabulated E, K, G mutually inconsistent (same 15 % rule as the element flag)
+    E_, K_, G_ = (emod(sym, a) for a in ('youngs_modulus', 'bulk_modulus', 'rigidity_modulus'))
+    return None not in (E_, K_, G_) and abs(9 * K_ * G_ / (3 * K_ + G_) - E_) / E_ > 0.15
+INCONS = sorted(e for e in {x for p in PAIRS for x in (p['A'], p['B'])} if _inconsistent(e))
+def cmod(sym, attr):     # modulus usable as a constituent anchor: None when missing or from an inconsistent E/K/G set
+    return None if sym in INCONS else emod(sym, attr)
 red = {}
 for r in rows:
     if r[ix['K']] is not None: red[id(r)] = Composition(r[1]).reduced_formula
@@ -130,7 +136,7 @@ for r in rows:
     why, made = [], 0
     fc = Composition(r[1]).fractional_composition
     for col, attr, lab in (('K', 'bulk_modulus', 'K'), ('G', 'rigidity_modulus', 'G')):
-        ms = [(float(x), emod(str(e), attr)) for e, x in fc.items()]
+        ms = [(float(x), cmod(str(e), attr)) for e, x in fc.items()]
         if any(m is None for _, m in ms): filt[f'chk_{lab}_constituent_not_possible'] += 1; continue
         made += 1; lo = 1 / sum(x / m for x, m in ms) / KF; hi = KF * sum(x * m for x, m in ms)
         if not (lo <= r[ix[col]] <= hi):
@@ -169,7 +175,7 @@ n_el = sum(r[COLS.index('K')] is not None for r in rows)
 meta = dict(
     sources={'MP': 'data/raw/mp/summary_metal_binaries.json + elasticity_metal_binaries.json (harvest 2026-06-14); K, G Voigt-Reuss-Hill',
              'JARVIS': 'data/raw/jarvis/jarvis_metal_binaries.json (dft_3d, harvest 2026-06-14); K, G Voigt (kv, gv)'},
-    rules={'VR_MAX': VR_MAX, 'KF': KF, 'TWIN': TWIN, 'GK_MIN': GK_MIN, 'K_FLOOR': K_FLOOR, 'K_FLOOR_EL': K_FLOOR_EL},
+    rules={'VR_MAX': VR_MAX, 'KF': KF, 'TWIN': TWIN, 'GK_MIN': GK_MIN, 'K_FLOOR': K_FLOOR, 'K_FLOOR_EL': K_FLOOR_EL, 'anchor_excluded': INCONS},
     definitions={'E': '9KG/(3K+G), GPa', 'nu': '(3K-2G)/(2(3K+G))', 'stable': 'hull <= 1 meV/atom in the entry\'s own database',
                  'AU': 'MP universal anisotropy index', 'rho': 'g/cm3 of the relaxed DFT cell'},
     filters=dict(sorted(filt.items())), n_rows=len(rows), n_elastic=n_el,

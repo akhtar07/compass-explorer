@@ -89,11 +89,16 @@ def emod(e, kind):
 EL_K = [emod(e, 'bulk_modulus') for e in {x for p in pairs for x in (p['A'], p['B'])}]
 chk(abs(RU['K_FLOOR'] - min(v for v in EL_K if v is not None)) < 1e-9, 'K floor')
 T = [r for r in R if r['K'] is not None]
+def _inc(e):
+    E_, K_, G_ = (emod(e, k) for k in ('youngs_modulus', 'bulk_modulus', 'rigidity_modulus'))
+    return None not in (E_, K_, G_) and abs(9 * K_ * G_ / (3 * K_ + G_) - E_) / E_ > 0.15
+INC = {e for e in {x for p in pairs for x in (p['A'], p['B'])} if _inc(e)}
+chk(sorted(INC) == RU['anchor_excluded'], f"anchor exclusion {sorted(INC)} vs {RU['anchor_excluded']}")
 own = {}
 for r in T:
     comp = Composition(r['formula']); fails = 0; made = 0
     for col, kind in (('K', 'bulk_modulus'), ('G', 'rigidity_modulus')):
-        m = {str(e): emod(str(e), kind) for e in comp.elements}
+        m = {str(e): (None if str(e) in INC else emod(str(e), kind)) for e in comp.elements}
         if None in m.values(): continue
         made += 1; x = {str(e): comp.get_atomic_fraction(e) for e in comp.elements}
         reuss = 1 / sum(x[e] / m[e] for e in m); voigt = sum(x[e] * m[e] for e in m)
