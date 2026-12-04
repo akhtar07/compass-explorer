@@ -201,6 +201,12 @@ export default function PhaseDiagram({ pair, A, B, img, height = 430, compact = 
               {read.v?.length > 1 && <div className="text-[var(--dim)]">
                 coexisting compositions: {read.v.map((v, i) => <span key={i} className="mono text-[var(--text)]">{read.phases[i] ? `${pretty(read.phases[i], A, B)} ` : ''}{(v * 100).toFixed(1)}%{i < read.v.length - 1 ? ' | ' : ''}</span>)} {B}
               </div>}
+              {read.v?.length === 2 && read.v[1] > read.v[0] && read.x >= read.v[0] && read.x <= read.v[1] && <div className="text-[var(--dim)]">
+                lever rule at {(read.x * 100).toFixed(1)} at.% {B}: {read.phases.map((ph, i) => {
+                  const f = i === 0 ? (read.v[1] - read.x) / (read.v[1] - read.v[0]) : (read.x - read.v[0]) / (read.v[1] - read.v[0])
+                  return <span key={i} className="mono text-[var(--text)]">{pretty(ph, A, B)} {(f * 100).toFixed(0)}%{i === 0 ? ' · ' : ''}</span>
+                })} <span className="text-[10.5px]">(mole fractions of phase, from the tie-line ends)</span>
+              </div>}
             </>
           ) : <span className="text-[var(--dim)]">The dashed amber line is 298 K, where the immiscible class is read. Fields with two phases of the same name (e.g. FCC + FCC) are miscibility gaps.</span>}
         </div>

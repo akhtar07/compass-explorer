@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Grid3x3, BookOpen, ScatterChart, UploadCloud, Compass, Sun, Moon, Search, LineChart, BarChart3, Github, ArrowLeft, Pin, GitCompare, X, Link2, Check } from 'lucide-react'
+import { FlaskConical, Database, Grid3x3, BookOpen, ScatterChart, UploadCloud, Compass, Sun, Moon, Search, LineChart, BarChart3, Github, ArrowLeft, Pin, GitCompare, X, Link2, Check } from 'lucide-react'
 import { AppProvider, useApp } from './lib/app'
 import PeriodicTable from './components/PeriodicTable'
 import Descriptors from './components/Descriptors'
@@ -11,15 +11,19 @@ import Benchmark from './components/Benchmark'
 import PairDetail from './components/PairDetail'
 import CompareView from './components/CompareView'
 import CommandPalette from './components/CommandPalette'
+import AlloyDesign from './components/AlloyDesign'
+import DataPage from './components/DataPage'
 
 export const TABS = [
   { id: 'search', label: 'Search', icon: Search },
-  { id: 'table', label: 'Periodic Table', icon: Grid3x3 },
-  { id: 'map', label: 'Classification Map', icon: ScatterChart },
-  { id: 'ashby', label: 'Ashby Chart', icon: LineChart },
+  { id: 'table', label: 'Elements', icon: Grid3x3 },
+  { id: 'map', label: 'Map', icon: ScatterChart },
+  { id: 'design', label: 'Alloy Design', icon: FlaskConical },
+  { id: 'ashby', label: 'Ashby', icon: LineChart },
   { id: 'descriptors', label: 'Descriptors', icon: BookOpen },
   { id: 'benchmark', label: 'Benchmark', icon: BarChart3 },
   { id: 'upload', label: 'Upload', icon: UploadCloud },
+  { id: 'data', label: 'Data', icon: Database },
 ]
 const REPO = 'https://github.com/akhtar07/compass-explorer'
 
@@ -90,13 +94,15 @@ function Shell() {
             {route.tab === 'benchmark' && <Benchmark />}
             {route.tab === 'map' && <ClassMap pairs={pairs} dft={dft} />}
             {route.tab === 'ashby' && <AshbyChart elements={elements} pairs={pairs} dft={dft} />}
+            {route.tab === 'design' && <AlloyDesign />}
+            {route.tab === 'data' && <DataPage />}
             {route.tab === 'upload' && <Upload />}
             {route.tab === 'pair' && (
               pairObj ? <PairPage pair={pairObj} /> :
               <div className="card p-8 text-center text-sm text-[var(--dim)]">No system “{route.pair}” in the {nPairs}-pair set. <button className="link" onClick={() => navigate('search', route.pair)}>Search for it</button></div>
             )}
             {route.tab === 'compare' && <ComparePage />}
-            {!['search', 'table', 'descriptors', 'benchmark', 'map', 'ashby', 'upload', 'pair', 'compare'].includes(route.tab) && (
+            {!['search', 'table', 'descriptors', 'benchmark', 'map', 'ashby', 'upload', 'pair', 'compare', 'design', 'data'].includes(route.tab) && (
               <div className="card p-8 text-center text-sm text-[var(--dim)]">Unknown page. <button className="link" onClick={() => navigate('search')}>Go home</button></div>
             )}
           </>

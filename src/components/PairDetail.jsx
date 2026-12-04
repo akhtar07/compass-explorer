@@ -11,6 +11,7 @@ import { CLASSES, CLASS_COLOR, CLASS_LABEL, dominantClass, SET_LABEL, conformalS
 import { useApp, useChartTheme, usePredictions, useAttribution } from '../lib/app'
 import { nearestSystems } from '../lib/metrics'
 import PhaseDiagram from './PhaseDiagram'
+import SolubilityPanel from './SolubilityPanel'
 ChartJS.register(RadialLinearScale, PointElement, LineElement, Filler, Tooltip, Legend)
 
 const C9 = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D13']
@@ -240,6 +241,7 @@ export default function PairDetail({ pair, allPairs, dft }) {
       </div>
       {learn && <ProvenancePanel pair={pair} />}
 
+      <SolubilityPanel pair={pair} />
       {d && <DftPanel pair={pair} d={d} />}
     </div>
   )
