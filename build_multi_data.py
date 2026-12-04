@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""build_multi_data.py -- inputs for the multicomponent (3, 4, 5, ... element) alloy designer.
+
+Empirical solid-solution parameters, each with its literature source:
+  dS_mix = -R sum c ln c                               (ideal configurational entropy)
+  dH_mix = sum_{i<j} 4 dH_ij c_i c_j                  (Takeuchi & Inoue, Mater. Trans. 46, 2817 (2005); dH_ij =
+                                                         Miedema liquid mixing enthalpy at equiatomic composition)
+  delta  = 100 sqrt(sum c (1 - r/rbar)^2)              (r = Miracle et al. 2010 radii, as in matminer YangSolidSolution)
+  Omega  = Tm dS_mix / |dH_mix|,  Tm = sum c Tm_i      (Yang & Zhang, Mater. Chem. Phys. 132, 233 (2012))
+  VEC    = sum c VEC_i                                  (Guo et al., J. Appl. Phys. 109, 103505 (2011))
+  dX     = sqrt(sum c (X_i - Xbar)^2)                   (Pauling X, pymatgen, as on the solubility panel)
+The browser computes these from the per-element / per-pair inputs written here; the builder also writes
+Python-computed values for reference compositions, which the verifier and the UI smoke test compare against.
+
+Raw inputs (data/raw/matminer_tables, copied from matminer 0.9.3, byte-identical to the GitHub source, BSD-style
+licence in matminer_LICENSE.txt): MiedemaLiquidDeltaHf.tsv, MiracleRadius.table, MeltingT.table, NValence.table.
+Run: /home/faiz/softwares/mambaforge3/envs/pafi/bin/python build_multi_data.py
+"""
+import json, hashlib, math, datetime
+from pathlib import Path
+from pymatgen.core import Element
+
+HERE = Path(__file__).resolve().parent
+RAW = HERE.parent / 'data/raw/matminer_tables'
+SHA = {'MiedemaLiquidDeltaHf.tsv': '5b461ab99d7605fb8b306bda9cfe047b266ffa3e67387cb4b0ffeccaf57a5f48',
+       'MiracleRadius.table': 'cd5bf8fb5dee765f3582b0960cd0b96a8efcf417a4e501e44afb8e3fdad048f7',
+       'MeltingT.table': 'd5d52d5292dd9788bd326543a1f33219b34c141b863d5594ca212ca63205f02f',
+       'NValence.table': 'a5dc833fd5f660d233cc752fece5501a81d61ad69120ee3736cd059979047b4b'}
+for f, h in SHA.items():
+    assert hashlib.sha256((RAW / f).read_bytes()).hexdigest() == h, f
+R_GAS = 8.314  # J/(mol K), as in matminer YangSolidSolution
+
+def table(name):  # Magpie tables: one value per line, line i = atomic number i
+    out = {}
+    for z, line in enumerate((RAW / name).read_text().splitlines(), start=1):
+        v = line.strip()
+        if v and v not in ('NA', 'Missing') and z <= 118: out[Element.from_Z(z).symbol] = float(v)
+    return out
+rM, Tm, VEC = table('MiracleRadius.table'), table('MeltingT.table'), table('NValence.table')
+
+dH = {}
+for line in (RAW / 'MiedemaLiquidDeltaHf.tsv').read_text().splitlines()[1:]:
+    a, b, v = line.split()
+    k = '-'.join(sorted((a, b)))
+    assert k not in dH or dH[k] == float(v), k
+    dH[k] = float(v)
+
+site_els = json.load(open(HERE / 'public/data/elements.json'))
+syms = sorted(s for s, e in site_els.items() if e.get('has_data'))
+el = {}
+for s in syms:
+    X = Element(s).X
+    el[s] = dict(r=rM.get(s), Tm=Tm.get(s), VEC=VEC.get(s), X=None if math.isnan(X) else X)
+dH = {k: v for k, v in dH.items() if all(x in el for x in k.split('-'))}
+
+def params(comp):
+    tot = sum(comp.values()); c = {k: v / tot for k, v in comp.items()}
+    E = sorted(c)
+    out = dict(dS=-R_GAS * sum(x * math.log(x) for x in c.values() if x > 0))
+    pairs = [(a, b) for i, a in enumerate(E) for b in E[i + 1:]]
+    miss = [f'{a}-{b}' for a, b in pairs if f'{a}-{b}' not in dH]
+    out['dH'] = None if miss else sum(4 * dH[f'{a}-{b}'] * c[a] * c[b] for a, b in pairs)
+    if all(el[e]['r'] for e in E):
+        rb = sum(c[e] * el[e]['r'] for e in E)
+        out['delta'] = 100 * math.sqrt(sum(c[e] * (1 - el[e]['r'] / rb) ** 2 for e in E))
+    else: out['delta'] = None
+    out['Tm'] = sum(c[e] * el[e]['Tm'] for e in E) if all(el[e]['Tm'] for e in E) else None
+    out['Omega'] = None if out['dH'] is None or out['Tm'] is None or out['dH'] == 0 else out['Tm'] * out['dS'] / abs(out['dH'] * 1000)
+    out['VEC'] = sum(c[e] * el[e]['VEC'] for e in E) if all(el[e]['VEC'] is not None for e in E) else None
+    if all(el[e]['X'] is not None for e in E):
+        xb = sum(c[e] * el[e]['X'] for e in E); out['dX'] = math.sqrt(sum(c[e] * (el[e]['X'] - xb) ** 2 for e in E))
+    else: out['dX'] = None
+    out['missing_pairs'] = miss
+    return out
+
+REF = {'CoCrFeMnNi': dict(Co=1, Cr=1, Fe=1, Mn=1, Ni=1), 'AlCoCrFeNi': dict(Al=1, Co=1, Cr=1, Fe=1, Ni=1),
+       'Al0.5CoCrCuFeNi': dict(Al=0.5, Co=1, Cr=1, Cu=1, Fe=1, Ni=1), 'NbMoTaW': dict(Nb=1, Mo=1, Ta=1, W=1),
+       'HfNbTaTiZr': dict(Hf=1, Nb=1, Ta=1, Ti=1, Zr=1), 'CoCrNi': dict(Co=1, Cr=1, Ni=1),
+       'Ti50Ni50': dict(Ti=1, Ni=1), 'Cu46Zr46Al8': dict(Cu=46, Zr=46, Al=8)}
+check = {k: dict(comp=v, **params(v)) for k, v in REF.items()}
+
+meta = dict(built=datetime.date.today().isoformat(), R=R_GAS,
+            sources=dict(
+                dH='Miedema-model liquid mixing enthalpy at equiatomic composition, tabulated by Takeuchi & Inoue, Mater. Trans. 46, 2817 (2005), doi:10.2320/matertrans.46.2817; file MiedemaLiquidDeltaHf.tsv from matminer (model estimate, not a measurement)',
+                r='Miracle et al., Int. Mater. Rev. 55, 218 (2010), doi:10.1179/095066010X12646898728200 (MAGPIE MiracleRadius table, pm)',
+                Tm='MAGPIE MeltingT table (K), source listed as Mathematica ElementData',
+                VEC='MAGPIE NValence table (all valence electrons including filled d shells, e.g. Cu 11, Zn 12, Ga 13)',
+                X='Pauling electronegativity, pymatgen'),
+            files={k: dict(file=f'data/raw/matminer_tables/{k}', sha256=v) for k, v in SHA.items()},
+            licence='matminer data files: matminer licence (BSD-style, data/raw/matminer_tables/matminer_LICENSE.txt); values attributed to the sources above',
+            rules=[
+                dict(id='yz', name='Yang & Zhang (2012)', cite='X. Yang, Y. Zhang, Mater. Chem. Phys. 132, 233 (2012), doi:10.1016/j.matchemphys.2011.11.021',
+                     text='solid solution favoured when Ω ≥ 1.1 and δ ≤ 6.6 %', Omega_min=1.1, delta_max=6.6),
+                dict(id='guo', name='Guo et al. (2011)', cite='S. Guo, C. Ng, J. Lu, C. T. Liu, J. Appl. Phys. 109, 103505 (2011), doi:10.1063/1.3587228',
+                     text='among solid-solution alloys: VEC ≥ 8 FCC, VEC < 6.87 BCC, in between FCC + BCC', fcc_min=8.0, bcc_max=6.87),
+                dict(id='zhang', name='Zhang et al. (2008)', cite='Y. Zhang, Y. J. Zhou, J. P. Lin, G. L. Chen, P. K. Liaw, Adv. Eng. Mater. 10, 534 (2008), doi:10.1002/adem.200700240',
+                     text='solid solution observed for −15 ≤ ΔH_mix ≤ 5 kJ/mol and δ ≤ 4.6 %', dH_min=-15.0, dH_max=5.0, delta_max=4.6)],
+            note='Empirical screening rules calibrated on cast multi-principal-element alloys; they are not CALPHAD calculations and not predictions of the paper\'s classifier, which is binary-only.')
+json.dump(dict(meta=meta, el=el, dH=dH, check=check), open(HERE / 'public/data/multi.json', 'w'), separators=(',', ':'))
+print(f'{len(el)} elements, {len(dH)} pair enthalpies; missing r: {[s for s in el if not el[s]["r"]]}; '
+      f'missing VEC: {[s for s in el if el[s]["VEC"] is None]}; missing Tm: {[s for s in el if not el[s]["Tm"]]}')
+for k, v in check.items(): print(k, {a: (round(b, 3) if isinstance(b, float) else b) for a, b in v.items() if a != 'comp'})

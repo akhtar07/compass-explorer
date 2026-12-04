@@ -53,7 +53,7 @@ for r, A in rows.items():
 
 # per-system references: a reference cell opens a block; rows below with an empty reference inherit it
 DEFAULT = None
-refs, ref_of = [], {}
+refs, ref_of, rejected = [], {}, []
 cur = None
 for row in wb['Refs'].iter_rows(min_row=4, values_only=True):
     sysl, ref = row[1], row[2]
@@ -68,18 +68,21 @@ for row in wb['Refs'].iter_rows(min_row=4, values_only=True):
             ref_of.setdefault(key(m.group(1), m.group(2)), set()).add(cur)
         elif tok.strip().startswith('Additional immiscible'):
             ref_of.setdefault('*' + tok.strip().split()[2] + '-immiscible', set()).add(cur)
+        elif tok.strip():
+            rejected.append(tok.strip())   # typo in the source sheet (e.g. 'Be-y'); the pair's source is then uncertain
 assert DEFAULT and DEFAULT.startswith('ASM Handbook')
 gref = {k: sorted(v) for k, v in ref_of.items()}
+print('Refs tokens not parseable as an element pair:', rejected)
 
 # ---------------- Kim et al. formation enthalpies ----------------
 K = json.load(open(F_K))
-hf = {}
+hf, hfm = {}, {}
 n_bin = 0
 for e in K:
     comp = Composition(e['formula'])
     els = sorted(el.symbol for el in comp.elements)
-    if len(els) != 2: continue
-    n_bin += 1
+    if len(els) < 2: continue
+    n_bin += len(els) == 2
     sh = e.get('standard_enthalpy_formation')
     if not sh: continue
     units = {u: v for v, u in sh}
@@ -90,13 +93,18 @@ for e in K:
         d = e.get(db) or {}
         if not d or d.get(efk) is None: return None
         return [d.get(idk), {u: v for v, u in d[efk]}['kJ/mol of atom']]
-    a, b = els
-    hf.setdefault(key(a, b), []).append(dict(
-        id=e['id'], f=comp.reduced_formula, xB=round(comp.get_atomic_fraction(Element(b)), 6),
+    rec = dict(
+        id=e['id'], f=comp.reduced_formula,
         H=H, sd=sd, T=e.get('ref_temp'), method=e.get('calorimetry_method'), cite=e.get('citation'),
         ps=e.get('pearson_symbol'), sg=e.get('space_group'),
         mp=dft('materials_project', 'mp_id', 'mp_formation_energy'),
-        oqmd=dft('oqmd', 'oqmd_id', 'oqmd_formation_energy')))
+        oqmd=dft('oqmd', 'oqmd_id', 'oqmd_formation_energy'))
+    if len(els) == 2:
+        rec['xB'] = round(comp.get_atomic_fraction(Element(els[1])), 6)
+        hf.setdefault(key(*els), []).append(rec)
+    else:
+        rec['x'] = {el: round(comp.get_atomic_fraction(Element(el)), 6) for el in els}
+        hfm.setdefault('-'.join(els), []).append(rec)
 for v in hf.values(): v.sort(key=lambda r: r['xB'])
 
 meta = dict(
@@ -104,12 +112,17 @@ meta = dict(
     goodall=dict(cite='C. Goodall et al., Data in Brief 26, 104515 (2019), doi:10.1016/j.dib.2019.104515',
                  license='CC BY 4.0', file=str(F_G.relative_to(HERE.parent)), sha256=SHA[F_G],
                  definition='maximum equilibrium solubility of B in A, at.%, room-temperature phase of A considered, maximum at any temperature',
-                 default_ref=DEFAULT, refs=refs, n_values=sum(len(v) for v in gsol.values())),
+                 default_ref=DEFAULT, refs=refs, refs_unparsed=rejected, n_values=sum(len(v) for v in gsol.values()),
+                 zero='0 at.% = immiscibility in the solid state (Goodall 2019, Sec. 1)',
+                 basis='phase diagrams from experiment or thermodynamic calculation; values read off the diagram where not reported explicitly'),
     kim=dict(cite='G. Kim, S. V. Meschel, P. Nash, W. Chen, Sci. Data 4, 170162 (2017), doi:10.1038/sdata.2017.162',
              license='CC BY 4.0', file=str(F_K.relative_to(HERE.parent)), sha256=SHA[F_K],
              definition='measured standard enthalpy of formation at the reference temperature (298 K), kJ/mol of atoms; MP and OQMD values as matched and recorded by the dataset authors in 2017',
-             n_binary=n_bin, n_with_H=sum(len(v) for v in hf.values())))
-out = dict(meta=meta, gsol=gsol, gref=gref, hf=hf)
+             n_binary=n_bin, n_with_H=sum(len(v) for v in hf.values()), n_systems=len(hf),
+             n_multi=sum(len(v) for v in hfm.values()), n_multi_systems=len(hfm),
+             n_multi_by_order={str(n): sum(len(v) for k, v in hfm.items() if k.count('-') + 1 == n) for n in (3, 4, 5, 6)}))
+out = dict(meta=meta, gsol=gsol, gref=gref, hf=hf, hfm=hfm)
 json.dump(out, open(HERE / 'public/data/expt.json', 'w'), separators=(',', ':'))
 print(f"Goodall: {meta['goodall']['n_values']} directed values, {len(refs)} references; "
-      f"Kim: {meta['kim']['n_with_H']} binary entries with H in {len(hf)} systems (of {n_bin} binary)")
+      f"Kim: {meta['kim']['n_with_H']} binary entries with H in {len(hf)} systems (of {n_bin} binary); "
+      f"multicomponent {meta['kim']['n_multi']} in {len(hfm)} systems {meta['kim']['n_multi_by_order']}")

@@ -19,8 +19,9 @@ export function hbRef(ex, a, b) {
   const k = [a, b].sort().join('-')
   const idx = ex.gref?.[k]
   if (idx?.length) return idx.map(i => ex.meta.goodall.refs[i]).join(' | ')
-  const note = (a === 'Ag' || b === 'Ag' || a === 'Au' || b === 'Au') ? ' (or, for systems listed as immiscible with Ag / Au, the dataset\'s Ag / Au review)' : ''
-  return ex.meta.goodall.default_ref + note
+  const note = (a === 'Ag' || b === 'Ag' || a === 'Au' || b === 'Au') ? '; systems immiscible with Ag / Au may instead come from the dataset\'s Ag / Au reviews' : ''
+  const un = ex.meta.goodall.refs_unparsed?.length ? `; the dataset's Refs sheet also has entries that are not valid pairs (${ex.meta.goodall.refs_unparsed.join(', ')}), so check it for this system` : ''
+  return 'dataset default: ' + ex.meta.goodall.default_ref + note + un
 }
 
 export default function ExptPanel({ pair }) {

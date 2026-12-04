@@ -1,20 +1,22 @@
 import React from 'react'
 import { Database, Download, ShieldCheck, ExternalLink } from 'lucide-react'
 import { useApp } from '../lib/app'
+import { useExpt } from './ExptPanel'
 
 // Every file the explorer serves, what it holds, how it was made, where its numbers come from, and whose
 // terms apply. Licences are stated only where the source states them; otherwise the source's terms page is linked.
 const FILES = [
-  ['pairs.json', '970 systems: CALPHAD labels (v2.0 and variants), COMPASS-9 descriptors, MAGPIE+hull predictions, conformal sets, elemental-midpoint properties', 'build_site_data.py, build_ashby_data.py', ['calphad', 'paper']],
+  ['pairs.json', c => `${c.nPairs} systems:`+' CALPHAD labels (v2.0 and variants), COMPASS-9 descriptors, MAGPIE+hull predictions, conformal sets, elemental-midpoint properties', 'build_site_data.py, build_ashby_data.py', ['calphad', 'paper']],
   ['solubility.json', 'terminal solubility curves, maximum solubilities, melting onsets, intermediate phases; Miedema ΔH, size and electronegativity mismatch', 'build_solubility.py → verify_solubility.py', ['calphad', 'pymatgen']],
-  ['ashby_compounds.json', '13,095 DFT entries (density, K, G, E, ν, formation energy, own-database hull) with elastic admissibility and plausibility status', 'build_ashby_data.py → verify_ashby_data.py', ['mp', 'jarvis']],
-  ['ashby_elements.json', 'tabulated element properties (15 quantities) and prices with year and primary source', 'build_ashby_data.py → verify_ashby_data.py', ['pymatgen', 'wiki']],
+  ['ashby_compounds.json', 'DFT entries (density, K, G, E, ν, formation energy, own-database hull) with elastic admissibility and plausibility status', 'build_ashby_data.py → verify_ashby_data.py', ['mp', 'jarvis']],
+  ['ashby_elements.json', 'tabulated element properties and prices with year and primary source', 'build_ashby_data.py → verify_ashby_data.py', ['pymatgen', 'wiki']],
   ['dft_by_system.json', 'per-system DFT summary: stable compounds (distinct compositions), ground state, elastic reference', 'build_dft_by_system.py', ['mp', 'oqmd', 'jarvis']],
-  ['expt.json', 'handbook maximum terminal solubilities (3,831 directed values, 83 elements, with per-system source) and 855 measured binary formation enthalpies with uncertainty, method and reference', 'build_expt_data.py → verify_expt_data.py', ['goodall', 'kim']],
+  ['expt.json', ({ ex }) => `literature maximum terminal solubilities (${ex ? ex.meta.goodall.n_values.toLocaleString() : '…'} directed values, with per-system source) and measured formation enthalpies (${ex ? ex.meta.kim.n_with_H : '…'} binary, ${ex ? ex.meta.kim.n_multi : '…'} ternary / quaternary) with uncertainty, method and reference`, 'build_expt_data.py → verify_expt_data.py', ['goodall', 'kim']],
+  ['multi.json', 'multicomponent designer inputs: Miedema liquid ΔH_ij (Takeuchi & Inoue 2005), Miracle radii, melting points, valence electron counts, literature rule thresholds, and Python-computed reference alloys', 'build_multi_data.py → verify_multi_data.py', ['matminer']],
   ['predictions.json', 'ten stored learner × feature-set out-of-fold probability sets and conformal quantiles', 'build_site_data.py', ['paper']],
   ['benchmark.json', 'every number on the Benchmark tab, from the paper result files', 'build_site_data.py', ['paper']],
   ['attribution.json', 'per-system out-of-fold TreeSHAP of the COMPASS-9 model', 'build_site_data.py', ['paper']],
-  ['unassessed.json', '1315 binaries without an assessment: class probabilities and conformal sets', 'build_site_data.py', ['paper']],
+  ['unassessed.json', c => `${c.un ? c.un.meta.n : '…'} binaries without`+' an assessment: class probabilities and conformal sets', 'build_site_data.py', ['paper']],
   ['elements.json', 'per-element MAGPIE / JARVIS descriptors, COMPASS inputs, density, modulus, price', 'build_site_data.py, build_ashby_data.py', ['magpie', 'jarvis', 'pymatgen', 'wiki']],
   ['phasegrid/<pair>.json', 'equilibrium-grid field maps with tie-line ends for the interactive diagrams', 'build_phase.py', ['calphad']],
 ]
@@ -28,6 +30,7 @@ const SRC = {
   wiki: ['Wikipedia, "Prices of chemical elements", revision 1387559755 (each row cites its primary source)', 'CC BY-SA 4.0', 'https://en.wikipedia.org/w/index.php?title=Prices_of_chemical_elements&oldid=1387559755'],
   goodall: ['Goodall et al., Data in Brief 26, 104515 (2019): terminal solid solubility compilation (ASM / Massalski / Okamoto and others, per system)', 'CC BY 4.0', 'https://doi.org/10.1016/j.dib.2019.104515'],
   kim: ['Kim, Meschel, Nash, Chen, Sci. Data 4, 170162 (2017): experimental formation enthalpies', 'CC BY 4.0', 'https://doi.org/10.1038/sdata.2017.162'],
+  matminer: ['matminer data tables (Takeuchi & Inoue 2005 Miedema liquid ΔH; MAGPIE MiracleRadius, MeltingT, NValence)', 'matminer licence (BSD-style); values attributed to their original sources', 'https://github.com/hackingmaterials/matminer'],
   magpie: ['MAGPIE elemental property tables (Ward et al.)', 'see the MAGPIE repository', 'https://bitbucket.org/wolverton/magpie'],
 }
 
@@ -43,7 +46,9 @@ function Stamp({ name, label }) {
 }
 
 export default function DataPage() {
-  const { meta } = useApp()
+  const { meta, pairs, useLazy } = useApp()
+  const un = useLazy('unassessed')
+  const ex = useExpt()
   const bib = `@misc{compass_explorer,
   title  = {Composition statistics, convex-hull stability and orbital descriptors for binary-alloy phase behaviour: a 970-system CALPHAD-labelled benchmark},
   note   = {Explorer and data: https://akhtar07.github.io/compass-explorer/ (paper commit ${meta?.paper_commit || ''}, built ${meta?.built || ''})},
@@ -56,6 +61,7 @@ export default function DataPage() {
         <div className="text-[13px] leading-relaxed max-w-4xl">Every number in the explorer is generated by a script from a pinned source file; nothing is typed by hand. The files below are the complete data behind the site and can be downloaded directly. Independent verifiers re-derive the values from the raw sources:</div>
         <Stamp name="ashby_verify" label="DFT compounds, element properties, prices (verify_ashby_data.py)" />
         <Stamp name="solubility_verify" label="Solubility curves and classical-rule fields (verify_solubility.py)" />
+        <Stamp name="multi_verify" label="Multicomponent designer inputs, checked against matminer YangSolidSolution (verify_multi_data.py)" />
         <Stamp name="expt_verify" label="Handbook solubilities and measured formation enthalpies (verify_expt_data.py)" />
       </div>
       <div className="card p-4 overflow-x-auto">
@@ -64,7 +70,7 @@ export default function DataPage() {
           <tbody>{FILES.map(([f, c, by, src]) => (
             <tr key={f} className="border-t border-[var(--border)] align-top">
               <td className="py-1.5 pr-3 mono whitespace-nowrap">{f.includes('<') ? f : <a className="inline-flex items-center gap-1 text-[var(--accent)]" href={`./data/${f}`} download><Download size={11} />{f}</a>}</td>
-              <td className="py-1.5 pr-3">{c}</td><td className="py-1.5 pr-3 mono text-[11px]">{by}</td>
+              <td className="py-1.5 pr-3">{typeof c === 'function' ? c({ ...ex, ex, nPairs: pairs.length, un }) : c}</td><td className="py-1.5 pr-3 mono text-[11px]">{by}</td>
               <td className="py-1.5 text-[11px]">{src.map(s => SRC[s][0]).join('; ')}</td>
             </tr>))}
           </tbody>

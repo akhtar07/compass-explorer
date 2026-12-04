@@ -6,6 +6,7 @@ import { useApp, useChartTheme, useUnassessed } from '../lib/app'
 import { CLASSES, CLASS_COLOR, CLASS_LABEL, viridis, textOn, SET_TEXT } from '../lib/util'
 import { useSolubility, pct } from './SolubilityPanel'
 import { useExpt, hbSol, hbRef } from './ExptPanel'
+import { CompositionScreen, SubsystemData, parseFormula } from './Multicomponent'
 ChartJS.register(LinearScale, PointElement, Tooltip)
 
 // Alloy design: (1) solvent-centred solubility map + Darken-Gurry plot, (2) multi-element compatibility matrix.
@@ -32,12 +33,12 @@ export default function AlloyDesign() {
         <div className="flex items-center gap-2 text-[10.5px] uppercase tracking-[.12em] text-[var(--dim)]"><FlaskConical size={13} className="text-[var(--accent)]" /> Alloy design</div>
         <div className="seg">
           <button className={mode === 'map' ? 'on' : ''} onClick={() => setMode('map')}>Solubility map</button>
-          <button className={mode === 'matrix' ? 'on' : ''} onClick={() => setMode('matrix')}>Multi-element matrix</button>
+          <button className={mode === 'matrix' ? 'on' : ''} onClick={() => setMode('matrix')}>Multicomponent designer</button>
           <button className={mode === 'unassessed' ? 'on' : ''} onClick={() => setMode('unassessed')}>Unassessed systems</button>
         </div>
         <div className="text-[11.5px] text-[var(--dim)] max-w-2xl leading-relaxed">
           {mode === 'unassessed' ? 'Binaries of the same elements with no CALPHAD assessment: model probabilities and conformal sets, to rank where an assessment or experiment would be most informative.' : mode === 'map' ? 'Pick a base metal: every partner coloured by how much of it the base metal dissolves (CALPHAD), with the Darken–Gurry map beside it.'
-            : 'Pick the elements of a candidate alloy: every binary edge with its phase behaviour, solubilities, compound formation and Miedema enthalpy. Unassessed edges show the model prediction.'}
+            : 'Type or build a 2 to 10 element alloy (e.g. Al0.5CoCrCuFeNi): empirical solid-solution parameters, every binary edge with its phase behaviour, solubilities and compounds, and the measured data inside the element set.'}
         </div>
       </div>
       {mode === 'map' ? <SolventMap /> : mode === 'matrix' ? <Matrix /> : <Unassessed />}
@@ -55,7 +56,7 @@ function SolventMap() {
   const [src, setSrc] = useState('calphad')
   const ex = useExpt()
   const hb = src === 'handbook'
-  const fmt = v => (hb && v === 0 ? '0' : pct(v))
+  const fmt = v => (hb && v === 0 ? '0' : pct(v))   // compilation: 0 = immiscible in the solid
   const syms = useMemo(() => Object.values(elements).filter(e => e.has_data).map(e => e.symbol).sort(), [elements])
   const cell = s => {
     if (s === solvent) return { kind: 'self' }
@@ -97,7 +98,7 @@ function SolventMap() {
           <select className="sel" value={solvent} onChange={e => setSolvent(e.target.value)}>{syms.map(s => <option key={s}>{s}</option>)}</select>
           <div className="seg text-[11px]" title="Which solubility to show">
             <button className={!hb ? 'on' : ''} onClick={() => setSrc('calphad')}>CALPHAD (this work)</button>
-            <button className={hb ? 'on' : ''} onClick={() => setSrc('handbook')}>Handbook (Goodall 2019)</button>
+            <button className={hb ? 'on' : ''} onClick={() => setSrc('handbook')}>Literature (Goodall 2019)</button>
           </div>
           <span className="text-[11.5px] text-[var(--dim)]">Click a partner to make it the base, or double-click to open the system.</span>
           <div className="ml-auto flex items-center gap-2 text-[11px] text-[var(--dim)]">
@@ -117,9 +118,9 @@ function SolventMap() {
               title = `${e.symbol} in ${solvent}: ${c.v === undefined ? 'no equilibrium grid for this system' : c.v != null ? pct(c.v) + ' at.% max' : 'no single-phase terminal solid'} · ${c.p.truth.map(t => CLASS_LABEL[t]).join(' + ')}`
             } else if (c.kind === 'hb') {
               bg = solColor(c.v); fg = textOn(solT(c.v)); sub = fmt(c.v)
-              title = `${e.symbol} in ${solvent}: ${fmt(c.v)} at.% max (handbook, room-temperature ${solvent} phase) · ${hbRef(ex, solvent, e.symbol)}`
+              title = `${e.symbol} in ${solvent}: ${fmt(c.v)} at.% max (literature compilation, room-temperature ${solvent} phase) · ${hbRef(ex, solvent, e.symbol)}`
             } else if (c.kind === 'hbnone') {
-              title = `${e.symbol} in ${solvent}: not tabulated in the handbook compilation`
+              title = `${e.symbol} in ${solvent}: not tabulated in the literature compilation`
             } else if (c.kind === 'pred') {
               border = 'var(--dim)'; sub = 'pred.'
               title = `${solvent}-${e.symbol}: not assessed; predicted ${CLASSES.filter((k, i) => c.u.MAGh.set[i] === 1).map(k => CLASS_LABEL[k]).join(' + ') || 'no confident class'}`
@@ -135,7 +136,7 @@ function SolventMap() {
           <div style={{ gridColumn: 3, gridRow: 6 }} className="rounded-md flex items-center justify-center text-[8px] text-[var(--faint)]">57–71</div>
           <div style={{ gridColumn: 3, gridRow: 7 }} className="rounded-md flex items-center justify-center text-[8px] text-[var(--faint)]">89–103</div>
         </div>
-        {hb ? <div className="text-[11px] text-[var(--dim)]">Number = maximum equilibrium solubility of that element in the room-temperature phase of {solvent}, at any temperature (at.%), compiled from phase-diagram handbooks by Goodall et al., Data in Brief 26, 104515 (2019), CC BY 4.0; covers 83 elements up to Bi, including unassessed pairs. Blank = not tabulated. Hover a cell for its source. For solvents with allotropes (e.g. Fe, Ti, Co) this can differ from the CALPHAD view, which follows the terminal phase of the assessment at each temperature.</div> :
+        {hb ? <div className="text-[11px] text-[var(--dim)]">Number = maximum equilibrium solubility of that element in the room-temperature phase of {solvent}, at any temperature (at.%), compiled from assessed experimental or calculated phase diagrams (ASM, Massalski, Okamoto and others; values read off the diagram where not reported) by Goodall et al., Data in Brief 26, 104515 (2019), CC BY 4.0; covers elements H to Bi, including unassessed pairs. 0 = immiscible in the solid; blank = not tabulated. Hover a cell for its source. For solvents with allotropes (e.g. Fe, Ti, Co) this can differ from the CALPHAD view, which follows the terminal phase of the assessment at each temperature.</div> :
         <div className="text-[11px] text-[var(--dim)]">Number = largest solubility of that element in {solvent} (at.%) over the solid range of the assessment; — = the {solvent}-rich terminal phase is never single-phase solid next to that partner; dashed = no CALPHAD assessment (model prediction in the tooltip).</div>}
       </div>
       <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
@@ -177,8 +178,22 @@ function Matrix() {
   const { elements, pairIndex, openPair, dft } = useApp()
   const sol = useSolubility()
   const un = useUnassessed()
-  const [els, setEls] = useState(['Co', 'Cr', 'Fe', 'Mn', 'Ni'])
+  const [amt, setAmt] = useState({ Co: 1, Cr: 1, Fe: 1, Mn: 1, Ni: 1 })
+  const els = Object.keys(amt)
+  const setEls = list => setAmt(Object.fromEntries(list.map(e => [e, amt[e] ?? 1])))
   const [add, setAdd] = useState('')
+  const [ftxt, setFtxt] = useState('')
+  const [ferr, setFerr] = useState('')
+  const tot = els.reduce((s, e) => s + (amt[e] || 0), 0)
+  const PRESETS = ['CoCrFeMnNi', 'CoCrNi', 'AlCoCrFeNi', 'Al0.5CoCrCuFeNi', 'NbMoTaW', 'NbMoTaWV', 'HfNbTaTiZr', 'TiZrNbHfTa', 'CrMnFeCoNi', 'Ti50Ni50']
+  const applyFormula = t => {
+    const c = parseFormula(t.trim())
+    if (!c) { setFerr('could not read that formula'); return }
+    const unk = Object.keys(c).filter(e => !syms.includes(e))
+    if (unk.length) { setFerr(`not in the explorer's element set: ${unk.join(', ')}`); return }
+    if (Object.keys(c).length > 10) { setFerr('at most 10 elements'); return }
+    setFerr(''); setAmt(c)
+  }
   const syms = useMemo(() => Object.values(elements).filter(e => e.has_data).map(e => e.symbol).sort(), [elements])
   const edge = (a, b) => {
     const p = pairIndex[`${a}-${b}`]
@@ -204,7 +219,18 @@ function Matrix() {
     <>
       <div className="card p-4 flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          {E.map(s => <span key={s} className="pill text-[12px]">{s}<button onClick={() => setEls(els.filter(x => x !== s))}><X size={11} /></button></span>)}
+          <input className="inp !w-56 mono text-[12px]" placeholder="formula, e.g. Al0.5CoCrCuFeNi" value={ftxt} onChange={e => setFtxt(e.target.value)} onKeyDown={e => e.key === 'Enter' && applyFormula(ftxt)} />
+          <button className="pill" onClick={() => applyFormula(ftxt)}>Set</button>
+          {ferr && <span className="text-[11px]" style={{ color: '#ef4444' }}>{ferr}</span>}
+          <select className="sel !py-1 text-[12px]" value="" onChange={e => { if (e.target.value) { setFtxt(e.target.value); applyFormula(e.target.value) } }}>
+            <option value="">presets…</option>{PRESETS.map(p => <option key={p}>{p}</option>)}
+          </select>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {E.map(s => <span key={s} className="pill text-[12px] !gap-1">{s}
+            <input type="number" min="0" step="0.1" value={amt[s]} onChange={e => setAmt({ ...amt, [s]: Math.max(0, parseFloat(e.target.value) || 0) })} className="w-14 bg-transparent mono text-right border-b border-[var(--border)]" title="molar amount" />
+            <span className="mono text-[10.5px] text-[var(--dim)] w-12 text-right">{tot ? ((amt[s] || 0) / tot * 100).toFixed(1) : '0'}%</span>
+            <button onClick={() => setEls(els.filter(x => x !== s))}><X size={11} /></button></span>)}
           {E.length < 10 && (
             <span className="inline-flex items-center gap-1">
               <select className="sel !py-1 text-[12px]" value={add} onChange={e => { const v = e.target.value; if (v) { setEls([...els, v]); setAdd('') } }}>
@@ -219,6 +245,7 @@ function Matrix() {
           {CLASSES.map(c => <span key={c} style={{ color: CLASS_COLOR[c] }}>{CLASS_LABEL[c]} <span className="mono">{count(c)}</span></span>)}
         </div>
       </div>
+      <CompositionScreen comp={amt} />
       <div className="card p-4 overflow-x-auto">
         <table className="text-[11.5px] border-separate" style={{ borderSpacing: 4 }}>
           <thead><tr><th />{E.map(s => <th key={s} className="mono font-semibold px-1">{s}</th>)}</tr></thead>
@@ -250,6 +277,7 @@ function Matrix() {
           Dots: phase-behaviour classes of the binary (CALPHAD labels v2.0; on dashed cells the MAGPIE + hull prediction for unassessed systems, filled = in the conformal set at α = 0.1 with certainty, ring = uncertain). Upper triangle: solubility of the column element in the row element, Miedema equiatomic ΔH. Lower triangle: solubility of the row element in the column element, DFT-stable compounds (MP · OQMD · JARVIS) and the lowest-energy one. Binary behaviour does not determine multicomponent phase stability; it is the starting screen. Click an assessed cell for its full page.
         </div>
       </div>
+      <SubsystemData els={E} />
     </>
   )
 }
