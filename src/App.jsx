@@ -89,7 +89,7 @@ function Shell() {
             {route.tab === 'descriptors' && <Descriptors pairs={pairs} />}
             {route.tab === 'benchmark' && <Benchmark />}
             {route.tab === 'map' && <ClassMap pairs={pairs} dft={dft} />}
-            {route.tab === 'ashby' && <AshbyChart elements={elements} axes={axes} pairs={pairs} dft={dft} />}
+            {route.tab === 'ashby' && <AshbyChart elements={elements} pairs={pairs} dft={dft} />}
             {route.tab === 'upload' && <Upload />}
             {route.tab === 'pair' && (
               pairObj ? <PairPage pair={pairObj} /> :

@@ -43,9 +43,7 @@
     "JARVIS_avg_ion_rad",
     "JARVIS_oq_enp"
   ],
-  "Mechanical & Market": [
-    "UTS_MPa",
-    "log10_UTS_MPa",
+  "Market (price)": [
     "Price_USD_kg",
     "log10_Price_USD_kg"
   ]

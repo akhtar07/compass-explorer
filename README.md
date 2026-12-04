@@ -42,12 +42,18 @@ Live: https://akhtar07.github.io/compass-explorer/
 | `unassessed.json` | `build_site_data.py` | 1315 unassessed binaries: probabilities and conformal sets |
 | `meta.json`, `elements.json` | `build_site_data.py` | build stamp; per-element COMPASS inputs |
 | `../phasegrid/*.json`, `../phase/*.png` | `build_phase.py` | equilibrium-grid field maps and static renderings |
+| `ashby_compounds.json` | `build_ashby_data.py` | one row per MP / JARVIS-DFT entry in the 970 systems (density, K, G, E, ν, Ef, own-DB hull), elastic admissibility filters and plausibility flags, counts in `meta.filters` |
+| `ashby_elements.json`, density / modulus / price in `elements.json`, `props` in `pairs.json` | `build_ashby_data.py` | tabulated element properties (pymatgen compilation, units converted), prices from the Wikipedia snapshot in `../data/raw/prices` (oldid in its README); cross-check flags |
+| `dft_by_system.json` | `../build_dft_by_system.py` | per-system DFT summary; elastic reference taken from `ashby_compounds.json` (run after `build_ashby_data.py`) |
 | `dft_by_system.json`, `property_*.json` | earlier builders | DFT and property layers |
 
 ```bash
 PY=/home/faiz/softwares/mambaforge3/envs/pafi/bin/python
 PAPER_COMMIT=<hash> $PY build_site_data.py   # needs ../referee2 (result JSONs, stored runs)
 $PY build_phase.py 32                          # needs ../referee2/grids_v2
+$PY build_ashby_data.py                        # needs ../data/raw (mp, jarvis, prices)
+(cd .. && $PY build_dft_by_system.py)
+$PY verify_ashby_data.py                       # independent re-derivation of every Ashby value; exits 1 on any mismatch
 ```
 `build_site_data.py` refuses to run unless the stored runs reproduce the paper's macro-F1.
 

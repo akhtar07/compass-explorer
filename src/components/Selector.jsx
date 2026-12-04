@@ -17,7 +17,6 @@ const PROP_SYN = {
   specific_stiffness:{ high: ['specific stiffness', 'stiffness-to-weight', 'light and stiff'], low: [], lab: 'specific stiffness' },
   JARVIS_therm_cond: { high: ['conductive', 'high thermal', 'heat conducting', 'thermally conductive'], low: ['insulating', 'low thermal'], lab: 'thermal cond.' },
   JARVIS_mp:         { high: ['refractory', 'high melting', 'high temperature', 'heat resistant'], low: ['low melting', 'fusible'], lab: 'melting point' },
-  UTS_MPa:           { high: ['strong', 'high strength', 'tough'], low: ['weak', 'low strength'], lab: 'strength' },
   Price_USD_kg:      { high: ['expensive', 'precious'], low: ['cheap', 'low cost', 'inexpensive', 'affordable', 'low price'], lab: 'price' },
 }
 const CLASS_SYN = {
