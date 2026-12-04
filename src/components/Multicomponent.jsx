@@ -116,3 +116,76 @@ export function SubsystemData({ els }) {
     </div>
   )
 }
+
+// ---------------------------------------------------------------- measured multicomponent alloys
+// mpea.json (build_mpea_data.py -> verify_mpea_data.py): Borg et al. 2020 and Machaka et al. 2021, both CC BY 4.0,
+// one row per published measurement / condition, nominal compositions.
+export const useMpea = () => useApp().useLazy('mpea')
+const SRCN = { B: 'Borg 2020', M: 'Machaka 2021' }
+export function MeasuredAlloys({ comp, setComp }) {
+  const D = useMpea()
+  const [scope, setScope] = React.useState('within')
+  const [phase, setPhase] = React.useState('')
+  if (!D) return <div className="card p-4"><div className="skeleton h-24" /></div>
+  const E = Object.keys(comp).filter(e => comp[e] > 0).sort()
+  const S = new Set(E)
+  const tot = E.reduce((s, e) => s + comp[e], 0)
+  const c0 = Object.fromEntries(E.map(e => [e, comp[e] / tot]))
+  const inScope = r => {
+    const ks = Object.keys(r.c)
+    if (scope === 'exact') return ks.length === E.length && ks.every(e => S.has(e))
+    if (scope === 'within') return ks.length >= 3 && ks.every(e => S.has(e))
+    return E.every(e => e in r.c)
+  }
+  const dist = r => { const u = new Set([...Object.keys(r.c), ...E]); let d = 0; u.forEach(e => { d += Math.abs((r.c[e] || 0) - (c0[e] || 0)) }); return d / 2 }
+  const ph = r => r.ph || r.micro || ''
+  const all = D.rows.filter(inScope)
+  const phases = [...new Set(all.map(ph))].filter(Boolean).sort()
+  const vis = all.filter(r => !phase || ph(r) === phase).map(r => ({ r, d: dist(r) })).sort((a, b) => a.d - b.d)
+  const nAlloys = new Set(all.map(r => r.k + JSON.stringify(Object.values(r.c)))).size
+  const fmtc = c => Object.entries(c).map(([e, x]) => `${e}${(x * 100).toFixed(1).replace(/\.0$/, '')}`).join(' ')
+  const proc = r => r.s === 'B' ? r.proc : [r.route === 'AC' ? 'arc-cast' : r.route === 'PM' ? 'powder' : r.route, r.hcw, r.hom ? `homog. ${r.hom}` : '', r.ann ? `anneal ${r.ann}${r.anntime ? ` / ${r.anntime} min` : ''}` : ''].filter(Boolean).join(', ')
+  const mech = r => r.s !== 'B' ? '' : [r.HV != null ? `HV ${r.HV}` : '', r.YS != null ? `YS ${r.YS}` : '', r.UTS != null ? `UTS ${r.UTS}` : '', r.el != null ? `ε ${r.el}%` : '', r.YS != null || r.UTS != null ? `(${r.test === 'C' ? 'comp.' : r.test === 'T' ? 'tens.' : r.test || ''}${r.T != null ? ` ${r.T} °C` : ''})` : ''].filter(Boolean).join(' ')
+  const exportCSV = () => {
+    const q = v => (v == null ? '' : `"${String(v).replace(/"/g, '""')}"`)
+    const head = ['source', 'composition_at_frac', 'n_elements', 'phase_as_published', 'processing', 'HV', 'YS_MPa', 'UTS_MPa', 'elongation_pct', 'test', 'test_T_C', 'doi', 'distance_to_target']
+    const lines = vis.map(({ r, d }) => [SRCN[r.s], fmtc(r.c), Object.keys(r.c).length, ph(r), proc(r), r.HV, r.YS, r.UTS, r.el, r.test, r.T, r.doi, d.toFixed(4)].map(q).join(','))
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([[head.join(','), ...lines].join('\n')], { type: 'text/csv' })); a.download = `measured_alloys_${E.join('')}_${scope}.csv`; a.click()
+  }
+  return (
+    <div className="card p-4 flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <BookOpen size={14} className="text-[var(--accent)]" />
+        <div className="text-sm font-semibold">Measured alloys in this element space</div>
+        <span className="text-[11px] text-[var(--dim)]">{D.meta.n_rows.toLocaleString()} published measurements · Borg et al. 2020 and Machaka et al. 2021, CC BY 4.0</span>
+        <div className="seg text-[11px] ml-auto">
+          {[['exact', 'same elements'], ['within', 'only these elements (3+)'], ['contains', 'containing all of these']].map(([k, l]) =>
+            <button key={k} className={scope === k ? 'on' : ''} onClick={() => setScope(k)}>{l}</button>)}
+        </div>
+        <select className="sel !py-1 text-[11.5px]" value={phase} onChange={e => setPhase(e.target.value)}>
+          <option value="">all phases</option>{phases.map(p => <option key={p}>{p}</option>)}
+        </select>
+        <button className="pill" onClick={exportCSV}>CSV</button>
+      </div>
+      <div className="text-[12px]">{all.length} rows, {nAlloys} distinct compositions{phase ? `; ${vis.length} with phase ${phase}` : ''}. Sorted by composition distance to the current alloy (half the summed |Δc|); <b>load</b> puts a composition into the designer.</div>
+      {vis.length > 0 && <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
+        <table className="w-full text-[11.5px]">
+          <thead className="text-[var(--dim)] sticky top-0 bg-[var(--panel)]"><tr>
+            <th className="text-left font-normal">composition (at.%)</th><th className="text-right font-normal">dist.</th><th className="text-left font-normal pl-2">phase (as published)</th>
+            <th className="text-left font-normal">processing</th><th className="text-left font-normal">mechanical</th><th className="text-left font-normal">source</th><th /></tr></thead>
+          <tbody>{vis.slice(0, 300).map(({ r, d }, i) => (
+            <tr key={i} className="border-t border-[var(--border)] align-top">
+              <td className="py-1 mono pr-2">{fmtc(r.c)}</td><td className="py-1 mono text-right">{d.toFixed(2)}</td>
+              <td className="py-1 pl-2">{ph(r)}</td><td className="py-1">{proc(r)}</td><td className="py-1 mono text-[10.5px]">{mech(r)}</td>
+              <td className="py-1 whitespace-nowrap">{r.doi ? <a className="text-[var(--accent)]" href={`https://doi.org/${r.doi}`} target="_blank" rel="noreferrer">{SRCN[r.s]}</a> : SRCN[r.s]}</td>
+              <td className="py-1"><button className="pill !py-0 text-[10.5px]" onClick={() => setComp(Object.fromEntries(Object.entries(r.c).map(([e, x]) => [e, +(x * 100).toFixed(2)])))}>load</button></td>
+            </tr>))}</tbody>
+        </table>
+      </div>}
+      {vis.length > 300 && <div className="text-[11px] text-[var(--dim)]">First 300 shown; the CSV has all {vis.length}.</div>}
+      <div className="text-[11px] text-[var(--dim)] leading-relaxed">
+        Nominal compositions; one row per published measurement or condition, nothing merged. Phase labels are those of each dataset (Borg: microstructure, e.g. BCC+Laves; Machaka: BCC_SS, FCC_SS, FCC_PLUS_BCC, Im = contains an intermetallic). The two datasets overlap in part. Mechanical values: HV Vickers hardness, YS / UTS in MPa, ε elongation; comp. / tens. = compression / tension test. Click the source for the original paper.
+      </div>
+    </div>
+  )
+}
