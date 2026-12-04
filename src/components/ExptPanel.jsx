@@ -6,7 +6,7 @@ import { useApp, useChartTheme } from '../lib/app'
 ChartJS.register(LinearScale, PointElement, Tooltip, Legend)
 
 // Experimental reference layers (expt.json, build_expt_data.py -> verify_expt_data.py):
-//  - Goodall et al. 2019 (CC BY 4.0): handbook maximum solubility of B in A, room-temperature phase of A.
+//  - Goodall 2019 (CC BY 4.0): handbook maximum solubility of B in A, room-temperature phase of A.
 //  - Kim et al. 2017 (CC BY 4.0): measured standard formation enthalpies with the MP / OQMD values the
 //    dataset authors matched in 2017.
 export const useExpt = () => useApp().useLazy('expt')

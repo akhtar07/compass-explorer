@@ -7,13 +7,15 @@ Empirical solid-solution parameters, each with its literature source:
                                                          Miedema liquid mixing enthalpy at equiatomic composition)
   delta  = 100 sqrt(sum c (1 - r/rbar)^2)              (r = Miracle et al. 2010 radii, as in matminer YangSolidSolution)
   Omega  = Tm dS_mix / |dH_mix|,  Tm = sum c Tm_i      (Yang & Zhang, Mater. Chem. Phys. 132, 233 (2012))
-  VEC    = sum c VEC_i                                  (Guo et al., J. Appl. Phys. 109, 103505 (2011))
+  VEC    = sum c VEC_i, VEC_i = s + p + d valence electrons (filled 4f/5f not counted), the convention of
+           Guo et al., J. Appl. Phys. 109, 103505 (2011): Hf 4, Ta 5, W 6, Cu 11. Checked against the VEC column
+           of Machaka et al., Data in Brief 38, 107346 (2021) by verify_multi_data.py.
   dX     = sqrt(sum c (X_i - Xbar)^2)                   (Pauling X, pymatgen, as on the solubility panel)
 The browser computes these from the per-element / per-pair inputs written here; the builder also writes
 Python-computed values for reference compositions, which the verifier and the UI smoke test compare against.
 
 Raw inputs (data/raw/matminer_tables, copied from matminer 0.9.3, byte-identical to the GitHub source, BSD-style
-licence in matminer_LICENSE.txt): MiedemaLiquidDeltaHf.tsv, MiracleRadius.table, MeltingT.table, NValence.table.
+licence in matminer_LICENSE.txt): MiedemaLiquidDeltaHf.tsv, MiracleRadius.table, MeltingT.table, NsValence.table, NpValence.table, NdValence.table.
 Run: /home/faiz/softwares/mambaforge3/envs/pafi/bin/python build_multi_data.py
 """
 import json, hashlib, math, datetime
@@ -25,7 +27,9 @@ RAW = HERE.parent / 'data/raw/matminer_tables'
 SHA = {'MiedemaLiquidDeltaHf.tsv': '5b461ab99d7605fb8b306bda9cfe047b266ffa3e67387cb4b0ffeccaf57a5f48',
        'MiracleRadius.table': 'cd5bf8fb5dee765f3582b0960cd0b96a8efcf417a4e501e44afb8e3fdad048f7',
        'MeltingT.table': 'd5d52d5292dd9788bd326543a1f33219b34c141b863d5594ca212ca63205f02f',
-       'NValence.table': 'a5dc833fd5f660d233cc752fece5501a81d61ad69120ee3736cd059979047b4b'}
+       'NsValence.table': '71b75922317cb942599b198fb26155dfb5cadcfe45d08a28361997dec03a663e',
+       'NpValence.table': 'f4984b992230957bdd90ee7e1d83232966928840aec0a3e0d917148ceadc5817',
+       'NdValence.table': 'b9a3f4ee220653c1d955aec3e1158a10dc2cd69258a2de5571e4aebd670234f0'}
 for f, h in SHA.items():
     assert hashlib.sha256((RAW / f).read_bytes()).hexdigest() == h, f
 R_GAS = 8.314  # J/(mol K), as in matminer YangSolidSolution
@@ -36,7 +40,9 @@ def table(name):  # Magpie tables: one value per line, line i = atomic number i
         v = line.strip()
         if v and v not in ('NA', 'Missing') and z <= 118: out[Element.from_Z(z).symbol] = float(v)
     return out
-rM, Tm, VEC = table('MiracleRadius.table'), table('MeltingT.table'), table('NValence.table')
+rM, Tm = table('MiracleRadius.table'), table('MeltingT.table')
+_s, _p, _d = table('NsValence.table'), table('NpValence.table'), table('NdValence.table')
+VEC = {e: _s[e] + _p[e] + _d[e] for e in _s if e in _p and e in _d}
 
 dH = {}
 for line in (RAW / 'MiedemaLiquidDeltaHf.tsv').read_text().splitlines()[1:]:
@@ -84,7 +90,7 @@ meta = dict(built=datetime.date.today().isoformat(), R=R_GAS,
                 dH='Miedema-model liquid mixing enthalpy at equiatomic composition, tabulated by Takeuchi & Inoue, Mater. Trans. 46, 2817 (2005), doi:10.2320/matertrans.46.2817; file MiedemaLiquidDeltaHf.tsv from matminer (model estimate, not a measurement)',
                 r='Miracle et al., Int. Mater. Rev. 55, 218 (2010), doi:10.1179/095066010X12646898728200 (MAGPIE MiracleRadius table, pm)',
                 Tm='MAGPIE MeltingT table (K), source listed as Mathematica ElementData',
-                VEC='MAGPIE NValence table (all valence electrons including filled d shells, e.g. Cu 11, Zn 12, Ga 13)',
+                VEC='s + p + d valence electrons from the MAGPIE NsValence, NpValence and NdValence tables (filled 4f / 5f not counted; filled 3d-5d counted, e.g. Cu 11, Zn 12, Ga 13), the convention of Guo et al. 2011',
                 X='Pauling electronegativity, pymatgen'),
             files={k: dict(file=f'data/raw/matminer_tables/{k}', sha256=v) for k, v in SHA.items()},
             licence='matminer data files: matminer licence (BSD-style, data/raw/matminer_tables/matminer_LICENSE.txt); values attributed to the sources above',
@@ -92,11 +98,11 @@ meta = dict(built=datetime.date.today().isoformat(), R=R_GAS,
                 dict(id='yz', name='Yang & Zhang (2012)', cite='X. Yang, Y. Zhang, Mater. Chem. Phys. 132, 233 (2012), doi:10.1016/j.matchemphys.2011.11.021',
                      text='solid solution favoured when Ω ≥ 1.1 and δ ≤ 6.6 %', Omega_min=1.1, delta_max=6.6),
                 dict(id='guo', name='Guo et al. (2011)', cite='S. Guo, C. Ng, J. Lu, C. T. Liu, J. Appl. Phys. 109, 103505 (2011), doi:10.1063/1.3587228',
-                     text='among solid-solution alloys: VEC ≥ 8 FCC, VEC < 6.87 BCC, in between FCC + BCC', fcc_min=8.0, bcc_max=6.87),
-                dict(id='zhang', name='Zhang et al. (2008)', cite='Y. Zhang, Y. J. Zhou, J. P. Lin, G. L. Chen, P. K. Liaw, Adv. Eng. Mater. 10, 534 (2008), doi:10.1002/adem.200700240',
-                     text='solid solution observed for −15 ≤ ΔH_mix ≤ 5 kJ/mol and δ ≤ 4.6 %', dH_min=-15.0, dH_max=5.0, delta_max=4.6)],
+                     text='among solid-solution alloys: VEC ≥ 8 FCC, VEC < 6.87 BCC, in between FCC + BCC', fcc_min=8.0, bcc_max=6.87),],
             note='Empirical screening rules calibrated on cast multi-principal-element alloys; they are not CALPHAD calculations and not predictions of the paper\'s classifier, which is binary-only.')
 json.dump(dict(meta=meta, el=el, dH=dH, check=check), open(HERE / 'public/data/multi.json', 'w'), separators=(',', ':'))
 print(f'{len(el)} elements, {len(dH)} pair enthalpies; missing r: {[s for s in el if not el[s]["r"]]}; '
       f'missing VEC: {[s for s in el if el[s]["VEC"] is None]}; missing Tm: {[s for s in el if not el[s]["Tm"]]}')
+# known outcomes (cast alloys, widely reported): refractory NbMoTaW and HfNbTaTiZr are single BCC, CoCrFeMnNi single FCC
+assert check['NbMoTaW']['VEC'] < 6.87 and check['HfNbTaTiZr']['VEC'] < 6.87 and check['CoCrFeMnNi']['VEC'] >= 8.0, 'VEC convention'
 for k, v in check.items(): print(k, {a: (round(b, 3) if isinstance(b, float) else b) for a, b in v.items() if a != 'comp'})

@@ -74,7 +74,7 @@ export default function SolubilityPanel({ pair }) {
             {rows.map(([k, v]) => <tr key={k} className="border-t border-[var(--border)]"><td className="py-1 pr-2 text-[var(--dim)]">{k}</td><td className="py-1 mono text-right">{v}</td></tr>)}
           </tbody></table>
           {hb && <div>
-            <div className="text-[11px] font-semibold mb-1">Literature compilation (Goodall et al. 2019, CC BY 4.0)</div>
+            <div className="text-[11px] font-semibold mb-1">Literature compilation (Goodall 2019, CC BY 4.0)</div>
             <table className="w-full" title={hbRef(ex, A, B)}><tbody>
               <tr className="border-t border-[var(--border)]"><td className="py-1 pr-2 text-[var(--dim)]">Max. solubility of {B} in {A} (room-temperature {A} phase)</td><td className="py-1 mono text-right">{hbA === undefined ? "not tabulated" : hbA === 0 ? "0 (immiscible in the solid)" : `${pct(hbA)} at.%`}</td></tr>
               <tr className="border-t border-[var(--border)]"><td className="py-1 pr-2 text-[var(--dim)]">Max. solubility of {A} in {B} (room-temperature {B} phase)</td><td className="py-1 mono text-right">{hbB === undefined ? "not tabulated" : hbB === 0 ? "0 (immiscible in the solid)" : `${pct(hbB)} at.%`}</td></tr>

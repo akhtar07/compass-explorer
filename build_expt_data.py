@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """build_expt_data.py -- experimental reference layers, read directly from pinned raw files.
 
-1. Goodall et al., Data in Brief 26, 104515 (2019), doi:10.1016/j.dib.2019.104515, CC BY 4.0.
+1. Goodall, Data in Brief 26, 104515 (2019), doi:10.1016/j.dib.2019.104515, CC BY 4.0.
    data/raw/goodall_solubility/goodall2019_dib_mmc1.xlsx, sheet 'Data': maximum equilibrium solubility of
    element B (column) in element A (row), at.%, room-temperature solvent phase, maximum over temperature.
    Sheet 'Refs': per-system source when it differs from the default (ASM Handbook Vol. 3, 2016).
@@ -109,7 +109,7 @@ for v in hf.values(): v.sort(key=lambda r: r['xB'])
 
 meta = dict(
     built=datetime.date.today().isoformat(),
-    goodall=dict(cite='C. Goodall et al., Data in Brief 26, 104515 (2019), doi:10.1016/j.dib.2019.104515',
+    goodall=dict(cite='R. Goodall, Data of the maximum solid solubility limits of binary systems of elements, Data in Brief 26, 104515 (2019), doi:10.1016/j.dib.2019.104515',
                  license='CC BY 4.0', file=str(F_G.relative_to(HERE.parent)), sha256=SHA[F_G],
                  definition='maximum equilibrium solubility of B in A, at.%, room-temperature phase of A considered, maximum at any temperature',
                  default_ref=DEFAULT, refs=refs, refs_unparsed=rejected, n_values=sum(len(v) for v in gsol.values()),

@@ -37,7 +37,8 @@ export function params(M, comp) {
   return out
 }
 
-const PB = new Set(['Ga', 'Ge', 'In', 'Sn', 'Sb', 'Tl', 'Pb', 'Bi', 'Zn', 'Cd', 'Hg', 'As', 'Se', 'Te', 'Si', 'B'])
+const PB = new Set(['Ga', 'Ge', 'As', 'Se', 'In', 'Sn', 'Sb', 'Te', 'Tl', 'Pb', 'Bi'])
+const FB = new Set(['La', 'Ce', 'Pr', 'Nd', 'Pm', 'Sm', 'Eu', 'Gd', 'Tb', 'Dy', 'Ho', 'Er', 'Tm', 'Yb', 'Lu', 'Th', 'Pa', 'U', 'Np', 'Pu', 'Am'])
 const f = (v, d = 2) => (v == null ? '–' : v.toFixed(d))
 
 export function CompositionScreen({ comp }) {
@@ -46,19 +47,18 @@ export function CompositionScreen({ comp }) {
   const E = Object.keys(comp).filter(e => comp[e] > 0)
   if (E.length < 2) return null
   const p = params(M, comp)
-  const [yz, guo, zh] = M.meta.rules
+  const [yz, guo] = M.meta.rules
   const verdict = (ok, txt) => ok == null ? <span className="text-[var(--dim)]">not computable</span> : <span style={{ color: ok ? '#22c55e' : '#ef4444' }}>{ok ? '●' : '○'} {txt}</span>
   const yzOk = p.Omega == null || p.delta == null ? null : p.Omega >= yz.Omega_min && p.delta <= yz.delta_max
-  const zhOk = p.dH == null || p.delta == null ? null : p.dH >= zh.dH_min && p.dH <= zh.dH_max && p.delta <= zh.delta_max
   const guoTxt = p.VEC == null ? null : p.VEC >= guo.fcc_min ? 'FCC' : p.VEC < guo.bcc_max ? 'BCC' : 'FCC + BCC'
-  const pbEls = E.filter(e => PB.has(e))
+  const pbEls = E.filter(e => PB.has(e)), fEls = E.filter(e => FB.has(e))
   const rows = [
     ['ΔS_mix (ideal)', `${f(p.dS)} J/(mol K)`, `= ${f(p.dS / M.meta.R)} R`],
     ['ΔH_mix (Miedema, liquid)', p.dH == null ? `missing pairs: ${p.missing.join(', ')}` : `${f(p.dH)} kJ/mol`, 'Σ 4 ΔH_ij c_i c_j'],
     ['δ (size mismatch)', p.delta == null ? '–' : `${f(p.delta)} %`, 'Miracle radii'],
     ['T_m (rule of mixtures)', p.Tm == null ? '–' : `${f(p.Tm, 0)} K`, ''],
     ['Ω = T_m ΔS / |ΔH|', f(p.Omega), ''],
-    ['VEC', f(p.VEC), pbEls.length ? `includes ${pbEls.join(', ')}: counts filled d shells` : ''],
+    ['VEC', f(p.VEC), [pbEls.length ? `${pbEls.join(', ')}: filled d shell counted` : '', fEls.length ? `${fEls.join(', ')}: f electrons not counted` : ''].filter(Boolean).join('; ') || 's + p + d'],
     ['Δχ (Pauling)', f(p.dX, 3), ''],
   ]
   return (
@@ -74,12 +74,11 @@ export function CompositionScreen({ comp }) {
         </tbody></table>
         <table className="w-full"><tbody>
           <tr className="border-t border-[var(--border)]" title={yz.cite}><td className="py-1 pr-2">{yz.name}<div className="text-[10.5px] text-[var(--dim)]">{yz.text}</div></td><td className="py-1 text-right">{verdict(yzOk, yzOk ? 'solid solution' : 'compounds likely')}</td></tr>
-          <tr className="border-t border-[var(--border)]" title={zh.cite}><td className="py-1 pr-2">{zh.name}<div className="text-[10.5px] text-[var(--dim)]">{zh.text}</div></td><td className="py-1 text-right">{verdict(zhOk, zhOk ? 'inside window' : 'outside window')}</td></tr>
           <tr className="border-t border-[var(--border)]" title={guo.cite}><td className="py-1 pr-2">{guo.name}<div className="text-[10.5px] text-[var(--dim)]">{guo.text}</div></td><td className="py-1 text-right mono">{guoTxt ?? '–'}</td></tr>
         </tbody></table>
       </div>
       <div className="text-[11px] text-[var(--dim)] leading-relaxed">
-        ΔH_ij: {M.meta.sources.dH}. Radii: {M.meta.sources.r}. VEC: {M.meta.sources.VEC}. T_m: {M.meta.sources.Tm}. These rules were calibrated on cast multi-principal-element alloys with radius and enthalpy tables that differ between authors, so thresholds near the boundary are not decisive; the rules say nothing about which intermetallics form. Use the binary edges below and the measured data to see where the risk is. Hover a rule for its reference.
+        ΔH_ij: {M.meta.sources.dH}. Radii: {M.meta.sources.r}. VEC: {M.meta.sources.VEC}. T_m: {M.meta.sources.Tm}. These rules were calibrated on cast multi-principal-element alloys with radius and enthalpy tables that differ between authors, so thresholds near the boundary are not decisive; the VEC rule applies to alloys that are already solid solutions, and the rules say nothing about which intermetallics form. Use the binary edges below and the measured data to see where the risk is. Hover a rule for its reference.
       </div>
       <div className="hidden">{Object.entries(M.check).map(([k, v]) => { const q = params(M, v.comp); return <span key={k} data-check={k} data-js={JSON.stringify([q.dS, q.dH, q.delta, q.Tm, q.Omega, q.VEC, q.dX])} data-py={JSON.stringify([v.dS, v.dH, v.delta, v.Tm, v.Omega, v.VEC, v.dX])} /> })}</div>
     </div>

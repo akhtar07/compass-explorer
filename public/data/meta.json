@@ -5,7 +5,7 @@
  "n_systems": 970,
  "n_learning": 963,
  "n_elements": 69,
- "paper_commit": "748205f",
+ "paper_commit": "87dcf58",
  "head_model": "MAGPIE+hull",
  "n_unassessed": 1315
 }

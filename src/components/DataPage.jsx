@@ -28,7 +28,7 @@ const SRC = {
   jarvis: ['JARVIS-DFT (NIST)', 'see the JARVIS terms of use', 'https://jarvis.nist.gov/'],
   pymatgen: ['pymatgen periodic table (compiled largely from WebElements)', 'pymatgen is MIT-licensed; see the underlying sources', 'https://pymatgen.org'],
   wiki: ['Wikipedia, "Prices of chemical elements", revision 1387559755 (each row cites its primary source)', 'CC BY-SA 4.0', 'https://en.wikipedia.org/w/index.php?title=Prices_of_chemical_elements&oldid=1387559755'],
-  goodall: ['Goodall et al., Data in Brief 26, 104515 (2019): terminal solid solubility compilation (ASM / Massalski / Okamoto and others, per system)', 'CC BY 4.0', 'https://doi.org/10.1016/j.dib.2019.104515'],
+  goodall: ['Goodall, Data in Brief 26, 104515 (2019): terminal solid solubility compilation (ASM / Massalski / Okamoto and others, per system)', 'CC BY 4.0', 'https://doi.org/10.1016/j.dib.2019.104515'],
   kim: ['Kim, Meschel, Nash, Chen, Sci. Data 4, 170162 (2017): experimental formation enthalpies', 'CC BY 4.0', 'https://doi.org/10.1038/sdata.2017.162'],
   matminer: ['matminer data tables (Takeuchi & Inoue 2005 Miedema liquid ΔH; MAGPIE MiracleRadius, MeltingT, NValence)', 'matminer licence (BSD-style); values attributed to their original sources', 'https://github.com/hackingmaterials/matminer'],
   magpie: ['MAGPIE elemental property tables (Ward et al.)', 'see the MAGPIE repository', 'https://bitbucket.org/wolverton/magpie'],
