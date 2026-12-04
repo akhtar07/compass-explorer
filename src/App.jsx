@@ -144,7 +144,24 @@ function PairPage({ pair }) {
           <button onClick={share} className="pill hover:border-[var(--border-strong)]">{copied ? <Check size={13} /> : <Link2 size={13} />} {copied ? 'Link copied' : 'Copy link'}</button>
         </div>
       </div>
+      <SystemNotes pair={pair.pair} />
       <PairDetail pair={pair} allPairs={pairs} dft={dft} />
+    </div>
+  )
+}
+
+// per-system caveats generated from the audit outputs (build_notes.py)
+function SystemNotes({ pair }) {
+  const N = useApp().useLazy('notes')
+  const list = N?.notes?.[pair]
+  if (!list) return null
+  const col = { artefact: '#ef4444', check: '#f59e0b', compilation: '#0ea5e9' }
+  const head = { artefact: 'Known computation artefact', check: 'Label to check', compilation: 'Literature cross-check' }
+  return (
+    <div className="flex flex-col gap-2">{list.map((n, i) => (
+      <div key={i} className="card px-4 py-2.5 text-[12.5px] leading-relaxed" style={{ borderLeft: `3px solid ${col[n.kind]}` }}>
+        <b style={{ color: col[n.kind] }}>{head[n.kind]}.</b> {n.text}
+      </div>))}
     </div>
   )
 }

@@ -1,0 +1,258 @@
+{
+ "meta": {
+  "built": "2026-12-04",
+  "sources": [
+   "referee2/r2_cupd.json",
+   "referee2/r2_ord_audit.json",
+   "referee2/r2_goodall.json"
+  ]
+ },
+ "notes": {
+  "Cu-Pd": [
+   {
+    "kind": "artefact",
+    "text": "In the grid the ordered L1₂ state is the minimum of this description as pycalphad evaluates it (1.33 kJ/mol below disordered fcc at 900 K, x(Pd) = 0.5, and below the liquid even at 1546 K), whereas the published Cu–Pd diagram is a continuous disordered fcc solid solution at high temperature. The solubility curves, the missing isomorphous label and the intermetallic label of this system are affected."
+   },
+   {
+    "kind": "compilation",
+    "text": "The Goodall (2019) literature compilation lists complete mutual solubility (100 at.% both ways), but the label is not isomorphous: in the computed grid every fully solid isotherm at or above 298 K shows a two-phase field between different structures and an ordered phase. The visual reading v1.0 had it isomorphous."
+   }
+  ],
+  "Au-Cu": [
+   {
+    "kind": "check",
+    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (FCC_4SL (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+   }
+  ],
+  "Cd-Mg": [
+   {
+    "kind": "check",
+    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (HCP_4SL (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+   }
+  ],
+  "Co-Pt": [
+   {
+    "kind": "check",
+    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (FCC_4SL (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+   }
+  ],
+  "Fe-Ni": [
+   {
+    "kind": "check",
+    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (L12_FCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+   },
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 5.5 at.% Ni in Fe and 100 at.% Fe in Ni: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ],
+  "Fe-Pt": [
+   {
+    "kind": "check",
+    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (FCC_4SL (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+   }
+  ],
+  "Fe-Rh": [
+   {
+    "kind": "check",
+    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+   },
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 19 at.% Rh in Fe and 100 at.% Fe in Rh: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ],
+  "Hf-Ru": [
+   {
+    "kind": "check",
+    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+   }
+  ],
+  "Mo-Nb": [
+   {
+    "kind": "check",
+    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+   }
+  ],
+  "Mo-Ta": [
+   {
+    "kind": "check",
+    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+   }
+  ],
+  "Ni-Pt": [
+   {
+    "kind": "check",
+    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (FCC_4SL (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+   }
+  ],
+  "Ru-Ti": [
+   {
+    "kind": "check",
+    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+   }
+  ],
+  "Ta-W": [
+   {
+    "kind": "check",
+    "text": "The intermetallic label rests only on ordered states of an fcc/bcc/hcp-based order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+   }
+  ],
+  "Au-Pt": [
+   {
+    "kind": "compilation",
+    "text": "The Goodall (2019) literature compilation lists complete mutual solubility (100 at.% both ways), but the label is not isomorphous: in the computed grid every fully solid isotherm at or above 298 K shows a same-structure miscibility gap. The visual reading v1.0 had it isomorphous."
+   }
+  ],
+  "Cs-K": [
+   {
+    "kind": "compilation",
+    "text": "The Goodall (2019) literature compilation lists complete mutual solubility (100 at.% both ways), but the label is not isomorphous: in the computed grid every fully solid isotherm at or above 298 K shows no fully solid isotherm at or above 298 K. The visual reading v1.0 had it isomorphous."
+   }
+  ],
+  "Cs-Rb": [
+   {
+    "kind": "compilation",
+    "text": "The Goodall (2019) literature compilation lists complete mutual solubility (100 at.% both ways), but the label is not isomorphous: in the computed grid every fully solid isotherm at or above 298 K shows no fully solid isotherm at or above 298 K. The visual reading v1.0 had it isomorphous."
+   }
+  ],
+  "Cu-Rh": [
+   {
+    "kind": "compilation",
+    "text": "The Goodall (2019) literature compilation lists complete mutual solubility (100 at.% both ways), but the label is not isomorphous: in the computed grid every fully solid isotherm at or above 298 K shows a same-structure miscibility gap. The visual reading v1.0 had it isomorphous."
+   }
+  ],
+  "La-Y": [
+   {
+    "kind": "compilation",
+    "text": "The Goodall (2019) literature compilation lists complete mutual solubility (100 at.% both ways), but the label is not isomorphous: in the computed grid every fully solid isotherm at or above 298 K shows a two-phase field between different structures. The visual reading v1.0 had it isomorphous."
+   }
+  ],
+  "Nd-Sc": [
+   {
+    "kind": "compilation",
+    "text": "The Goodall (2019) literature compilation lists complete mutual solubility (100 at.% both ways), but the label is not isomorphous: in the computed grid every fully solid isotherm at or above 298 K shows a two-phase field between different structures and a same-structure miscibility gap. The visual reading v1.0 had it isomorphous."
+   }
+  ],
+  "Nd-Y": [
+   {
+    "kind": "compilation",
+    "text": "The Goodall (2019) literature compilation lists complete mutual solubility (100 at.% both ways), but the label is not isomorphous: in the computed grid every fully solid isotherm at or above 298 K shows a two-phase field between different structures and an ordered phase."
+   }
+  ],
+  "Ba-Sr": [
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 100 at.% Sr in Ba and 22 at.% Ba in Sr: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ],
+  "Ce-Pr": [
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 70 at.% Pr in Ce and 100 at.% Ce in Pr: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ],
+  "Co-Fe": [
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 2 at.% Fe in Co and 77 at.% Co in Fe: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ],
+  "Co-Ni": [
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 35 at.% Ni in Co and 100 at.% Co in Ni: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ],
+  "Co-Pd": [
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 20 at.% Pd in Co and 100 at.% Co in Pd: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ],
+  "Cr-Ti": [
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 100 at.% Ti in Cr and 0.6 at.% Cr in Ti: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ],
+  "Fe-Mn": [
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 3 at.% Mn in Fe and 30 at.% Fe in Mn: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ],
+  "Fe-Pd": [
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 3.5 at.% Pd in Fe and 100 at.% Fe in Pd: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ],
+  "Gd-Sm": [
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 100 at.% Sm in Gd and 40 at.% Gd in Sm: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ],
+  "Hf-Nb": [
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 5.2 at.% Nb in Hf and 100 at.% Hf in Nb: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ],
+  "Hf-Ta": [
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 5.1 at.% Ta in Hf and 100 at.% Hf in Ta: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ],
+  "Mn-V": [
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 9 at.% V in Mn and 100 at.% Mn in V: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ],
+  "Mo-Ti": [
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 100 at.% Ti in Mo and 0.4 at.% Mo in Ti: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ],
+  "Nb-Ti": [
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 100 at.% Ti in Nb and 3 at.% Nb in Ti: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ],
+  "Nb-Zr": [
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 100 at.% Zr in Nb and 0.7 at.% Nb in Zr: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ],
+  "Ta-Ti": [
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 100 at.% Ti in Ta and 3.6 at.% Ta in Ti: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ],
+  "Ta-Zr": [
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 100 at.% Zr in Ta and 0.7 at.% Ta in Zr: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ],
+  "Ti-V": [
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 2 at.% V in Ti and 100 at.% Ti in V: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ],
+  "Ti-W": [
+   {
+    "kind": "compilation",
+    "text": "Labelled isomorphous, while the Goodall (2019) compilation gives 0.2 at.% W in Ti and 100 at.% Ti in W: the compilation refers to the room-temperature phase of the solvent, and the continuous solid solution of the assessment is a high-temperature phase."
+   }
+  ]
+ }
+}

@@ -48,6 +48,7 @@ export function CompositionScreen({ comp }) {
   if (E.length < 2) return null
   const p = params(M, comp)
   const [yz, guo] = M.meta.rules
+  const H = M.meta.hits
   const verdict = (ok, txt) => ok == null ? <span className="text-[var(--dim)]">not computable</span> : <span style={{ color: ok ? '#22c55e' : '#ef4444' }}>{ok ? '●' : '○'} {txt}</span>
   const yzOk = p.Omega == null || p.delta == null ? null : p.Omega >= yz.Omega_min && p.delta <= yz.delta_max
   const guoTxt = p.VEC == null ? null : p.VEC >= guo.fcc_min ? 'FCC' : p.VEC < guo.bcc_max ? 'BCC' : 'FCC + BCC'
@@ -75,6 +76,9 @@ export function CompositionScreen({ comp }) {
         <table className="w-full"><tbody>
           <tr className="border-t border-[var(--border)]" title={yz.cite}><td className="py-1 pr-2">{yz.name}<div className="text-[10.5px] text-[var(--dim)]">{yz.text}</div></td><td className="py-1 text-right">{verdict(yzOk, yzOk ? 'solid solution' : 'compounds likely')}</td></tr>
           <tr className="border-t border-[var(--border)]" title={guo.cite}><td className="py-1 pr-2">{guo.name}<div className="text-[10.5px] text-[var(--dim)]">{guo.text}</div></td><td className="py-1 text-right mono">{guoTxt ?? '–'}</td></tr>
+          <tr className="border-t border-[var(--border)]"><td colSpan={2} className="py-1.5 text-[10.5px] text-[var(--dim)] leading-relaxed">
+            Observed on {H.n_rows_used} published rows of Machaka et al. 2021 (CC BY 4.0; this page's tables): Yang &amp; Zhang flags {(100 * H.yz_recall).toFixed(0)}% of the solid-solution rows, and {(100 * H.yz_precision).toFixed(0)}% of the rows it flags are solid solutions; among the {H.guo_n} solid-solution rows the VEC rule names the observed FCC / BCC / FCC + BCC class for {(100 * H.guo_accuracy).toFixed(0)}%.
+          </td></tr>
         </tbody></table>
       </div>
       <div className="text-[11px] text-[var(--dim)] leading-relaxed">

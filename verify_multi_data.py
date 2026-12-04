@@ -55,6 +55,28 @@ pred = Xm @ np.array([M['el'][e]['VEC'] if e in M['el'] else tab['VEC'].iloc[Z[e
 match = float(np.mean(np.abs(pred - mk['VEC'].to_numpy(float)) < 0.01))
 print(f'VEC convention: matches the Machaka VEC column for {100 * match:.1f}% of {len(mk)} rows')
 if match < 0.85: bad.append(f'VEC convention vs Machaka {match:.3f}')
+# rule hit rates, recomputed vectorised from the raw tables
+H = M['meta']['hits']; ok_el = [e for e in cols if e in M['el']]
+dHm = np.array([[ref.get('-'.join(sorted((a, b))), np.nan) if a != b else 0.0 for b in cols] for a in cols])
+r_ = np.array([M['el'].get(e, {}).get('r') or np.nan for e in cols], float); tm = np.array([M['el'].get(e, {}).get('Tm') or np.nan for e in cols], float)
+ve = np.array([M['el'].get(e, {}).get('VEC', np.nan) for e in cols], float)
+yz = dict(tp=0, fp=0, fn=0, tn=0); guo = {}; used = 0; skipped = 0
+raw = mk[cols].to_numpy(float)
+for i in range(len(mk)):
+    ph = mk['Phases'].iloc[i]; w = np.nan_to_num(raw[i])
+    if w.sum() <= 0 or not isinstance(ph, str): continue
+    on = w > 0
+    if any(cols[j] not in M['el'] for j in np.where(on)[0]): skipped += 1; continue
+    c = w / w.sum(); cc = c[on]
+    dS = -M['meta']['R'] * (cc * np.log(cc)).sum(); sub = dHm[np.ix_(on, on)]; dH = 4 * (np.triu(np.outer(cc, cc) * sub, 1)).sum()
+    rb = (c * np.nan_to_num(r_)).sum(); de = 100 * np.sqrt((cc * (1 - r_[on] / rb) ** 2).sum()); Tm = (c * np.nan_to_num(tm)).sum(); V = (c * np.nan_to_num(ve)).sum()
+    if not np.isfinite(dH) or not np.isfinite(de) or dH == 0: skipped += 1; continue
+    used += 1; Om = Tm * dS / abs(dH * 1000)
+    ss = ph in ('BCC_SS', 'FCC_SS', 'FCC_PLUS_BCC'); pred = Om >= 1.1 and de <= 6.6
+    yz['tp' if pred and ss else 'fp' if pred else 'fn' if ss else 'tn'] += 1
+    if ss:
+        g = 'FCC_SS' if V >= 8.0 else 'BCC_SS' if V < 6.87 else 'FCC_PLUS_BCC'; guo.setdefault(ph, {}).setdefault(g, 0); guo[ph][g] += 1
+if yz != H['yz'] or guo != H['guo'] or used != H['n_rows_used'] or skipped != H['n_rows_skipped']: bad.append(f'rule hit rates {yz} {used} {skipped}')
 json.dump(dict(status='FAIL' if bad else 'PASS', mismatches=len(bad), values=len(M['el']) * 4 + len(M['dH']) + 7 * len(M['check']),
                date=datetime.date.today().isoformat(), vec_match_machaka=round(match, 4)), open(HERE / 'public/data/multi_verify.json', 'w'), indent=1)
 print(f'multi.json: {len(M["el"])} elements, {len(M["dH"])} pairs, {len(M["check"])} reference alloys (Omega, delta vs matminer)')

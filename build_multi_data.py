@@ -85,7 +85,34 @@ REF = {'CoCrFeMnNi': dict(Co=1, Cr=1, Fe=1, Mn=1, Ni=1), 'AlCoCrFeNi': dict(Al=1
        'Ti50Ni50': dict(Ti=1, Ni=1), 'Cu46Zr46Al8': dict(Cu=46, Zr=46, Al=8)}
 check = {k: dict(comp=v, **params(v)) for k, v in REF.items()}
 
-meta = dict(built=datetime.date.today().isoformat(), R=R_GAS,
+# observed hit rates of the two rules on an independent experimental compilation (Machaka et al. 2021, CC BY 4.0,
+# data/raw/machaka_hea, pinned); alloys with an element outside the tables are skipped and counted
+import pandas as pd
+MK = HERE.parent / 'data/raw/machaka_hea/HEA_Phase_DataSet_v1d.csv'
+assert hashlib.sha256(MK.read_bytes()).hexdigest() == 'e4bafd645cd3b1b58953e350d479f1ad60c63588a883d0ae9d8651d2c96eeb12'
+mk = pd.read_csv(MK, encoding='latin-1'); mcols = list(mk.columns[2:27])
+yz_tab = dict(tp=0, fp=0, fn=0, tn=0); guo_tab = {}; skipped = 0; used = 0
+for r in mk.to_dict('records'):
+    comp = {e: float(r[e]) for e in mcols if r[e] == r[e] and float(r[e]) > 0}
+    ph = r['Phases']
+    if not comp or ph != ph: continue
+    if any(e not in el for e in comp): skipped += 1; continue
+    q = params(comp)
+    if q['Omega'] is None or q['delta'] is None or q['VEC'] is None: skipped += 1; continue
+    used += 1
+    ss = ph in ('BCC_SS', 'FCC_SS', 'FCC_PLUS_BCC'); pred = q['Omega'] >= 1.1 and q['delta'] <= 6.6
+    yz_tab['tp' if pred and ss else 'fp' if pred else 'fn' if ss else 'tn'] += 1
+    if ss:
+        g = 'FCC_SS' if q['VEC'] >= 8.0 else 'BCC_SS' if q['VEC'] < 6.87 else 'FCC_PLUS_BCC'
+        guo_tab.setdefault(ph, {}).setdefault(g, 0); guo_tab[ph][g] += 1
+n_ss = sum(sum(v.values()) for v in guo_tab.values())
+hits = dict(source='Machaka et al., Data in Brief 38, 107346 (2021), CC BY 4.0; rows as published (repeated alloys counted per row)',
+            n_rows_used=used, n_rows_skipped=skipped, yz=yz_tab,
+            yz_precision=yz_tab['tp'] / max(1, yz_tab['tp'] + yz_tab['fp']), yz_recall=yz_tab['tp'] / max(1, yz_tab['tp'] + yz_tab['fn']),
+            guo=guo_tab, guo_n=n_ss, guo_accuracy=sum(guo_tab.get(k, {}).get(k, 0) for k in guo_tab) / max(1, n_ss))
+print('rule hit rates:', {k: v for k, v in hits.items() if k != 'source'})
+
+meta = dict(built=datetime.date.today().isoformat(), R=R_GAS, hits=hits,
             sources=dict(
                 dH='Miedema-model liquid mixing enthalpy at equiatomic composition, tabulated by Takeuchi & Inoue, Mater. Trans. 46, 2817 (2005), doi:10.2320/matertrans.46.2817; file MiedemaLiquidDeltaHf.tsv from matminer (model estimate, not a measurement)',
                 r='Miracle et al., Int. Mater. Rev. 55, 218 (2010), doi:10.1179/095066010X12646898728200 (MAGPIE MiracleRadius table, pm)',
