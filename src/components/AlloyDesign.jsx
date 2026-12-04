@@ -32,13 +32,14 @@ export default function AlloyDesign() {
         <div className="seg">
           <button className={mode === 'map' ? 'on' : ''} onClick={() => setMode('map')}>Solubility map</button>
           <button className={mode === 'matrix' ? 'on' : ''} onClick={() => setMode('matrix')}>Multi-element matrix</button>
+          <button className={mode === 'unassessed' ? 'on' : ''} onClick={() => setMode('unassessed')}>Unassessed systems</button>
         </div>
         <div className="text-[11.5px] text-[var(--dim)] max-w-2xl leading-relaxed">
-          {mode === 'map' ? 'Pick a base metal: every partner coloured by how much of it the base metal dissolves (CALPHAD), with the Darken–Gurry map beside it.'
+          {mode === 'unassessed' ? 'Binaries of the same elements with no CALPHAD assessment: model probabilities and conformal sets, to rank where an assessment or experiment would be most informative.' : mode === 'map' ? 'Pick a base metal: every partner coloured by how much of it the base metal dissolves (CALPHAD), with the Darken–Gurry map beside it.'
             : 'Pick the elements of a candidate alloy: every binary edge with its phase behaviour, solubilities, compound formation and Miedema enthalpy. Unassessed edges show the model prediction.'}
         </div>
       </div>
-      {mode === 'map' ? <SolventMap /> : <Matrix />}
+      {mode === 'map' ? <SolventMap /> : mode === 'matrix' ? <Matrix /> : <Unassessed />}
     </div>
   )
 }
@@ -234,5 +235,55 @@ function Matrix() {
         </div>
       </div>
     </>
+  )
+}
+
+// ---------------------------------------------------------------- unassessed systems
+function Unassessed() {
+  const un = useUnassessed()
+  const [q, setQ] = useState('')
+  const [sortBy, setSortBy] = useState(3)
+  const [only, setOnly] = useState('all')   // all | confident | uncertain
+  const rows = useMemo(() => {
+    if (!un) return []
+    return Object.entries(un.pairs).map(([k, v]) => ({ k, p: v.MAGh.p, set: v.MAGh.set, c9: v.C9h }))
+  }, [un])
+  if (!un) return <div className="card p-4"><div className="skeleton h-40" /></div>
+  const t = q.trim().toLowerCase()
+  const vis = rows.filter(r => (!t || r.k.toLowerCase().split('-').some(e => e === t) || r.k.toLowerCase().includes(t))
+    && (only === 'all' || (only === 'uncertain' ? r.set.includes(2) : !r.set.includes(2))))
+    .sort((a, b) => b.p[sortBy] - a.p[sortBy])
+  const exportCSV = () => {
+    const txt = [['system', ...CLASSES.map(c => `p_${c}`), ...CLASSES.map(c => `set_${c}`)], ...vis.map(r => [r.k, ...r.p, ...r.set.map(x => SET_TEXT[x])])].map(r => r.join(',')).join('\n')
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv' })); a.download = 'unassessed_predictions.csv'; a.click()
+  }
+  return (
+    <div className="card p-4 flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <input className="inp !py-1 text-[12px] w-44" value={q} onChange={e => setQ(e.target.value)} placeholder="element or system, e.g. Ti" />
+        <span className="text-[11px] text-[var(--dim)]">sort by p(</span>
+        <select className="sel !py-1 text-[12px]" value={sortBy} onChange={e => setSortBy(+e.target.value)}>{CLASSES.map((c, i) => <option key={c} value={i}>{CLASS_LABEL[c]}</option>)}</select>
+        <span className="text-[11px] text-[var(--dim)]">)</span>
+        <select className="sel !py-1 text-[12px]" value={only} onChange={e => setOnly(e.target.value)}>
+          <option value="all">all</option><option value="confident">conformal set decided for every class</option><option value="uncertain">at least one class undecided</option>
+        </select>
+        <span className="text-[11.5px] text-[var(--dim)]"><span className="mono">{vis.length}</span> of {rows.length}</span>
+        <button className="pill ml-auto" onClick={exportCSV}><Download size={12} /> CSV</button>
+      </div>
+      <div className="overflow-auto max-h-[620px]">
+        <table className="w-full text-[12px]">
+          <thead className="text-[var(--dim)] sticky top-0 bg-[var(--panel)]"><tr><th className="text-left font-normal py-1">system</th>
+            {CLASSES.map(c => <th key={c} className="text-right font-normal" style={{ color: CLASS_COLOR[c] }}>{CLASS_LABEL[c]}</th>)}<th className="text-left font-normal pl-3">conformal set (α = {un.meta.alpha})</th></tr></thead>
+          <tbody>{vis.slice(0, 400).map(r => (
+            <tr key={r.k} className="border-t border-[var(--border)]">
+              <td className="py-1 mono">{r.k}</td>
+              {r.p.map((v, i) => <td key={i} className="py-1 mono text-right" style={{ fontWeight: v >= 0.5 ? 600 : 400 }}>{v.toFixed(3)}</td>)}
+              <td className="py-1 pl-3">{CLASSES.map((c, i) => r.set[i] === 1 ? <span key={c} className="mr-1" style={{ color: CLASS_COLOR[c] }}>{CLASS_LABEL[c]}</span> : r.set[i] === 2 ? <span key={c} className="mr-1 text-[var(--dim)]">{CLASS_LABEL[c]}?</span> : null)}</td>
+            </tr>))}</tbody>
+        </table>
+        {vis.length > 400 && <div className="text-[11px] text-[var(--dim)] mt-1">first 400 shown; the CSV has all {vis.length}</div>}
+      </div>
+      <div className="text-[11px] text-[var(--dim)] leading-relaxed">{un.meta.models.MAGh}; out-of-fold macro-F1 of this model on the labelled systems {un.meta.oof_macro.MAGh}. "?" = the conformal set contains both answers for that class. None of these systems has an assessed phase diagram, so none of these entries has been checked.</div>
+    </div>
   )
 }
