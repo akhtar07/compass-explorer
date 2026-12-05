@@ -36,7 +36,7 @@ const SRC = {
   matminer: ['matminer data tables (Takeuchi & Inoue 2005 Miedema liquid ΔH; MAGPIE MiracleRadius, MeltingT, NValence)', 'matminer licence (BSD-style); values attributed to their original sources', 'https://github.com/hackingmaterials/matminer'],
   borg: ['Borg et al., Sci. Data 7, 430 (2020): MPEA mechanical properties and phases (figshare doi:10.6084/m9.figshare.12642953)', 'CC BY 4.0', 'https://doi.org/10.1038/s41597-020-00768-9'],
   afflerbach: ['Afflerbach et al., Chem. Mater. 34, 2945 (2022): metallic-glass dataset BMG_master V2, sheet BMG_v1.0 (figshare doi:10.6084/m9.figshare.15160197)', 'CC BY 4.0', 'https://doi.org/10.6084/m9.figshare.15160197'],
-  schultz: ['Morgan, Schultz, Voyles, Szlufarska, Francis, Afflerbach (2021): metallic-glass Dmax dataset GB_2_data (figshare doi:10.6084/m9.figshare.14171255)', 'CC BY 4.0', 'https://doi.org/10.6084/m9.figshare.14171255'],
+  schultz: ['Morgan, Schultz, Voyles, Szlufarska, Francis, Afflerbach (2021): metallic-glass dataset, files GB_2_data.csv (composition, Dmax) and full_data.csv (Tg, Tx, Tl; its headers tx, tg, tl are rotated and are read here as Tg, Tl, Tx respectively, a reading the builder and verifier both re-derive from the data) (figshare doi:10.6084/m9.figshare.14171255)', 'CC BY 4.0', 'https://doi.org/10.6084/m9.figshare.14171255'],
   machaka: ['Machaka et al., Data in Brief 38, 107346 (2021): HEA phase dataset (Mendeley Data doi:10.17632/7fhwrgfh2s.3)', 'CC BY 4.0', 'https://doi.org/10.1016/j.dib.2021.107346'],
   magpie: ['MAGPIE elemental property tables (Ward et al.)', 'see the MAGPIE repository', 'https://bitbucket.org/wolverton/magpie'],
 }
