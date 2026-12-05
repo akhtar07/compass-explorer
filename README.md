@@ -4,7 +4,7 @@ Interactive explorer for the 970-system CALPHAD-labelled binary-alloy benchmark 
 *Composition statistics, convex-hull stability and orbital descriptors for binary-alloy
 phase behaviour*. Each system carries one or more of four labels (isomorphous / partial /
 immiscible / intermetallic) extracted algorithmically from pycalphad equilibrium
-calculations of published CALPHAD assessments (labels v2.0), the COMPASS-9 descriptors
+calculations of published CALPHAD assessments (labels v2.1), the COMPASS-9 descriptors
 (v9), multi-source DFT properties (Materials Project, OQMD, JARVIS) and out-of-fold
 model predictions.
 
@@ -35,7 +35,7 @@ Live: https://akhtar07.github.io/compass-explorer/
 ## Data (`public/data/`, all generated)
 | file | builder | content |
 |---|---|---|
-| `pairs.json` | `build_site_data.py` | labels v2.0 + variants, COMPASS-9 v9 (legacy D9–D12 kept), MAGPIE + hull prediction, conformal set, properties |
+| `pairs.json` | `build_site_data.py` | labels v2.1 + variants (v2.0 kept as a provenance row), COMPASS-9 v9, D9–D12 from `../referee2/descriptors/bonding_d912_v2.csv` (428 systems), MAGPIE + hull prediction, conformal set, properties |
 | `predictions.json` | `build_site_data.py` | ten stored feature-set runs (4 dp) and conformal quantiles |
 | `benchmark.json` | `build_site_data.py` | every Benchmark-tab number, from the paper's result JSONs |
 | `attribution.json` | `build_site_data.py` | per-system out-of-fold TreeSHAP (COMPASS-9) and group means |
@@ -50,10 +50,13 @@ Live: https://akhtar07.github.io/compass-explorer/
 ```bash
 PY=/home/faiz/softwares/mambaforge3/envs/pafi/bin/python
 PAPER_COMMIT=<hash> $PY build_site_data.py   # needs ../referee2 (result JSONs, stored runs)
-$PY build_phase.py 32                          # needs ../referee2/grids_v2
+$PY build_solubility.py                       # needs ../referee3/labels_v21_auto.json
+$PY build_notes.py
+$PY build_phase.py 32                          # needs ../referee3/grids_v21 and ../referee3/r3_labels.json (reading temperature)
 $PY build_ashby_data.py                        # needs ../data/raw (mp, jarvis, prices)
 (cd .. && $PY build_dft_by_system.py)
 $PY verify_ashby_data.py                       # independent re-derivation of every Ashby value; exits 1 on any mismatch
+for v in verify_*.py; do $PY $v 32; done        # every layer (verify_core_data.py: labels, D9-D12, sets, ladder, SHAP, reading T)
 ```
 `build_site_data.py` refuses to run unless the stored runs reproduce the paper's macro-F1.
 
