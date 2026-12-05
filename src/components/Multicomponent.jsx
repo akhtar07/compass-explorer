@@ -193,3 +193,80 @@ export function MeasuredAlloys({ comp, setComp }) {
     </div>
   )
 }
+
+// bmg.json (build_bmg_data.py -> verify_bmg_data.py): Afflerbach et al. 2022 data (Tg, Tx, Tl, Dmax, Rc, DOI per row) and
+// Morgan/Schultz et al. 2021 data (Dmax only), both CC BY 4.0. Trg = Tg/Tl and dTx = Tx - Tg are computed here from the row.
+export const useBmg = () => useApp().useLazy('bmg')
+const GSRC = { A: 'Afflerbach 2022', S: 'Schultz 2021' }
+export function MetallicGlasses({ comp, setComp }) {
+  const D = useBmg()
+  const [scope, setScope] = React.useState('within')
+  const [sort, setSort] = React.useState('dist')
+  if (!D) return <div className="card p-4"><div className="skeleton h-24" /></div>
+  const E = Object.keys(comp).filter(e => comp[e] > 0).sort()
+  const S = new Set(E)
+  const tot = E.reduce((s, e) => s + comp[e], 0)
+  const c0 = Object.fromEntries(E.map(e => [e, comp[e] / tot]))
+  const inScope = r => {
+    const ks = Object.keys(r.c)
+    if (scope === 'exact') return ks.length === E.length && ks.every(e => S.has(e))
+    if (scope === 'within') return ks.length >= 2 && ks.every(e => S.has(e))
+    return E.every(e => e in r.c)
+  }
+  const dist = r => { const u = new Set([...Object.keys(r.c), ...E]); let d = 0; u.forEach(e => { d += Math.abs((r.c[e] || 0) - (c0[e] || 0)) }); return d / 2 }
+  const all = D.rows.filter(inScope).map(r => ({ r, d: dist(r) }))
+  const vis = all.slice().sort(sort === 'dmax' ? (a, b) => (b.r.Dmax ?? -1) - (a.r.Dmax ?? -1) || a.d - b.d : (a, b) => a.d - b.d)
+  const nAlloys = new Set(all.map(({ r }) => r.k + JSON.stringify(Object.values(r.c)))).size
+  const dmax = all.filter(({ r }) => r.Dmax != null).map(({ r }) => r.Dmax)
+  const fmtc = c => Object.entries(c).map(([e, x]) => `${e}${(x * 100).toFixed(1).replace(/\.0$/, '')}`).join(' ')
+  const n0 = v => (v == null ? '–' : String(Math.round(v)))
+  const trg = r => (r.Tg != null && r.Tl != null ? r.Tg / r.Tl : null)
+  const dtx = r => (r.Tg != null && r.Tx != null ? r.Tx - r.Tg : null)
+  const rc = v => (v == null ? '–' : v >= 1000 ? v.toExponential(1) : String(+v.toPrecision(3)))
+  const exportCSV = () => {
+    const q = v => (v == null ? '' : `"${String(v).replace(/"/g, '""')}"`)
+    const head = ['source', 'formula_as_published', 'composition_at_frac', 'n_elements', 'Tg_K', 'Tx_K', 'Tl_K', 'dTx_K', 'Trg', 'Dmax_mm', 'Rc_K_per_s', 'doi', 'distance_to_target']
+    const lines = vis.map(({ r, d }) => [GSRC[r.s], r.f, fmtc(r.c), Object.keys(r.c).length, r.Tg, r.Tx, r.Tl, dtx(r), trg(r)?.toFixed(4), r.Dmax, r.Rc, r.doi, d.toFixed(4)].map(q).join(','))
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([[head.join(','), ...lines].join('\n')], { type: 'text/csv' })); a.download = `metallic_glasses_${E.join('')}_${scope}.csv`; a.click()
+  }
+  return (
+    <div className="card p-4 flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <BookOpen size={14} className="text-[var(--accent)]" />
+        <div className="text-sm font-semibold">Metallic glasses in this element space</div>
+        <span className="text-[11px] text-[var(--dim)]">{D.meta.n_rows.toLocaleString()} measured compositions · Afflerbach et al. 2022 and Schultz et al. 2021 data, CC BY 4.0</span>
+        <div className="seg text-[11px] ml-auto">
+          {[['exact', 'same elements'], ['within', 'only these elements'], ['contains', 'containing all of these']].map(([k, l]) =>
+            <button key={k} className={scope === k ? 'on' : ''} onClick={() => setScope(k)}>{l}</button>)}
+        </div>
+        <div className="seg text-[11px]">
+          {[['dist', 'closest first'], ['dmax', 'largest Dmax first']].map(([k, l]) => <button key={k} className={sort === k ? 'on' : ''} onClick={() => setSort(k)}>{l}</button>)}
+        </div>
+        <button className="pill" onClick={exportCSV}>CSV</button>
+      </div>
+      <div className="text-[12px]">{all.length} rows, {nAlloys} distinct compositions{dmax.length ? `; Dmax reported for ${dmax.length}, largest ${Math.max(...dmax)} mm` : ''}. <b>load</b> puts a composition into the designer.</div>
+      {vis.length > 0 && <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
+        <table className="w-full text-[11.5px]">
+          <thead className="text-[var(--dim)] sticky top-0 bg-[var(--panel)]"><tr>
+            <th className="text-left font-normal">composition (at.%)</th><th className="text-right font-normal">dist.</th>
+            <th className="text-right font-normal">T<sub>g</sub> K</th><th className="text-right font-normal">T<sub>x</sub> K</th><th className="text-right font-normal">ΔT<sub>x</sub></th>
+            <th className="text-right font-normal">T<sub>l</sub> K</th><th className="text-right font-normal">T<sub>rg</sub></th><th className="text-right font-normal">D<sub>max</sub> mm</th>
+            <th className="text-right font-normal">R<sub>c</sub> K/s</th><th className="text-left font-normal pl-2">source</th><th /></tr></thead>
+          <tbody>{vis.slice(0, 300).map(({ r, d }, i) => (
+            <tr key={i} className="border-t border-[var(--border)] align-top">
+              <td className="py-1 mono pr-2">{fmtc(r.c)}</td><td className="py-1 mono text-right">{d.toFixed(2)}</td>
+              <td className="py-1 mono text-right">{n0(r.Tg)}</td><td className="py-1 mono text-right">{n0(r.Tx)}</td><td className="py-1 mono text-right">{n0(dtx(r))}</td>
+              <td className="py-1 mono text-right">{n0(r.Tl)}</td><td className="py-1 mono text-right">{trg(r) == null ? '–' : trg(r).toFixed(3)}</td>
+              <td className="py-1 mono text-right font-semibold">{r.Dmax ?? '–'}</td><td className="py-1 mono text-right">{rc(r.Rc)}</td>
+              <td className="py-1 pl-2 whitespace-nowrap">{r.doi ? <a className="text-[var(--accent)]" href={`https://doi.org/${r.doi}`} target="_blank" rel="noreferrer">{GSRC[r.s]}</a> : GSRC[r.s]}</td>
+              <td className="py-1"><button className="pill !py-0 text-[10.5px]" onClick={() => setComp(Object.fromEntries(Object.entries(r.c).map(([e, x]) => [e, +(x * 100).toFixed(2)])))}>load</button></td>
+            </tr>))}</tbody>
+        </table>
+      </div>}
+      {vis.length > 300 && <div className="text-[11px] text-[var(--dim)]">First 300 shown; the CSV has all {vis.length}.</div>}
+      <div className="text-[11px] text-[var(--dim)] leading-relaxed">
+        T<sub>g</sub> glass transition, T<sub>x</sub> onset of crystallisation, T<sub>l</sub> liquidus (K), as reported (they depend on the heating rate of each measurement); ΔT<sub>x</sub> = T<sub>x</sub> − T<sub>g</sub> and T<sub>rg</sub> = T<sub>g</sub>/T<sub>l</sub> are computed here from the row. D<sub>max</sub>: largest fully glassy cast thickness (mm); R<sub>c</sub>: critical cooling rate where given. Afflerbach rows link to the original paper; the Schultz rows give D<sub>max</sub> only and carry no per-row source. {D.meta.n_in_both} compositions appear in both datasets and are listed twice. Nominal compositions.
+      </div>
+    </div>
+  )
+}

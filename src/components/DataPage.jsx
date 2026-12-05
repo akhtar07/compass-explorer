@@ -14,6 +14,7 @@ const FILES = [
   ['expt.json', ({ ex }) => `literature maximum terminal solubilities (${ex ? ex.meta.goodall.n_values.toLocaleString() : '…'} directed values, with per-system source) and measured formation enthalpies (${ex ? ex.meta.kim.n_with_H : '…'} binary, ${ex ? ex.meta.kim.n_multi : '…'} ternary / quaternary) with uncertainty, method and reference`, 'build_expt_data.py → verify_expt_data.py', ['goodall', 'kim']],
   ['multi.json', 'multicomponent designer inputs: Miedema liquid ΔH_ij (Takeuchi & Inoue 2005), Miracle radii, melting points, valence electron counts, literature rule thresholds, and Python-computed reference alloys', 'build_multi_data.py → verify_multi_data.py', ['matminer']],
   ['mpea.json', ({ mp }) => `${mp ? mp.meta.n_rows.toLocaleString() : '…'} published measurements of multicomponent alloys (composition, observed phases, processing, hardness, strength, ductility, source DOI per row)`, 'build_mpea_data.py → verify_mpea_data.py', ['borg', 'machaka']],
+  ['bmg.json', ({ bg }) => `${bg ? bg.meta.n_rows.toLocaleString() : '…'} measured metallic-glass compositions (glass transition, crystallisation and liquidus temperatures, critical casting thickness, critical cooling rate where given)`, 'build_bmg_data.py → verify_bmg_data.py', ['afflerbach', 'schultz']],
   ['notes.json', 'per-system caveats shown on the system pages: a computation artefact (Cu–Pd), labels resting only on ordered states of order–disorder descriptions, and disagreements with the Goodall compilation', 'build_notes.py (from referee2/r2_cupd.py, r2_ord_audit.py, r2_goodall.py)', ['calphad', 'goodall']],
   ['predictions.json', 'ten stored learner × feature-set out-of-fold probability sets and conformal quantiles', 'build_site_data.py', ['paper']],
   ['benchmark.json', 'every number on the Benchmark tab, from the paper result files', 'build_site_data.py', ['paper']],
@@ -34,6 +35,8 @@ const SRC = {
   kim: ['Kim, Meschel, Nash, Chen, Sci. Data 4, 170162 (2017): experimental formation enthalpies', 'CC BY 4.0', 'https://doi.org/10.1038/sdata.2017.162'],
   matminer: ['matminer data tables (Takeuchi & Inoue 2005 Miedema liquid ΔH; MAGPIE MiracleRadius, MeltingT, NValence)', 'matminer licence (BSD-style); values attributed to their original sources', 'https://github.com/hackingmaterials/matminer'],
   borg: ['Borg et al., Sci. Data 7, 430 (2020): MPEA mechanical properties and phases (figshare doi:10.6084/m9.figshare.12642953)', 'CC BY 4.0', 'https://doi.org/10.1038/s41597-020-00768-9'],
+  afflerbach: ['Afflerbach et al., Chem. Mater. 34, 2945 (2022): metallic-glass dataset BMG_master V2, sheet BMG_v1.0 (figshare doi:10.6084/m9.figshare.15160197)', 'CC BY 4.0', 'https://doi.org/10.6084/m9.figshare.15160197'],
+  schultz: ['Morgan, Schultz, Voyles, Szlufarska, Francis, Afflerbach (2021): metallic-glass Dmax dataset GB_2_data (figshare doi:10.6084/m9.figshare.14171255)', 'CC BY 4.0', 'https://doi.org/10.6084/m9.figshare.14171255'],
   machaka: ['Machaka et al., Data in Brief 38, 107346 (2021): HEA phase dataset (Mendeley Data doi:10.17632/7fhwrgfh2s.3)', 'CC BY 4.0', 'https://doi.org/10.1016/j.dib.2021.107346'],
   magpie: ['MAGPIE elemental property tables (Ward et al.)', 'see the MAGPIE repository', 'https://bitbucket.org/wolverton/magpie'],
 }
@@ -53,6 +56,7 @@ export default function DataPage() {
   const { meta, pairs, useLazy } = useApp()
   const un = useLazy('unassessed')
   const mp = useLazy('mpea')
+  const bg = useLazy('bmg')
   const ex = useExpt()
   const bib = `@misc{compass_explorer,
   title  = {Composition statistics, convex-hull stability and orbital descriptors for binary-alloy phase behaviour: a 970-system CALPHAD-labelled benchmark},
@@ -67,6 +71,7 @@ export default function DataPage() {
         <Stamp name="ashby_verify" label="DFT compounds, element properties, prices (verify_ashby_data.py)" />
         <Stamp name="solubility_verify" label="Solubility curves and classical-rule fields (verify_solubility.py)" />
         <Stamp name="mpea_verify" label="Measured multicomponent alloys (verify_mpea_data.py)" />
+        <Stamp name="bmg_verify" label="Measured metallic glasses (verify_bmg_data.py)" />
         <Stamp name="multi_verify" label="Multicomponent designer inputs, checked against matminer YangSolidSolution (verify_multi_data.py)" />
         <Stamp name="expt_verify" label="Handbook solubilities and measured formation enthalpies (verify_expt_data.py)" />
         <Stamp name="benchmark_controls_verify" label="Benchmark controls and reported-structure rows (verify_benchmark_controls.py)" />
@@ -77,7 +82,7 @@ export default function DataPage() {
           <tbody>{FILES.map(([f, c, by, src]) => (
             <tr key={f} className="border-t border-[var(--border)] align-top">
               <td className="py-1.5 pr-3 mono whitespace-nowrap">{f.includes('<') ? f : <a className="inline-flex items-center gap-1 text-[var(--accent)]" href={`./data/${f}`} download><Download size={11} />{f}</a>}</td>
-              <td className="py-1.5 pr-3">{typeof c === 'function' ? c({ ex, mp, nPairs: pairs.length, un }) : c}</td><td className="py-1.5 pr-3 mono text-[11px]">{by}</td>
+              <td className="py-1.5 pr-3">{typeof c === 'function' ? c({ ex, mp, bg, nPairs: pairs.length, un }) : c}</td><td className="py-1.5 pr-3 mono text-[11px]">{by}</td>
               <td className="py-1.5 text-[11px]">{src.map(s => SRC[s][0]).join('; ')}</td>
             </tr>))}
           </tbody>

@@ -6,7 +6,7 @@ import { useApp, useChartTheme, useUnassessed } from '../lib/app'
 import { CLASSES, CLASS_COLOR, CLASS_LABEL, viridis, textOn, SET_TEXT } from '../lib/util'
 import { useSolubility, pct } from './SolubilityPanel'
 import { useExpt, hbSol, hbRef } from './ExptPanel'
-import { CompositionScreen, SubsystemData, MeasuredAlloys, parseFormula } from './Multicomponent'
+import { CompositionScreen, SubsystemData, MeasuredAlloys, MetallicGlasses, parseFormula } from './Multicomponent'
 ChartJS.register(LinearScale, PointElement, Tooltip)
 
 // Alloy design: (1) solvent-centred solubility map + Darken-Gurry plot, (2) multi-element compatibility matrix.
@@ -247,6 +247,7 @@ function Matrix() {
       </div>
       <CompositionScreen comp={amt} />
       <MeasuredAlloys comp={amt} setComp={c => { if (Object.keys(c).length <= 10) setAmt(c) }} />
+      <MetallicGlasses comp={amt} setComp={c => { if (Object.keys(c).length <= 10) setAmt(c) }} />
       <div className="card p-4 overflow-x-auto">
         <table className="text-[11.5px] border-separate" style={{ borderSpacing: 4 }}>
           <thead><tr><th />{E.map(s => <th key={s} className="mono font-semibold px-1">{s}</th>)}</tr></thead>
