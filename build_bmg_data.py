@@ -48,13 +48,27 @@ for r in A.to_dict('records'):
 S = pd.read_csv(FS)
 for r in S.to_dict('records'):
     rows.append(dict(s='S', f=str(r['composition']).strip(), c=norm(parse(r['composition'])), Dmax=num(r['dmax'])))
+def flags(r):   # published values are kept; inconsistent temperatures are flagged and the site does not derive dTx / Trg
+    g, x, l = r.get('Tg'), r.get('Tx'), r.get('Tl'); out = []
+    if g is not None and x is not None and not g < x: out.append('Tg>=Tx')
+    if x is not None and l is not None and not x < l: out.append('Tx>=Tl')
+    if g is not None and l is not None and not g < l: out.append('Tg>=Tl')
+    if any(v is not None and v <= 300 for v in (g, x, l)): out.append('T<=300K')
+    return out or None
 for r in rows:
-    r['k'] = '-'.join(r['c'])
+    r['k'] = '-'.join(r['c']); r['flag'] = flags(r)
     for k in [k for k, v in r.items() if v is None]: del r[k]
+for f in set(IMPLICIT):   # implicit count 1 must close the formula to 100 at.%
+    assert abs(sum(float(x) if x else 1.0 for _, x in TOK.findall(f)) - 100) < 0.01, ('implicit count does not total 100', f)
 nel = {}
 for r in rows: nel[len(r['c'])] = nel.get(len(r['c']), 0) + 1
 key = lambda r: (r['k'], tuple(round(x, 4) for x in r['c'].values()))
 ka, ks = {key(r) for r in rows if r['s'] == 'A'}, {key(r) for r in rows if r['s'] == 'S'}
+dA = {}; dS = {}
+for r in rows:
+    if 'Dmax' in r: (dA if r['s'] == 'A' else dS).setdefault(key(r), []).append(r['Dmax'])
+both_d = [(dA[k], dS[k]) for k in dA.keys() & dS.keys()]
+same_d = sum(1 for a, b in both_d if set(a) & set(b))
 meta = dict(built=datetime.date.today().isoformat(),
             sources=dict(
                 A=dict(cite='B. Afflerbach et al., Machine learning prediction of the critical cooling rate for metallic glasses from expanded datasets and elemental features, Chem. Mater. 34, 2945 (2022), doi:10.1021/acs.chemmater.1c03542',
@@ -66,7 +80,8 @@ meta = dict(built=datetime.date.today().isoformat(),
                        note='composition and Dmax (mm); no per-row source; engineered feature columns not used')),
             n_rows=len(rows), n_by_source={s: sum(r['s'] == s for r in rows) for s in 'AS'},
             n_by_elements={str(k): v for k, v in sorted(nel.items())}, n_alloys=len(ka | ks), n_in_both=len(ka & ks),
-            implicit_count_1=sorted(set(IMPLICIT)),
+            implicit_count_1=sorted(set(IMPLICIT)), n_flagged=sum('flag' in r for r in rows),
+            dmax_both=dict(n=len(both_d), n_same=same_d),
             n_filled={k: sum(k in r for r in rows) for k in ('Tg', 'Tx', 'Tl', 'Dmax', 'Rc')})
 json.dump(dict(meta=meta, rows=rows), open(HERE / 'public/data/bmg.json', 'w'), separators=(',', ':'))
-print(meta['n_rows'], meta['n_by_source'], meta['n_by_elements'], 'distinct', meta['n_alloys'], 'in both', meta['n_in_both'], meta['n_filled'])
+print('flagged', meta['n_flagged'], 'Dmax in both sources', meta['dmax_both']); print(meta['n_rows'], meta['n_by_source'], meta['n_by_elements'], 'distinct', meta['n_alloys'], 'in both', meta['n_in_both'], meta['n_filled'])

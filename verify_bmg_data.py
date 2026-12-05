@@ -39,6 +39,12 @@ with open(HERE.parent / J['meta']['sources']['S']['file'], newline='') as fh:
         want.append(dict(s='S', f=r['composition'].strip(), c=parse(r['composition']), Dmax=fl(r['dmax'])))
 for w in want:
     w['k'] = '-'.join(w['c'])
+    T = [w.get(k) for k in ('Tg', 'Tx', 'Tl')]; fl_ = []
+    pairs = [(0, 1, 'Tg>=Tx'), (1, 2, 'Tx>=Tl'), (0, 2, 'Tg>=Tl')]
+    for a, b, lab in pairs:
+        if T[a] is not None and T[b] is not None and T[a] >= T[b]: fl_.append(lab)
+    if any(t is not None and t <= 300 for t in T): fl_.append('T<=300K')
+    w['flag'] = fl_ or None
     for k in [k for k, v in w.items() if v is None]: del w[k]
 got = J['rows']
 if len(got) != len(want): bad.append(f'rows {len(got)} vs {len(want)}')
