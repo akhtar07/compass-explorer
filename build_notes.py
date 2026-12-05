@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """build_notes.py -- per-system caveats shown on the system pages, generated from the referee-2 audit outputs:
-referee2/r2_cupd.json (Cu-Pd ordering in the evaluated description), referee2/r2_ord_audit.json (systems whose
+referee2/r2_cupd.json (Cu-Pd ordering in the evaluated description, loader-corrected database, labels v2.1), referee2/r2_ord_audit.json (systems whose
 intermetallic label rests only on ordered states of fcc/bcc/hcp-based order-disorder descriptions),
 referee2/r2_goodall.json (isomorphous label vs complete solubility in the Goodall 2019 compilation).
 Writes public/data/notes.json."""
@@ -13,16 +13,23 @@ def add(p, kind, text): N.setdefault(p, []).append(dict(kind=kind, text=text))
 _cp = oa['od_ord']['systems']['Cu-Pd']['models']
 assert all(m['n_compared'] > 0 and isinstance(m['max_abs_dG_equal_sites'], float) and m['max_abs_dG_equal_sites'] < 1e-6
            for m in _cp.values() if m['disordered_phase']), 'Cu-Pd partitioned models not shown consistent'
-add('Cu-Pd', 'artefact', f"In the grid the ordered L1₂ state is the minimum of this description as pycalphad evaluates it "
-    f"({cu['T900']['ordering_gain']:.2f} kJ/mol below disordered fcc at 900 K, x(Pd) = 0.5) and it stays below the liquid at 1546 K "
-    f"({cu['T1546']['ordering_gain']:.2f} kJ/mol). pycalphad applies the disordered part named in the database (A1_FCC), and the ordering energies are used as "
-    f"published, so this is what the description gives as evaluated here; it has not been reproduced with the assessors' software. "
-    f"The Goodall (2019) compilation lists complete mutual solubility. The solubility curves and the isomorphous label (present in the visual reading v1.0, "
-    f"absent here) are affected.")
+import pandas as pd
+_lab = pd.read_csv(HERE.parent / 'data/processed/labels/phase_labels_970_v2.1.csv').set_index('pair')
+_cpl = _lab.loc['Cu-Pd', 'human_labels']; _cpv1 = _lab.loc['Cu-Pd', 'manual_labels_v1.0']
+assert abs(cu['T900']['dGM_ordered_minus_disordered']) * 1000 < 1e-6 and cu['T900']['phase_disordered'] == ['A1_FCC']   # GM in kJ/mol
+add('Cu-Pd', 'corrected', f"The database writes the end-member energies of its ordered fcc-based model as L parameters, which pycalphad does not use "
+    f"as end-member energies; read that way (labels v2.0) an ordered state was stable up to the liquid. With these parameters retyped G (labels v2.1), "
+    f"at 900 K and x(Pd) = 0.5 the equilibrium state is the disordered fcc solution (ordered and disordered Gibbs energies agree "
+    f"within 10⁻⁶ J/mol), and the label is {_cpl.replace('+', ' + ')}"
+    + (", as in the visual reading v1.0." if _cpl == _cpv1 else f" (visual reading v1.0: {_cpv1}).")
+    + " The Goodall (2019) compilation lists complete mutual solubility.")
+import sys; sys.path.insert(0, str(HERE.parent / 'referee3')); from r3_named import named   # labels v2.1 rule (c)
 for p, v in oa['od_ord']['systems'].items():
     if v['inter_only_od'] and 'y_intermetallic' in v['v2']:
+        assert all(named(q[:-4], p) for q in v['od_ord']), p
         add(p, 'check', f"The intermetallic label rests only on ordered states of an order–disorder description "
-            f"({', '.join(q.replace('#ORD', ' (ordered)') for q in v['od_ord'])}). Many such orderings are real; this one has not been checked against the published diagram.")
+            f"({', '.join(q.replace('#ORD', ' (ordered)') for q in v['od_ord'])}). The compilation's phase table names a compound "
+            f"for each of them, which is why they count in labels v2.1; the computed ordering range has not been compared with the published diagram.")
 WHY = dict(gap='a same-structure miscibility gap', diff='a two-phase field between different structures', ord='an ordered phase', nosolid='no fully solid isotherm at or above 298 K')
 for t in go['iso']['table']:
     a, b = t['pair'].split('-')

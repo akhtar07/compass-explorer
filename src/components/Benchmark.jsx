@@ -70,7 +70,7 @@ export default function Benchmark() {
         </div>
         <p className="text-sm text-[var(--dim)] max-w-3xl leading-relaxed">{b.protocol}</p>
         <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 mt-4">
-          <div className="stat"><div className="v mono">{b.N}</div><div className="k">learned systems (CALPHAD labels v2.0)</div></div>
+          <div className="stat"><div className="v mono">{b.N}</div><div className="k">learned systems (CALPHAD labels v2.1)</div></div>
           <div className="stat"><div className="v mono">{nEl || '—'}</div><div className="k">leave-one-element-out folds</div></div>
           <div className="stat"><div className="v mono">{b.class_counts.join(' / ')}</div><div className="k">iso / partial / immis / inter</div></div>
           <div className="stat"><div className="v mono">{S.MAGPIE?.macro.toFixed(3)}</div><div className="k">MAGPIE macro-F1</div></div>
@@ -626,13 +626,16 @@ function DescriptorLadder({ b, th }) {
   const lo = Math.floor(Math.min(...vals) * 50) / 50 - 0.02, hi = Math.ceil(Math.max(...vals) * 50) / 50 + 0.01
   const x = i => L + (i + 0.5) / rows.length * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B)
   const ticks = []; for (let t = Math.ceil(lo * 50) / 50; t <= hi; t += 0.02) ticks.push(+t.toFixed(2))
-  const line = key => rows.map((r, i) => `${i ? 'L' : 'M'}${x(i)},${y(r[key][0])}`).join(' ')
+  // the v10 rungs are alternatives to v9 (one change each), not further cumulative steps: no line through them
+  const alt = r => r.v.startsWith('v10'), iAlt = rows.findIndex(alt)
+  const line = key => rows.filter(r => !alt(r)).map((r, i) => `${i ? 'L' : 'M'}${x(i)},${y(r[key][0])}`).join(' ')
   return (
     <div className="card glow p-4">
       <SectionHead icon={Ruler} title="Descriptor corrections, one at a time"
-        sub="Each rung applies one correction to the published COMPASS inputs (v0) on the v2.0 labels: Am removed, Harrison radii, one radius set, Zn/Cd/Hg d¹⁰ as core, Mg valence, f configurations, |D7|, every pair evaluated, vacuum alignment (v9, final) and a rerun (v9r). Mean ± s.d. of the single-seed macro-F1 over ten seeds." />
+        sub="Each rung applies one correction to the preliminary COMPASS inputs (v0) on the v2.1 labels: Am removed, Harrison radii, one radius set, Zn/Cd/Hg d¹⁰ as core, Mg valence, f configurations, |D7|, every pair evaluated, vacuum alignment (v9, final) and a rerun (v9r). The last four rungs change only the free-atom levels: spherical non-spin-polarised atoms (v10s, smearing 0.05 eV; v10s2, 0.2 eV; v10s2r, v10s2 with the atoms failing the sphericity check kept at v9) and trivalent lanthanides with f in core (v10t). Mean ± s.d. of the single-seed macro-F1 over ten seeds." />
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-[1000px]" style={{ fontFamily: th.font }}>
         {ticks.map(t => <g key={t}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke={th.grid} /><text x={L - 6} y={y(t) + 3} fontSize="10" textAnchor="end" fill={th.dim}>{t.toFixed(2)}</text></g>)}
+        {iAlt > 0 && <g><line x1={(x(iAlt - 1) + x(iAlt)) / 2} x2={(x(iAlt - 1) + x(iAlt)) / 2} y1={T} y2={H - B} stroke={th.dim} strokeDasharray="3 3" /><text x={(x(iAlt) + x(rows.length - 1)) / 2} y={T + 8} fontSize="10" textAnchor="middle" fill={th.dim}>alternatives to v9</text></g>}
         {[['COMPASS-9', th.accent], ['COMPASS-9+hull', th.accent2]].map(([k, col]) => (
           <g key={k}>
             <path d={line(k)} fill="none" stroke={col} strokeWidth="2" />

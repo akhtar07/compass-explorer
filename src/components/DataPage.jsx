@@ -6,7 +6,7 @@ import { useExpt } from './ExptPanel'
 // Every file the explorer serves, what it holds, how it was made, where its numbers come from, and whose
 // terms apply. Licences are stated only where the source states them; otherwise the source's terms page is linked.
 const FILES = [
-  ['pairs.json', c => `${c.nPairs} systems:`+' CALPHAD labels (v2.0 and variants), COMPASS-9 descriptors, MAGPIE+hull predictions, conformal sets, elemental-midpoint properties', 'build_site_data.py, build_ashby_data.py', ['calphad', 'paper']],
+  ['pairs.json', c => `${c.nPairs} systems:`+' CALPHAD labels (v2.1 and variants), COMPASS-9 descriptors, MAGPIE+hull predictions, conformal sets, elemental-midpoint properties', 'build_site_data.py, build_ashby_data.py', ['calphad', 'paper']],
   ['solubility.json', 'terminal solubility curves, maximum solubilities, melting onsets, intermediate phases; Miedema ΔH, size and electronegativity mismatch', 'build_solubility.py → verify_solubility.py', ['calphad', 'pymatgen']],
   ['ashby_compounds.json', 'DFT entries (density, K, G, E, ν, formation energy, own-database hull) with elastic admissibility and plausibility status', 'build_ashby_data.py → verify_ashby_data.py', ['mp', 'jarvis']],
   ['ashby_elements.json', 'tabulated element properties and prices with year and primary source', 'build_ashby_data.py → verify_ashby_data.py', ['pymatgen', 'wiki']],
@@ -15,7 +15,7 @@ const FILES = [
   ['multi.json', 'multicomponent designer inputs: Miedema liquid ΔH_ij (Takeuchi & Inoue 2005), Miracle radii, melting points, valence electron counts, literature rule thresholds, and Python-computed reference alloys', 'build_multi_data.py → verify_multi_data.py', ['matminer']],
   ['mpea.json', ({ mp }) => `${mp ? mp.meta.n_rows.toLocaleString() : '…'} published measurements of multicomponent alloys (composition, observed phases, processing, hardness, strength, ductility, source DOI per row)`, 'build_mpea_data.py → verify_mpea_data.py', ['borg', 'machaka']],
   ['bmg.json', ({ bg }) => `${bg ? `${bg.meta.n_rows.toLocaleString()} rows (${bg.meta.n_alloys.toLocaleString()} distinct compositions)` : '…'} of measured metallic glasses (glass transition, crystallisation and liquidus temperatures, critical casting thickness, critical cooling rate where given)`, 'build_bmg_data.py → verify_bmg_data.py', ['afflerbach', 'schultz']],
-  ['notes.json', 'per-system caveats shown on the system pages: a computation artefact (Cu–Pd), labels resting only on ordered states of order–disorder descriptions, and disagreements with the Goodall compilation', 'build_notes.py (from referee2/r2_cupd.py, r2_ord_audit.py, r2_goodall.py)', ['calphad', 'goodall']],
+  ['notes.json', 'per-system caveats shown on the system pages: the corrected reading of the Cu–Pd database, labels resting only on ordered states of order–disorder descriptions, and disagreements with the Goodall compilation', 'build_notes.py (from referee2/r2_cupd.py, r2_ord_audit.py, r2_goodall.py)', ['calphad', 'goodall']],
   ['predictions.json', 'ten stored learner × feature-set out-of-fold probability sets and conformal quantiles', 'build_site_data.py', ['paper']],
   ['benchmark.json', 'every number on the Benchmark tab, from the paper result files', 'build_site_data.py', ['paper']],
   ['attribution.json', 'per-system out-of-fold TreeSHAP of the COMPASS-9 model', 'build_site_data.py', ['paper']],

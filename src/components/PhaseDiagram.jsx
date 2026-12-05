@@ -136,8 +136,8 @@ export default function PhaseDiagram({ pair, A, B, img, height = 430, compact = 
       ctx.fillStyle = dark ? '#e6e9f0' : '#1d2433'; ctx.font = '10.5px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'
       labels.forEach(l => ctx.fillText(l.lab, M.l + l.fx * pw, M.t + ph - (l.fy + 0.5 / NT) * ph))
     }
-    // 298 K reading line
-    const Y298 = M.t + ph - (tconv(298.15) - T0) / (T1 - T0) * ph
+    // reading line: 298.15 K, or the highest fully solid isotherm below it (labels v2.1)
+    const Y298 = M.t + ph - (tconv(g.T_read ?? 298.15) - T0) / (T1 - T0) * ph
     if (Y298 > M.t && Y298 < M.t + ph) { ctx.setLineDash([4, 3]); ctx.strokeStyle = '#f59e0b'; ctx.beginPath(); ctx.moveTo(M.l, Y298); ctx.lineTo(M.l + pw, Y298); ctx.stroke(); ctx.setLineDash([]) }
     // crosshair
     const cur = pin || hover
@@ -208,7 +208,7 @@ export default function PhaseDiagram({ pair, A, B, img, height = 430, compact = 
                 })} <span className="text-[10.5px]">(mole fractions of phase, from the tie-line ends)</span>
               </div>}
             </>
-          ) : <span className="text-[var(--dim)]">The dashed amber line is 298 K, where the immiscible class is read. Fields with two phases of the same name (e.g. FCC + FCC) are miscibility gaps.</span>}
+          ) : <span className="text-[var(--dim)]">The dashed amber line is {g && g.T_read != null && Math.abs(g.T_read - 298.15) > 0.1 ? `${g.T_read.toFixed(0)} K, the highest fully solid isotherm below 298 K (the system is not fully solid at 298 K)` : '298 K'}, where the immiscible class is read. Fields with two phases of the same name (e.g. FCC + FCC) are miscibility gaps.</span>}
         </div>
       )}
     </div>

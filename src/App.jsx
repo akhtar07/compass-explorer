@@ -114,7 +114,7 @@ function Shell() {
 
       <footer className="max-w-[1400px] w-full mx-auto px-5 py-6 text-[11px] text-[var(--dim)] border-t border-[var(--border)] mt-8 leading-relaxed">
         <span className="grad-text font-semibold">COMPASS</span> · {nPairs} binary systems labelled algorithmically from pycalphad
-        equilibrium calculations of CALPHAD assessments ({meta?.labels || 'v2.0'}) · {meta?.n_learning} learned, Am systems shown but not learned ·
+        equilibrium calculations of CALPHAD assessments ({meta?.labels || 'v2.1'}) · {meta?.n_learning} learned, Am systems shown but not learned ·
         descriptors {meta?.descriptors || 'COMPASS-9'} · {nStable.toLocaleString()} DFT-stable compounds from Materials Project, OQMD &amp; JARVIS ·
         every prediction is out-of-fold (leave-one-element-out) · {meta?.n_unassessed} unassessed binaries predicted ·
         all numbers generated from the paper's result files{meta?.paper_commit ? ` (paper ${meta.paper_commit}, built ${meta.built})` : ''} ·
@@ -155,8 +155,8 @@ function SystemNotes({ pair }) {
   const N = useApp().useLazy('notes')
   const list = N?.notes?.[pair]
   if (!list) return null
-  const col = { artefact: '#ef4444', check: '#f59e0b', compilation: '#0ea5e9' }
-  const head = { artefact: 'Known computation artefact', check: 'Label to check', compilation: 'Literature cross-check' }
+  const col = { corrected: '#10b981', artefact: '#ef4444', check: '#f59e0b', compilation: '#0ea5e9' }
+  const head = { corrected: 'Database reading corrected', artefact: 'Known computation artefact', check: 'Label to check', compilation: 'Literature cross-check' }
   return (
     <div className="flex flex-col gap-2">{list.map((n, i) => (
       <div key={i} className="card px-4 py-2.5 text-[12.5px] leading-relaxed" style={{ borderLeft: `3px solid ${col[n.kind]}` }}>

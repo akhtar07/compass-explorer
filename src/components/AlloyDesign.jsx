@@ -10,7 +10,7 @@ import { CompositionScreen, SubsystemData, MeasuredAlloys, MetallicGlasses, pars
 ChartJS.register(LinearScale, PointElement, Tooltip)
 
 // Alloy design: (1) solvent-centred solubility map + Darken-Gurry plot, (2) multi-element compatibility matrix.
-// Assessed systems use CALPHAD-derived values (labels v2.0, solubility.json); unassessed pairs show the paper's
+// Assessed systems use CALPHAD-derived values (labels v2.1, solubility.json); unassessed pairs show the paper's
 // MAGPIE+hull prediction with its conformal set and are marked as predictions.
 
 const key = (a, b) => [a, b].sort().join('-')
@@ -276,7 +276,7 @@ function Matrix() {
               })}</tr>))}</tbody>
         </table>
         <div className="text-[11px] text-[var(--dim)] mt-2 leading-relaxed">
-          Dots: phase-behaviour classes of the binary (CALPHAD labels v2.0; on dashed cells the MAGPIE + hull prediction for unassessed systems, filled = in the conformal set at α = 0.1 with certainty, ring = uncertain). Upper triangle: solubility of the column element in the row element, Miedema equiatomic ΔH. Lower triangle: solubility of the row element in the column element, DFT-stable compounds (MP · OQMD · JARVIS) and the lowest-energy one. Binary behaviour does not determine multicomponent phase stability; it is the starting screen. Click an assessed cell for its full page.
+          Dots: phase-behaviour classes of the binary (CALPHAD labels v2.1; on dashed cells the MAGPIE + hull prediction for unassessed systems, filled = in the conformal set at α = 0.1 with certainty, ring = uncertain). Upper triangle: solubility of the column element in the row element, Miedema equiatomic ΔH. Lower triangle: solubility of the row element in the column element, DFT-stable compounds (MP · OQMD · JARVIS) and the lowest-energy one. Binary behaviour does not determine multicomponent phase stability; it is the starting screen. Click an assessed cell for its full page.
         </div>
       </div>
       <SubsystemData els={E} />

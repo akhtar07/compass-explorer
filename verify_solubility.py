@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """verify_solubility.py -- zero-tolerance check of solubility.json.
-Re-analyses every pycalphad vertex grid (referee2/grids_v2/*.npz) with extract_labels.analyse() instead of
-trusting the cached labels_auto.json, and recomputes max solubility, melting onsets, intermediate phases,
+Re-analyses every pycalphad vertex grid (referee3/grids_v21/*.npz, the grids the v2.1 labels are read from) with extract_labels.analyse() instead of
+trusting the cached labels_v21_auto.json, and recomputes max solubility, melting onsets, intermediate phases,
 the Miedema fields (paper code) and the size / electronegativity mismatch from pymatgen. Exit 1 on any mismatch.
 Run: /home/faiz/softwares/mambaforge3/envs/pafi/bin/python verify_solubility.py [nproc]
 """
@@ -23,7 +23,7 @@ def eq(a, b, tol):
 
 if __name__ == '__main__':
     S = json.load(open(HERE / 'public/data/solubility.json'))
-    files = sorted(str(p) for p in (NC / 'referee2/grids_v2').glob('*.npz'))
+    files = sorted(str(p) for p in (NC / 'referee3/grids_v21').glob('*.npz'))
     with Pool(int(sys.argv[1]) if len(sys.argv) > 1 else 32) as pool: res = dict(pool.map(one, files, chunksize=4))
     bad = []
     for k, v in S['sys'].items():
@@ -44,7 +44,7 @@ if __name__ == '__main__':
     os.chdir(NC)
     import r2_common as R
     from pymatgen.core import Element
-    D = R.Data(labels='data/processed/labels/phase_labels_970_v2.0.csv', compass='referee2/descriptors/features_compass_v9.csv')
+    D = R.Data(labels='data/processed/labels/phase_labels_970_v2.1.csv', compass='referee2/descriptors/features_compass_v9.csv')
     for i, p in enumerate(D.df['pair']):
         v = S['sys'].get(p)
         if v is None: continue

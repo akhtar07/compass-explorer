@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """build_site_data.py -- regenerate every data file of the explorer from the referee-2 revision
-(labels v2.0, descriptors v9, the stored LOEO out-of-fold runs and the result JSONs). Nothing is typed.
+(labels v2.1, descriptors v9, the stored LOEO out-of-fold runs and the result JSONs). Nothing is typed.
 
 Run from compass-app/ with the pafi env:
     /home/faiz/softwares/mambaforge3/envs/pafi/bin/python build_site_data.py [--no-phase]
 
 Writes (public/data unless noted):
-  pairs.json          truth = v2.0 labels; D-block = COMPASS-9 v9 (+ legacy D9-D12); pred/prob = XGBoost on MAGPIE+hull
+  pairs.json          truth = v2.1 labels; D-block = COMPASS-9 v9 (+ legacy D9-D12); pred/prob = XGBoost on MAGPIE+hull
                       (LOEO, 10-seed mean); in_learning (false for the 7 Am systems); label provenance (v1.0, v1.1,
                       1/5/10 at.% and T_m/2 variants); assessment year; conformal sets (alpha 0.1)
   predictions.json    the ten stored XGBoost feature-set runs (4 dp) + conformal quantiles for MAGPIE+hull and
@@ -48,11 +48,13 @@ def ci(c):
 
 
 # ------------------------------------------------------------------ labels
-LAB = pd.read_csv(H / 'data/processed/labels/phase_labels_970_v2.0.csv')
-VAR = {'thr1': 'phase_labels_970_v2.0_thr1.csv', 'thr5': 'phase_labels_970_v2.0_thr5.csv',
-       'thr10': 'phase_labels_970_v2.0_thr10.csv', 'halfTm': 'phase_labels_970_v2.0_halfTm.csv',
+LAB = pd.read_csv(H / 'data/processed/labels/phase_labels_970_v2.1.csv')
+VAR = {'thr1': 'phase_labels_970_v2.1_thr1.csv', 'thr5': 'phase_labels_970_v2.1_thr5.csv',
+       'thr10': 'phase_labels_970_v2.1_thr10.csv', 'halfTm': 'phase_labels_970_v2.1_halfTm.csv',
+       'v2.0': 'phase_labels_970_v2.0.csv',
        'v1.1': 'phase_labels_970_v1.1.csv', 'v1.0': 'phase_labels_970.csv'}
 VL = {k: pd.read_csv(H / 'data/processed/labels' / f).set_index('pair') for k, f in VAR.items()}
+BOND = pd.read_csv(RD / 'descriptors/bonding_d912_v2.csv').set_index('pair')[['D9_icohp_gm', 'D10_icohp_dif', 'D11_icobi_gm', 'D12_icobi_dif']]
 labset = lambda r: [c for c in CLASSES if int(r[f'y_{c}'])]
 LEARN = LAB[(LAB.el_A != 'Am') & (LAB.el_B != 'Am')].reset_index(drop=True)
 assert len(LEARN) == 963
@@ -143,8 +145,8 @@ for r in LAB.itertuples():
     s['labels_alt'] = prov
     # descriptors: COMPASS-9 v9; keep legacy D9-D12 (per-element LOBSTER, not part of COMPASS-9)
     D = {k: None for k in ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10', 'D11', 'D12', 'D13']}
-    old = s.get('D') or {}
-    for k in ['D9', 'D10', 'D11', 'D12']: D[k] = old.get(k)
+    if r.pair in BOND.index:   # D9-D12 rebuilt from the Table S12 per-element values (referee3/r3_bonding_features.py)
+        for k, c in zip(['D9', 'D10', 'D11', 'D12'], BOND.columns): D[k] = r4(BOND.loc[r.pair, c])
     if r.pair in FEAT.index:
         f = FEAT.loc[r.pair]
         for k, c in DMAP.items(): D[k] = r4(f[c])
@@ -179,7 +181,7 @@ print('predictions.json', len(NAMES), 'sets')
 # ------------------------------------------------------------------ benchmark.json
 PR = J(RD / 'r2_primary_v9.json')
 ABL = J(RO / 'r2_prim_v9_abl.json'); CTL = J(RO / 'r2_prim_v9_ctl.json'); CONF = J(RO / 'r2_prim_v9_conf.json')
-SL = J(RO / 'r2_prim_v9_shaplofo.json'); EX = J(RO / 'r2_prim_v9_extra.json'); LADDER = J(RO / 'ladder_v2.0.json')
+SL = J(RO / 'r2_prim_v9_shaplofo.json'); EX = J(RO / 'r2_prim_v9_extra.json'); LADDER = J(RO / 'ladder_v2.1.json')
 LS = J(RD / 'label_stats.json'); ACT = J(RD / 'r2_actinide.json'); ALIGN = J(RD / 'align_gates.json')
 XV = J(RD / 'crossverify_3way.json')
 
@@ -208,7 +210,7 @@ def reliability(Pm, nb=10):
 S = SETS['sets']
 bench = {
     'generated': {'date': date.today().isoformat(), 'script': 'build_site_data.py',
-                  'sources': ['r2_prim_v9_*.json', 'r2_primary_v9.json', 'ladder_v2.0.json', 'label_stats.json']},
+                  'sources': ['r2_prim_v9_*.json', 'r2_primary_v9.json', 'ladder_v2.1.json', 'label_stats.json']},
     'protocol': pred['meta']['protocol'],
     'classes': CLASSES, 'N': SETS['N'], 'prevalence': [r4(v) for v in SETS['prevalence']],
     'class_counts': SETS['class_counts'], 'cardinality': SETS['label_cardinality'],
@@ -254,17 +256,17 @@ bench = {
     'descriptor_ladder': [{'v': v, 'N': LADDER[v]['N'],
                            'COMPASS-9': [r4(LADDER[v]['COMPASS-9']['avg_mean']), r4(LADDER[v]['COMPASS-9']['avg_sd'])],
                            'COMPASS-9+hull': [r4(LADDER[v]['COMPASS-9+hull']['avg_mean']), r4(LADDER[v]['COMPASS-9+hull']['avg_sd'])]}
-                          for v in ['v0', 'v1', 'v1.5', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v8h', 'v9', 'v9r'] if v in LADDER],
+                          for v in ['v0', 'v1', 'v1.5', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v8h', 'v9', 'v9r', 'v10s', 'v10s2', 'v10s2r', 'v10t'] if v in LADDER],
     'label_variants': {},
     'per_element': PR['per_element'],
     'actinide': {k: ACT[k] for k in ['n_actinide', 'n_rest', 'share_actinide', 'share_rest', 'n_systems']},
     'align': {k: ALIGN[k] for k in ALIGN if not isinstance(ALIGN[k], (list, dict))},
 }
-for tag, lab in [('v10_v9_sets', 'v1.0 (manual, published)'), ('v11_v9_sets', 'v1.1 (manual, corrected)'),
-                 ('thr5f_v9_sets', 'v2.0, 5 at.%'), ('halfTmf_v9_sets', 'v2.0, read at T_m/2')]:
+for tag, lab in [('v10_v9_sets', 'v1.0 (manual, preliminary)'), ('v11_v9_sets', 'v1.1 (manual, corrected)'),
+                 ('thr5f_v9_sets', 'v2.1, 5 at.%'), ('halfTmf_v9_sets', 'v2.1, read at T_m/2')]:
     d = J(RO / f'r2_{tag}.json')
     bench['label_variants'][lab] = {k: r4(d['sets'][k]['macro']) for k in ['Miedema', 'COMPASS-9', 'MAGPIE', 'COMPASS-9+hull', 'MAGPIE+hull']}
-bench['label_variants']['v2.0, 2 at.% (primary)'] = {k: r4(S[k]['macro']) for k in ['Miedema', 'COMPASS-9', 'MAGPIE', 'COMPASS-9+hull', 'MAGPIE+hull']}
+bench['label_variants']['v2.1, 2 at.% (primary)'] = {k: r4(S[k]['macro']) for k in ['Miedema', 'COMPASS-9', 'MAGPIE', 'COMPASS-9+hull', 'MAGPIE+hull']}
 bench['label_stats'] = {k: {'counts': v['counts'], 'single': v.get('single'), 'n': v['n']}
                         for k, v in LS.items() if k.endswith('/970')}
 bench['audit_vs_v1.0'] = LS.get('audit_vs_v1.0')
@@ -275,7 +277,7 @@ print('benchmark.json written')
 # ------------------------------------------------------------------ attribution.json
 SH = np.load(RO / 'r2_prim_v9_shaplofo_shap_oof.npy')        # (963, 4, 9) COMPASS-9 features, log-odds
 FN = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D13']
-MS = J(RD / 'r2_magpie_shap_v2.0.json')
+MS = J(RD / 'r2_magpie_shap_v2.1.json')
 attr = {'variant': SL['shap_oof']['variant'], 'model': 'XGBoost on COMPASS-9 (no hull)', 'features': FN,
         'grouped': {c: {k: r4(v) for k, v in d.items()} for c, d in SL['shap_oof']['grouped'].items()},
         'per_feature': {c: {k: r4(v) for k, v in d.items()} for c, d in SL['shap_oof']['per_feature'].items()},
@@ -333,7 +335,7 @@ json.dump(EL, open(DATA / 'elements.json', 'w'), separators=(',', ':'))
 print('elements.json: compass block for', n_el, 'elements')
 
 # ------------------------------------------------------------------ meta.json
-meta = {'built': date.today().isoformat(), 'labels': 'v2.0 (algorithmic, pycalphad vertex grids, 2 at.%, 298 K)',
+meta = {'built': date.today().isoformat(), 'labels': 'v2.1 (algorithmic, pycalphad vertex grids, 2 at.%, 298 K, or the highest fully solid isotherm below it)',
         'descriptors': 'COMPASS-9 v9 (vacuum-aligned PBE centroids, Harrison SST r_d, Wigner-Seitz r0, |D7|)',
         'n_systems': len(LAB), 'n_learning': len(LEARN), 'n_elements': int(len(set(LAB.el_A) | set(LAB.el_B))),
         'paper_commit': os.environ.get('PAPER_COMMIT', ''), 'head_model': HEAD,

@@ -1,11 +1,11 @@
 {
- "built": "2026-12-04",
- "labels": "v2.0 (algorithmic, pycalphad vertex grids, 2 at.%, 298 K)",
+ "built": "2026-12-05",
+ "labels": "v2.1 (algorithmic, pycalphad vertex grids, 2 at.%, 298 K, or the highest fully solid isotherm below it)",
  "descriptors": "COMPASS-9 v9 (vacuum-aligned PBE centroids, Harrison SST r_d, Wigner-Seitz r0, |D7|)",
  "n_systems": 970,
  "n_learning": 963,
  "n_elements": 69,
- "paper_commit": "b8ca1d5",
+ "paper_commit": "a64f16d",
  "head_model": "MAGPIE+hull",
  "n_unassessed": 1315
 }

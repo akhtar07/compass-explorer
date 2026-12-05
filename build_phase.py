@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""build_phase.py -- phase diagrams for the explorer from the pycalphad vertex grids (referee2/grids_v2).
+"""build_phase.py -- phase diagrams for the explorer from the pycalphad vertex grids (referee3/grids_v21: loader-corrected, low-temperature band, ordered states renamed as in labels v2.1).
 
 For every system with a grid it writes
   public/phasegrid/<pair>.json  compact field map for the interactive diagram:
@@ -7,7 +7,7 @@ For every system with a grid it writes
         a field signature lists the coexisting phases of a cell (two FCC_A1 vertices -> "FCC + FCC": a
         miscibility gap stays visible); vertex compositions are stored for multi-phase runs (tie-line ends)
   public/phase/<pair>.png       static rendering of the same grid (thumbnails / print)
-The vertex grids are the ones the v2.0 labels were extracted from; the earlier site images keyed cells on the
+The vertex grids are the ones the v2.1 labels were extracted from; the earlier site images keyed cells on the
 set of phase names and so hid every same-structure miscibility gap.
 
 Run: /home/faiz/softwares/mambaforge3/envs/pafi/bin/python build_phase.py [nproc]
@@ -20,9 +20,11 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 RD = HERE.parent / 'referee2'
 sys.path.insert(0, str(RD))
-GRID = RD / 'grids_v2'
+GRID = RD.parent / 'referee3/grids_v21'
 OUTJ = HERE / 'public/phasegrid'; OUTP = HERE / 'public/phase'
 OUTJ.mkdir(parents=True, exist_ok=True)
+# temperature at which the immiscible class is read (labels v2.1, referee3/r3_labels.py): 298.15 K, or the highest fully solid isotherm below it
+TREAD = {p: round(float(v['T_read']), 1) for p, v in json.load(open(RD.parent / 'referee3/r3_labels.json'))['info'].items() if v and 'T_read' in v}
 TINTS = ['#cce3fd', '#fde0cf', '#c9f0e4', '#fcebbf', '#fbdcea', '#cfe8d3', '#dcd5f8', '#fbd3d3', '#d6eef5', '#efe3cf']
 INK = '#1d2433'
 
@@ -53,7 +55,7 @@ def build(f):
             if len(m) > 1: r += [int(round(v * 1000)) for _, v in m]
             runs.append(r); xi = j + 1
         rows.append(runs)
-    out = dict(pair=pair, T=[round(float(t), 1) for t in T[:itop]], x=[round(float(v), 4) for v in x],
+    out = dict(pair=pair, T_read=TREAD[pair], T=[round(float(t), 1) for t in T[:itop]], x=[round(float(v), 4) for v in x],
                fields=list(fields), rows=rows, tdb=str(np.load(f)['tdb']))
     json.dump(out, open(OUTJ / f'{pair}.json', 'w'), separators=(',', ':'))
 

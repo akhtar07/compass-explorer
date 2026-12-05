@@ -43,8 +43,8 @@ export const DESC_SHORT = {
 const alpha = (hex, a) => hex + Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0')
 const sameSet = (a, b) => a.length === b.length && a.every(x => b.includes(x))
 const VARIANT_LABEL = {
-  'v1.0': 'v1.0 · manual reading, published', 'v1.1': 'v1.1 · manual, corrected', thr1: 'v2.0 · 1 at.% threshold',
-  thr5: 'v2.0 · 5 at.% threshold', thr10: 'v2.0 · 10 at.% threshold', halfTm: 'v2.0 · immiscible read at T_m/2',
+  'v1.0': 'v1.0 · manual reading, preliminary', 'v1.1': 'v1.1 · manual, corrected', 'v2.0': 'v2.0 · algorithmic, previous version',
+  thr1: 'v2.1 · 1 at.% threshold', thr5: 'v2.1 · 5 at.% threshold', thr10: 'v2.1 · 10 at.% threshold', halfTm: 'v2.1 · immiscible read at T_m/2',
 }
 export default function PairDetail({ pair, allPairs, dft }) {
   const { theme, openPair } = useApp()
@@ -123,9 +123,9 @@ export default function PairDetail({ pair, allPairs, dft }) {
       )}
       {changed && (
         <Banner color="#f59e0b" icon={History}>
-          <b>Label changed in the revision.</b> The published manual reading (v1.0) was{' '}
+          <b>Label changed in the revision.</b> The preliminary manual reading (v1.0) was{' '}
           {pair.labels_alt['v1.0'].length ? pair.labels_alt['v1.0'].map(c => <Chip key={c} c={c} small />) : <i>none</i>};
-          the label used now ({algo ? 'v2.0, read from the equilibrium grid below' : pair.label_source}) is {pair.truth.map(c => <Chip key={c} c={c} small solid />)}.
+          the label used now ({algo ? 'v2.1, read from the equilibrium grid below' : pair.label_source}) is {pair.truth.map(c => <Chip key={c} c={c} small solid />)}.
         </Banner>
       )}
 
@@ -159,7 +159,7 @@ export default function PairDetail({ pair, allPairs, dft }) {
         {/* phase behaviour */}
         <div className="card glow p-4">
           <h3 className="text-[11px] uppercase tracking-wider text-[var(--dim)] font-semibold mb-3">Phase behaviour</h3>
-          <Block title={algo ? 'CALPHAD label(s) · v2.0 (2 at.% solubility threshold, immiscible read at 298 K)' : `CALPHAD label(s) · ${pair.label_source}`}>
+          <Block title={algo ? 'CALPHAD label(s) · v2.1 (2 at.% solubility threshold, immiscible read at 298 K, or at the highest fully solid isotherm below it)' : `CALPHAD label(s) · ${pair.label_source}`}>
             {pair.truth.length ? pair.truth.map(c => <Chip key={c} c={c} solid />) : <Dash />}
           </Block>
           {learn && pair.prob ? (
@@ -396,10 +396,10 @@ function AttributionPanel({ pair, attr }) {
   )
 }
 
-// ---- label provenance: v2.0 against the manual readings and the threshold / temperature variants ----
+// ---- label provenance: v2.1 against the manual readings and the threshold / temperature variants ----
 function ProvenancePanel({ pair }) {
   const alt = pair.labels_alt || {}
-  const keys = ['v1.0', 'v1.1', 'thr1', 'thr5', 'thr10', 'halfTm'].filter(k => alt[k])
+  const keys = ['v1.0', 'v1.1', 'v2.0', 'thr1', 'thr5', 'thr10', 'halfTm'].filter(k => alt[k])
   if (!keys.length) return null
   const nSame = keys.filter(k => sameSet(alt[k], pair.truth)).length
   return (
@@ -413,7 +413,7 @@ function ProvenancePanel({ pair }) {
         <table className="tbl">
           <thead><tr><th style={{ textAlign: 'left' }}>Reading</th>{CLASSES.map(c => <th key={c} style={{ color: CLASS_COLOR[c] }}>{CLASS_LABEL[c].split(' ')[0]}</th>)}<th>same?</th></tr></thead>
           <tbody>
-            <tr className="font-semibold"><td style={{ textAlign: 'left' }}>v2.0 · 2 at.%, 298 K (primary)</td>{CLASSES.map(c => <td key={c}>{pair.truth.includes(c) ? <Dot c={c} /> : ''}</td>)}<td /></tr>
+            <tr className="font-semibold"><td style={{ textAlign: 'left' }}>v2.1 · 2 at.% (primary)</td>{CLASSES.map(c => <td key={c}>{pair.truth.includes(c) ? <Dot c={c} /> : ''}</td>)}<td /></tr>
             {keys.map(k => (
               <tr key={k}>
                 <td style={{ textAlign: 'left' }}>{VARIANT_LABEL[k]}</td>

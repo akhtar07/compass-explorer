@@ -1,6 +1,6 @@
 {
  "meta": {
-  "built": "2026-12-04",
+  "built": "2026-12-05",
   "sources": [
    "referee2/r2_cupd.json",
    "referee2/r2_ord_audit.json",
@@ -10,40 +10,36 @@
  "notes": {
   "Cu-Pd": [
    {
-    "kind": "artefact",
-    "text": "In the grid the ordered L1₂ state is the minimum of this description as pycalphad evaluates it (1.33 kJ/mol below disordered fcc at 900 K, x(Pd) = 0.5) and it stays below the liquid at 1546 K (0.78 kJ/mol). pycalphad applies the disordered part named in the database (A1_FCC), and the ordering energies are used as published, so this is what the description gives as evaluated here; it has not been reproduced with the assessors' software. The Goodall (2019) compilation lists complete mutual solubility. The solubility curves and the isomorphous label (present in the visual reading v1.0, absent here) are affected."
+    "kind": "corrected",
+    "text": "The database writes the end-member energies of its ordered fcc-based model as L parameters, which pycalphad does not use as end-member energies; read that way (labels v2.0) an ordered state was stable up to the liquid. With these parameters retyped G (labels v2.1), at 900 K and x(Pd) = 0.5 the equilibrium state is the disordered fcc solution (ordered and disordered Gibbs energies agree within 10⁻⁶ J/mol), and the label is isomorphous + intermetallic, as in the visual reading v1.0. The Goodall (2019) compilation lists complete mutual solubility."
    },
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an order–disorder description (D1_LPS (ordered), D2_LPS (ordered), L12_FCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
-   },
-   {
-    "kind": "compilation",
-    "text": "The Goodall (2019) literature compilation lists complete mutual solubility (100 at.% both ways), but the label is not isomorphous: in the computed grid every fully solid isotherm at or above 298 K shows a two-phase field between different structures and an ordered phase. The visual reading v1.0 had it isomorphous."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (B2_BCC (ordered), D1_LPS (ordered), D2_LPS (ordered), L12_FCC (ordered)). The compilation's phase table names a compound for each of them, which is why they count in labels v2.1; the computed ordering range has not been compared with the published diagram."
    }
   ],
   "Au-Cu": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an order–disorder description (FCC_4SL (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (FCC_4SL (ordered)). The compilation's phase table names a compound for each of them, which is why they count in labels v2.1; the computed ordering range has not been compared with the published diagram."
    }
   ],
   "Cd-Mg": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an order–disorder description (HCP_4SL (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (HCP_4SL (ordered)). The compilation's phase table names a compound for each of them, which is why they count in labels v2.1; the computed ordering range has not been compared with the published diagram."
    }
   ],
   "Co-Pt": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an order–disorder description (FCC_4SL (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (FCC_4SL (ordered)). The compilation's phase table names a compound for each of them, which is why they count in labels v2.1; the computed ordering range has not been compared with the published diagram."
    }
   ],
   "Fe-Ni": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an order–disorder description (L12_FCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (L12_FCC (ordered)). The compilation's phase table names a compound for each of them, which is why they count in labels v2.1; the computed ordering range has not been compared with the published diagram."
    },
    {
     "kind": "compilation",
@@ -53,13 +49,13 @@
   "Fe-Pt": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an order–disorder description (FCC_4SL (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (FCC_4SL (ordered)). The compilation's phase table names a compound for each of them, which is why they count in labels v2.1; the computed ordering range has not been compared with the published diagram."
    }
   ],
   "Fe-Rh": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (B2_BCC (ordered)). The compilation's phase table names a compound for each of them, which is why they count in labels v2.1; the computed ordering range has not been compared with the published diagram."
    },
    {
     "kind": "compilation",
@@ -69,55 +65,25 @@
   "Hf-Ru": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
-   }
-  ],
-  "Mo-Nb": [
-   {
-    "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
-   }
-  ],
-  "Mo-Ta": [
-   {
-    "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (B2_BCC (ordered)). The compilation's phase table names a compound for each of them, which is why they count in labels v2.1; the computed ordering range has not been compared with the published diagram."
    }
   ],
   "Ni-Pt": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an order–disorder description (FCC_4SL (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (FCC_4SL (ordered)). The compilation's phase table names a compound for each of them, which is why they count in labels v2.1; the computed ordering range has not been compared with the published diagram."
    }
   ],
   "Ru-Ti": [
    {
     "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
-   }
-  ],
-  "Ta-W": [
-   {
-    "kind": "check",
-    "text": "The intermetallic label rests only on ordered states of an order–disorder description (B2_BCC (ordered)). Many such orderings are real; this one has not been checked against the published diagram."
+    "text": "The intermetallic label rests only on ordered states of an order–disorder description (B2_BCC (ordered)). The compilation's phase table names a compound for each of them, which is why they count in labels v2.1; the computed ordering range has not been compared with the published diagram."
    }
   ],
   "Au-Pt": [
    {
     "kind": "compilation",
     "text": "The Goodall (2019) literature compilation lists complete mutual solubility (100 at.% both ways), but the label is not isomorphous: in the computed grid every fully solid isotherm at or above 298 K shows a same-structure miscibility gap. The visual reading v1.0 had it isomorphous."
-   }
-  ],
-  "Cs-K": [
-   {
-    "kind": "compilation",
-    "text": "The Goodall (2019) literature compilation lists complete mutual solubility (100 at.% both ways), but the label is not isomorphous: in the computed grid every fully solid isotherm at or above 298 K shows no fully solid isotherm at or above 298 K. The visual reading v1.0 had it isomorphous."
-   }
-  ],
-  "Cs-Rb": [
-   {
-    "kind": "compilation",
-    "text": "The Goodall (2019) literature compilation lists complete mutual solubility (100 at.% both ways), but the label is not isomorphous: in the computed grid every fully solid isotherm at or above 298 K shows no fully solid isotherm at or above 298 K. The visual reading v1.0 had it isomorphous."
    }
   ],
   "Cu-Rh": [
