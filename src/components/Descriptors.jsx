@@ -97,7 +97,7 @@ export default function Descriptors({ pairs = [] }) {
           tight-binding couplings with tabulated d-state radii, Wigner–Seitz radii, Allred–Rochow electronegativity and the
           periodic group. It needs no calculation on the alloy. Under leave-one-element-out validation it is level with a
           three-feature Miedema model and below the 132-feature composition statistics (MAGPIE); its orbital-energy and coupling
-          block is load-bearing on its own but adds nothing once convex-hull stability is present (Benchmark tab). D₉–D₁₂ are
+          block is load-bearing on its own but has no resolved contribution once convex-hull stability is present (Benchmark tab). D₉–D₁₂ are
           legacy per-element LOBSTER quantities kept for reference; they are not part of COMPASS-9. Per-element inputs are on the
           Periodic Table tab (Model accuracy or Property heatmap mode, hover an element). Each card ends with the descriptor's
           distribution over the {pairs.filter(p => p.D?.D1 != null).length} learned systems, one strip per dominant label (scaled to its own peak).

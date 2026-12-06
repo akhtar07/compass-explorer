@@ -331,8 +331,15 @@ for e in V9:
                         'group': int(ed_.loc[e, 'group']) if not pd.isna(ed_.loc[e, 'group']) else None,
                         'Vvac': r3(AR.get(e, {}).get('a15', {}).get('Vvac')), 'in_learning': e != 'Am'}
     n_el += 1
+# per-element LOBSTER values: exactly the 38 of the paper (bonding_validation.json, Table S11); an older builder
+# (build_webapp_data2.py) had left earlier-campaign values and four alkali values not in the paper
+# (Sb, flagged as an inhomogeneous first shell and not used in D9-D12, is left out here as well)
+_bv = J(H / 'bonding_validation.json'); BV = {e: v for e, v in _bv['per_element'].items() if e not in _bv['inhomogeneous_first_shell']}
+for e in EL:
+    EL[e].pop('ICOHP', None); EL[e].pop('ICOBI', None)
+    if e in BV: EL[e]['ICOHP'] = BV[e]['icohp']; EL[e]['ICOBI'] = BV[e]['icobi']
 json.dump(EL, open(DATA / 'elements.json', 'w'), separators=(',', ':'))
-print('elements.json: compass block for', n_el, 'elements')
+print('elements.json: compass block for', n_el, 'elements; LOBSTER values for', sum(e in BV for e in EL))
 
 # ------------------------------------------------------------------ meta.json
 meta = {'built': date.today().isoformat(), 'labels': 'v2.1 (algorithmic, pycalphad vertex grids, 2 at.%, 298 K, or the highest fully solid isotherm below it)',

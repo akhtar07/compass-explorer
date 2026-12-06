@@ -56,6 +56,10 @@ RI = J(H / 'referee3/r3_labels.json')['info']   # reading temperature drawn on e
 for p in P:
     g = J(HERE / 'public/phasegrid' / f'{p}.json')
     if abs(g['T_read'] - RI[p]['T_read']) > 0.051: bad.append(f'{p} T_read')
+# per-element LOBSTER values on the periodic table: exactly the paper's 38 (bonding_validation.json, Table S11)
+_bv = J(H / 'bonding_validation.json'); BVe = {e: v for e, v in _bv['per_element'].items() if e not in _bv['inhomogeneous_first_shell']}; ELs = J(DATA / 'elements.json')
+for e, v in ELs.items():
+    if (v.get('ICOHP'), v.get('ICOBI')) != ((BVe[e]['icohp'], BVe[e]['icobi']) if e in BVe else (None, None)): bad.append(f'{e} ICOHP/ICOBI')
 M = J(DATA / 'meta.json')
 if not M['labels'].startswith('v2.1'): bad.append('meta labels')
 print(f'pairs.json: {len(P)} systems x {len(V)} label readings; D9-D12 on {len(B)} systems; {len(bm["sets"])} sets; '
