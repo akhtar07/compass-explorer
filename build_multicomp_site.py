@@ -145,7 +145,9 @@ rows = [dict(sys=r['system'], c=r['comp'], meas=r['meas'], pred=r['pred'], T=r['
 json.dump(dict(meta=dict(built=datetime.date.today().isoformat(), protocol='multicomp/LEDGER.md', inputs={k: sha(f'{MC}/out/{k}') for k in ('validation.json', 'analysis.json', 'liquidus_score.json')}),
                gates=dict(n=V['gates']['n'], n_pass=V['gates']['n_pass']), excluded=V['excluded_rows'],
                preregistered={k: P[k] for k in ('all', 'simple_edges', 'with_intermetallic_edges', 'baselines')},
-               posthoc={k: A[k] for k in ('all', 'by_tier', 'relaxed_B2_as_BCC_gaps_merged', 'ceiling_exact', 'false_IM', 'missed_IM', 'by_rule')},
+               posthoc={**{k: A[k] for k in ('all', 'by_tier', 'simple_edges', 'with_intermetallic_edges', 'relaxed_B2_as_BCC_gaps_merged', 'ceiling_exact', 'false_IM', 'missed_IM', 'by_rule')},
+                        # the fair within-tier comparator: the most common measured group in that tier (ties: alphabetical), and its share
+                        'tier_majority': {t: (lambda c: [min(c, key=lambda g: (-c[g], g)), round(max(c.values()) / sum(c.values()), 4)])(collections.Counter(r['meas'] for r in rows if r['tier'] == t)) for t in 'ABC'}},
                population=json.load(open(f'{MC}/out/screen_summary.json')),
                census={k: CEN[k] for k in ('source', 'n', 'n_pass', 'causes', 'other_split')},
                runs={k: dirsum(f'{MC}/out/final/{k}') for k in ('ternary_fb', 'multi_fb')},

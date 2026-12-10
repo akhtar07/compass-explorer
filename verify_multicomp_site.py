@@ -125,7 +125,11 @@ for k, by in pop.items():
 V = json.load(open(f'{PUB}/data/mcvalid.json'))
 VS = json.load(open(f'{MC}/out/validation.json')); AS = json.load(open(f'{MC}/out/analysis.json')); LS = json.load(open(f'{MC}/out/liquidus_score.json'))
 chk(V['preregistered']['all'] == VS['primary_th0.02']['all'], 'prereg numbers')
-chk(V['posthoc']['all'] == AS['all'] and V['posthoc']['by_tier'] == AS['by_tier'], 'posthoc numbers')
+chk(all(V['posthoc'][k] == AS[k] for k in ('all', 'by_tier', 'simple_edges', 'with_intermetallic_edges', 'relaxed_B2_as_BCC_gaps_merged')), 'posthoc numbers')
+chk(V['preregistered']['baselines'] == VS['primary_th0.02']['baselines'], 'prereg baselines')
+for t in 'ABC':
+    c = collections.Counter(r['meas'] for r in VS['rows_primary'] if tier(sorted(r['comp'])) == t); top = sorted(c.items(), key=lambda x: (-x[1], x[0]))[0]
+    chk(V['posthoc']['tier_majority'][t] == [top[0], round(top[1] / sum(c.values()), 4)], f'tier majority {t}')
 chk(V['liquidus']['primary'] == json.loads(json.dumps(LS['primary'])), 'liquidus numbers')
 chk(len(V['liquidus_rows']) == len(LS['rows']), 'liquidus rows')
 for a, b in zip(V['liquidus_rows'], LS['rows']):
