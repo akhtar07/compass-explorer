@@ -24,6 +24,9 @@ const FILES = [
   ['unassessed.json', c => `${c.un ? c.un.meta.n : '…'} binaries without`+' an assessment: class probabilities and conformal sets', 'build_site_data.py', ['paper']],
   ['elements.json', 'per-element MAGPIE / JARVIS descriptors, COMPASS inputs, density, modulus, price', 'build_site_data.py, build_ashby_data.py', ['magpie', 'jarvis', 'pymatgen', 'wiki']],
   ['phasegrid/<pair>.json', 'equilibrium-grid field maps with tie-line ends for the interactive diagrams', 'build_phase.py', ['calphad']],
+  ['ternindex.json, terngrid/<A-B-C>.json', 'isothermal sections (600, 800, 1000, 1200 °C; 0.025 grid) of every ternary whose three binaries are assessed, extrapolated from the binary assessments only (no ternary parameters or compounds), with the edge-consistency result, reliability tier, Materials Project stable ternary compounds and measured ternary alloys', 'multicomp/mc_db.py, mc_gate.py, mc_section.py, mc_ternary_batch.py (PARAM Rudra) → build_multicomp_site.py → verify_multicomp_site.py', ['calphad', 'mp', 'borg', 'machaka']],
+  ['multieq.json, multigrid/<system>.json', 'equiatomic phase fractions from 600 to 2600 K of every 4-, 5- and 6-element alloy of the 16 elements most used in measured multi-principal-element alloys (binary-only extrapolation)', 'multicomp/mc_multi_batch.py (PARAM Rudra) → build_multicomp_site.py → verify_multicomp_site.py', ['calphad', 'mp']],
+  ['mcvalid.json', 'tests of the binary-only extrapolation: phase groups of measured alloys (protocol fixed before scoring, multicomp/LEDGER.md) and liquidus temperatures of measured metallic glasses, with system-clustered bootstrap intervals', 'multicomp/mc_validate_score.py, mc_analysis.py, mc_liquidus_score.py → build_multicomp_site.py', ['calphad', 'borg', 'machaka', 'afflerbach', 'schultz']],
 ]
 const SRC = {
   calphad: ['CALPHAD assessments (TDB files) computed with pycalphad', 'the assessment cited on each system page; pycalphad is MIT-licensed', 'https://pycalphad.org'],
@@ -75,6 +78,7 @@ export default function DataPage() {
         <Stamp name="solubility_verify" label="Solubility curves and classical-rule fields (verify_solubility.py)" />
         <Stamp name="mpea_verify" label="Measured multicomponent alloys (verify_mpea_data.py)" />
         <Stamp name="alloyspace_verify" label="Alloy space and Materials Project multinary compounds (verify_alloyspace.py)" />
+        <Stamp name="multicomp_verify" label="Binary-extrapolated phase maps and their validation (verify_multicomp_site.py)" />
         <Stamp name="bmg_verify" label="Measured metallic glasses (verify_bmg_data.py)" />
         <Stamp name="multi_verify" label="Multicomponent designer inputs, checked against matminer YangSolidSolution (verify_multi_data.py)" />
         <Stamp name="expt_verify" label="Handbook solubilities and measured formation enthalpies (verify_expt_data.py)" />

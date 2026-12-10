@@ -24,6 +24,7 @@ export function toHash(tab, extra) {
   if (tab === 'compare') return `#/compare/${extra.map(encodeURIComponent).join(',')}`
   if (tab === 'search') return extra ? `#/search?q=${encodeURIComponent(extra)}` : '#/'
   if (tab === 'design' && extra) return `#/design?f=${encodeURIComponent(extra)}`
+  if (tab === 'maps' && extra?.s) return `#/maps?s=${encodeURIComponent(extra.s)}`
   return `#/${tab}`
 }
 

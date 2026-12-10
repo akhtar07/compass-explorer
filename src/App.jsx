@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { FlaskConical, Boxes, Database, Grid3x3, BookOpen, ScatterChart, UploadCloud, Compass, Sun, Moon, Search, LineChart, BarChart3, Github, ArrowLeft, Pin, GitCompare, X, Link2, Check } from 'lucide-react'
+import { FlaskConical, Boxes, Triangle, Database, Grid3x3, BookOpen, ScatterChart, UploadCloud, Compass, Sun, Moon, Search, LineChart, BarChart3, Github, ArrowLeft, Pin, GitCompare, X, Link2, Check } from 'lucide-react'
 import { AppProvider, useApp } from './lib/app'
 import PeriodicTable from './components/PeriodicTable'
 import Descriptors from './components/Descriptors'
@@ -13,6 +13,7 @@ import CompareView from './components/CompareView'
 import CommandPalette from './components/CommandPalette'
 import AlloyDesign from './components/AlloyDesign'
 import AlloySpace from './components/AlloySpace'
+import PhaseMaps from './components/PhaseMaps'
 import DataPage from './components/DataPage'
 
 export const TABS = [
@@ -21,6 +22,7 @@ export const TABS = [
   { id: 'map', label: 'Map', icon: ScatterChart },
   { id: 'design', label: 'Alloy Design', icon: FlaskConical },
   { id: 'space', label: 'Alloy Space', icon: Boxes },
+  { id: 'maps', label: 'Phase Maps', icon: Triangle },
   { id: 'ashby', label: 'Ashby', icon: LineChart },
   { id: 'descriptors', label: 'Descriptors', icon: BookOpen },
   { id: 'benchmark', label: 'Benchmark', icon: BarChart3 },
@@ -98,6 +100,7 @@ function Shell() {
             {route.tab === 'ashby' && <AshbyChart elements={elements} pairs={pairs} dft={dft} />}
             {route.tab === 'design' && <AlloyDesign />}
             {route.tab === 'space' && <AlloySpace />}
+            {route.tab === 'maps' && <PhaseMaps />}
             {route.tab === 'data' && <DataPage />}
             {route.tab === 'upload' && <Upload />}
             {route.tab === 'pair' && (
@@ -105,7 +108,7 @@ function Shell() {
               <div className="card p-8 text-center text-sm text-[var(--dim)]">No system “{route.pair}” in the {nPairs}-pair set. <button className="link" onClick={() => navigate('search', route.pair)}>Search for it</button></div>
             )}
             {route.tab === 'compare' && <ComparePage />}
-            {!['search', 'table', 'descriptors', 'benchmark', 'map', 'ashby', 'upload', 'pair', 'compare', 'design', 'space', 'data'].includes(route.tab) && (
+            {!['search', 'table', 'descriptors', 'benchmark', 'map', 'ashby', 'upload', 'pair', 'compare', 'design', 'space', 'maps', 'data'].includes(route.tab) && (
               <div className="card p-8 text-center text-sm text-[var(--dim)]">Unknown page. <button className="link" onClick={() => navigate('search')}>Go home</button></div>
             )}
           </>

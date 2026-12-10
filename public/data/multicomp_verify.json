@@ -1,0 +1,9 @@
+{
+ "status": "PASS",
+ "mismatches": 0,
+ "ternaries": 6934,
+ "ternaries_ok": 5467,
+ "multi": 14196,
+ "multi_ok": 11257,
+ "date": "2026-12-10"
+}
