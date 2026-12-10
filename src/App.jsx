@@ -16,27 +16,19 @@ import AlloySpace from './components/AlloySpace'
 import PhaseMaps from './components/PhaseMaps'
 import DataPage from './components/DataPage'
 
-export const TABS = [
-  { id: 'search', label: 'Search', icon: Search },
-  { id: 'table', label: 'Elements', icon: Grid3x3 },
-  { id: 'map', label: 'Map', icon: ScatterChart },
-  { id: 'design', label: 'Alloy Design', icon: FlaskConical },
-  { id: 'space', label: 'Alloy Space', icon: Boxes },
-  { id: 'maps', label: 'Phase Maps', icon: Triangle },
-  { id: 'ashby', label: 'Ashby', icon: LineChart },
-  { id: 'descriptors', label: 'Descriptors', icon: BookOpen },
-  { id: 'benchmark', label: 'Benchmark', icon: BarChart3 },
-  { id: 'upload', label: 'Upload', icon: UploadCloud },
-  { id: 'data', label: 'Data', icon: Database },
-]
 // top-level navigation: four groups; each page keeps its own route id, so every old #/<tab> link still works
 export const GROUPS = [
-  { id: 'binary', label: 'Binary systems', icon: Search, tabs: [['search', 'Search'], ['table', 'Periodic table'], ['map', 'Descriptor map'], ['ashby', 'Property chart']], also: ['pair', 'compare'] },
-  { id: 'multi', label: 'Multicomponent', icon: FlaskConical, tabs: [['design', 'Alloy design'], ['space', 'Alloy systems'], ['maps', 'Phase maps']] },
-  { id: 'model', label: 'Model', icon: BarChart3, tabs: [['descriptors', 'Descriptors'], ['benchmark', 'Benchmark'], ['upload', 'Predict your own']] },
-  { id: 'data', label: 'Data', icon: Database, tabs: [['data', 'Data and sources']] },
+  { id: 'binary', label: 'Binary systems', icon: Search, also: ['pair', 'compare'], tabs: [
+    { id: 'search', label: 'Search', icon: Search }, { id: 'table', label: 'Elements', icon: Grid3x3 }, { id: 'map', label: 'Map', icon: ScatterChart },
+    { id: 'ashby', label: 'Ashby', icon: LineChart }, { id: 'upload', label: 'Upload', icon: UploadCloud }] },
+  { id: 'multi', label: 'Multicomponent', icon: FlaskConical, tabs: [
+    { id: 'design', label: 'Alloy Design', icon: FlaskConical }, { id: 'space', label: 'Alloy Space', icon: Boxes }, { id: 'maps', label: 'Phase Maps', icon: Triangle }] },
+  { id: 'model', label: 'Model', icon: BarChart3, tabs: [
+    { id: 'descriptors', label: 'Descriptors', icon: BookOpen }, { id: 'benchmark', label: 'Benchmark', icon: BarChart3 }] },
+  { id: 'data', label: 'Data', icon: Database, tabs: [{ id: 'data', label: 'Data', icon: Database }] },
 ]
-const groupOf = tab => GROUPS.find(g => g.tabs.some(([t]) => t === tab) || g.also?.includes(tab))
+export const TABS = GROUPS.flatMap(g => g.tabs)            // one list: sub-tab bar and quick-jump palette use the same names
+const groupOf = tab => GROUPS.find(g => g.tabs.some(t => t.id === tab) || g.also?.includes(tab))
 const REPO = 'https://github.com/akhtar07/compass-explorer'
 
 export default function App() {
@@ -71,7 +63,7 @@ function Shell() {
           <a href="#/" className="flex items-center gap-2.5 shrink-0" onClick={e => { e.preventDefault(); navigate('search') }}>
             <span className="w-9 h-9 rounded-xl chip-grad grad-border flex items-center justify-center"><Compass className="text-[var(--accent)]" size={22} /></span>
             <span>
-              <span className="block font-extrabold text-lg leading-tight grad-text tracking-tight">COMPASS</span>
+              <span className="hidden min-[420px]:block font-extrabold text-lg leading-tight grad-text tracking-tight">COMPASS</span>
               <span className="hidden sm:block text-[10.5px] text-[var(--dim)] leading-tight">Alloy phase explorer · {nPairs || '…'} CALPHAD-labelled binary systems</span>
             </span>
           </a>
@@ -79,7 +71,7 @@ function Shell() {
             {GROUPS.map(g => {
               const Icon = g.icon
               return (
-                <button key={g.id} title={g.label} onClick={() => navigate(g.tabs[0][0])} className={`tab ${group?.id === g.id ? 'on' : ''}`}>
+                <button key={g.id} title={g.label} onClick={() => navigate(g.tabs[0].id)} className={`tab ${group?.id === g.id ? 'on' : ''}`}>
                   <Icon size={15} /> <span className="hidden lg:inline">{g.label}</span>
                 </button>
               )
@@ -89,7 +81,8 @@ function Shell() {
             className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--panel)] text-[var(--dim)] text-xs hover:border-[var(--border-strong)]">
             <Search size={13} /> <span className="whitespace-nowrap">Jump to…</span> <span className="kbd whitespace-nowrap">Ctrl K</span>
           </button>
-          <a href={REPO} target="_blank" rel="noreferrer" title="Source on GitHub" className="tab"><Github size={16} /></a>
+          <button onClick={() => setPalette(true)} title="Quick jump" className="tab lg:hidden"><Search size={16} /></button>
+          <a href={REPO} target="_blank" rel="noreferrer" title="Source on GitHub" className="tab !hidden sm:!inline-flex"><Github size={16} /></a>
           <button onClick={toggleTheme} title="Toggle light / dark mode" className="tab">{theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}</button>
         </div>
       </header>
@@ -102,8 +95,8 @@ function Shell() {
         ) : (
           <>
             {group && group.tabs.length > 1 && (
-              <div className="seg mb-4 text-[12.5px]" role="tablist">
-                {group.tabs.map(([t, l]) => <button key={t} role="tab" aria-selected={activeTab === t} className={activeTab === t ? 'on' : ''} onClick={() => navigate(t)}>{l}</button>)}
+              <div className="subnav mb-4" role="tablist">
+                {group.tabs.map(t => { const I = t.icon; return <button key={t.id} role="tab" aria-selected={activeTab === t.id} className={activeTab === t.id ? 'on' : ''} onClick={() => navigate(t.id)}><I size={14} />{t.label}</button> })}
               </div>
             )}
             {route.tab === 'search' && <Selector pairs={pairs} elements={elements} axes={axes} dft={dft} initialQuery={route.params.q || ''} />}

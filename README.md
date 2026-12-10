@@ -73,7 +73,7 @@ GitHub Actions builds and publishes `dist/` to GitHub Pages on every push to `ma
 
 ## Navigation
 Four top-level groups (`GROUPS` in `src/App.jsx`), each with a sub-tab bar: **Binary systems** (Search,
-Periodic table, Descriptor map, Property chart), **Multicomponent** (Alloy design, Alloy systems, Phase maps),
-**Model** (Descriptors, Benchmark, Predict your own) and **Data**. Every page keeps its own route:
+Elements, Map, Ashby, Upload), **Multicomponent** (Alloy Design, Alloy Space, Phase Maps), **Model** (Descriptors,
+Benchmark) and **Data**. Every page keeps its own route:
 `#/`, `#/search?q=Ti`, `#/table`, `#/map`, `#/ashby`, `#/descriptors`, `#/benchmark`,
 `#/upload`, `#/pair/Ag-Rh`, `#/compare/Ag-Al,Cu-Ni`, `#/maps?s=Co-Cr-Ni`. `Ctrl K` or `/` opens quick jump.
