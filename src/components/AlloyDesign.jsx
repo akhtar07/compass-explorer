@@ -6,7 +6,7 @@ import { useApp, useChartTheme, useUnassessed } from '../lib/app'
 import { CLASSES, CLASS_COLOR, CLASS_LABEL, viridis, textOn, SET_TEXT } from '../lib/util'
 import { useSolubility, pct } from './SolubilityPanel'
 import { useExpt, hbSol, hbRef } from './ExptPanel'
-import { CompositionScreen, SubsystemData, MeasuredAlloys, MetallicGlasses, parseFormula } from './Multicomponent'
+import { CompositionScreen, SubsystemData, MeasuredAlloys, MetallicGlasses, MPCompounds, parseFormula } from './Multicomponent'
 ChartJS.register(LinearScale, PointElement, Tooltip)
 
 // Alloy design: (1) solvent-centred solubility map + Darken-Gurry plot, (2) multi-element compatibility matrix.
@@ -26,7 +26,8 @@ const solT = v => (Math.log10(Math.max(v, 1e-4)) - LOGMIN) / (LOGMAX - LOGMIN)
 const solColor = v => (v == null ? null : viridis(solT(v)))
 
 export default function AlloyDesign() {
-  const [mode, setMode] = useState('map')
+  const f0 = useApp().route.params.f
+  const [mode, setMode] = useState(f0 ? 'matrix' : 'map')
   return (
     <div className="flex flex-col gap-4">
       <div className="card p-4 flex flex-wrap items-center gap-3">
@@ -41,7 +42,7 @@ export default function AlloyDesign() {
             : 'Type or build a 2 to 10 element alloy (e.g. Al0.5CoCrCuFeNi): empirical solid-solution parameters, every binary edge with its phase behaviour, solubilities and compounds, and the measured data inside the element set.'}
         </div>
       </div>
-      {mode === 'map' ? <SolventMap /> : mode === 'matrix' ? <Matrix /> : <Unassessed />}
+      {mode === 'map' ? <SolventMap /> : mode === 'matrix' ? <Matrix key={f0 || ''} f0={f0} /> : <Unassessed />}
     </div>
   )
 }
@@ -174,11 +175,11 @@ function SolventMap() {
 }
 
 // ---------------------------------------------------------------- multi-element matrix
-function Matrix() {
+function Matrix({ f0 }) {
   const { elements, pairIndex, openPair, dft } = useApp()
   const sol = useSolubility()
   const un = useUnassessed()
-  const [amt, setAmt] = useState({ Co: 1, Cr: 1, Fe: 1, Mn: 1, Ni: 1 })
+  const [amt, setAmt] = useState(() => { const c = f0 && parseFormula(f0); return c && Object.keys(c).length <= 10 ? c : { Co: 1, Cr: 1, Fe: 1, Mn: 1, Ni: 1 } })
   const els = Object.keys(amt)
   const setEls = list => setAmt(Object.fromEntries(list.map(e => [e, amt[e] ?? 1])))
   const [add, setAdd] = useState('')
@@ -279,6 +280,7 @@ function Matrix() {
           Dots: phase-behaviour classes of the binary (CALPHAD labels v2.1; on dashed cells the MAGPIE + hull prediction for unassessed systems, filled = in the conformal set at α = 0.1 with certainty, ring = uncertain). Upper triangle: solubility of the column element in the row element, Miedema equiatomic ΔH. Lower triangle: solubility of the row element in the column element, DFT-stable compounds (MP · OQMD · JARVIS) and the lowest-energy one. Binary behaviour does not determine multicomponent phase stability; it is the starting screen. Click an assessed cell for its full page.
         </div>
       </div>
+      <MPCompounds els={E} />
       <SubsystemData els={E} />
     </>
   )

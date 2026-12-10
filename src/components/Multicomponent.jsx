@@ -270,3 +270,51 @@ export function MetallicGlasses({ comp, setComp }) {
     </div>
   )
 }
+
+// ---------------------------------------------------------------- Materials Project compounds inside the element set
+// mpcomp.json (build_alloyspace.py -> verify_alloyspace.py): every MP entry of 2 to 6 elements, all among the 77, one
+// release; Ef, E_hull and the on-hull flag (E_hull = 0) are MP's own values, rounded to 4 dp.
+export const useMpComp = () => useApp().useLazy('mpcomp')
+export function MPCompounds({ els }) {
+  const D = useMpComp()
+  const [cut, setCut] = React.useState(0)
+  if (!D) return <div className="card p-4"><div className="skeleton h-24" /></div>
+  const S = new Set(els)
+  const all = D.rows.filter(r => r[2].split('-').every(e => S.has(e)))
+  const out = [...S].filter(e => !D.meta.elements.includes(e))
+  const vis = all.filter(r => (cut === 0 ? r[7] : r[4] != null && r[4] <= cut + 1e-9)).sort((a, b) => b[2].split('-').length - a[2].split('-').length || a[2].localeCompare(b[2]) || a[3] - b[3])
+  const byN = {}; vis.forEach(r => { const n = r[2].split('-').length; byN[n] = (byN[n] || 0) + 1 })
+  const exportCSV = () => {
+    const lines = all.map(r => r.map(v => (v == null ? '' : `"${String(v).replace(/"/g, '""')}"`)).join(','))
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([['material_id,formula,chemsys,Ef_eV_atom,E_hull_eV_atom,space_group,theoretical,on_hull_mp', ...lines].join('\n')], { type: 'text/csv' })); a.download = `mp_compounds_${[...S].sort().join('')}.csv`; a.click()
+  }
+  return (
+    <div className="card p-4 flex flex-col gap-2" data-testid="mp-compounds">
+      <div className="flex flex-wrap items-center gap-2">
+        <Atom size={14} className="text-[var(--accent)]" />
+        <div className="text-sm font-semibold">Computed compounds in every subsystem</div>
+        <span className="text-[11px] text-[var(--dim)]">Materials Project release {D.meta.db_version}, CC BY 4.0 · {all.length.toLocaleString()} entries with only these elements</span>
+        <div className="seg text-[11px] ml-auto">{[[0, 'on the hull'], [0.025, '≤ 25 meV/atom'], [0.05, '≤ 50 meV/atom'], [0.1, '≤ 100 meV/atom']].map(([v, l]) => <button key={v} className={cut === v ? 'on' : ''} onClick={() => setCut(v)}>{l}</button>)}</div>
+        <button className="pill" onClick={exportCSV}>CSV</button>
+      </div>
+      {out.length > 0 && <div className="text-[12px]" style={{ color: 'var(--warn,#d97706)' }}>Not covered: the download holds only the explorer's 77 elements, so no compound containing {out.join(', ')} is listed.</div>}
+      <div className="text-[12px]">{vis.length} entries{Object.keys(byN).length ? `: ${Object.entries(byN).sort((a, b) => b[0] - a[0]).map(([n, v]) => `${v} with ${n} elements`).join(', ')}` : ''}.</div>
+      {vis.length > 0 && <div className="overflow-x-auto max-h-[340px] overflow-y-auto">
+        <table className="w-full text-[11.5px]">
+          <thead className="text-[var(--dim)] sticky top-0 bg-[var(--panel)]"><tr><th className="text-left font-normal">system</th><th className="text-left font-normal">formula</th><th className="text-left font-normal">space group</th>
+            <th className="text-right font-normal">E<sub>f</sub> (eV/atom)</th><th className="text-right font-normal">E<sub>hull</sub> (meV/atom)</th><th className="text-left font-normal pl-3">entry</th></tr></thead>
+          <tbody>{vis.slice(0, 400).map(r => (
+            <tr key={r[0]} className="border-t border-[var(--border)]">
+              <td className="py-1 mono">{r[2]}</td><td className="py-1 mono">{r[1]}</td><td className="py-1 mono">{r[5] || '–'}</td>
+              <td className="py-1 mono text-right">{r[3] == null ? '–' : r[3].toFixed(3)}</td><td className="py-1 mono text-right">{r[7] ? '0 (on hull)' : (r[4] * 1000).toFixed(1)}</td>
+              <td className="py-1 pl-3 whitespace-nowrap"><a className="text-[var(--accent)]" href={`https://next-gen.materialsproject.org/materials/${r[0]}`} target="_blank" rel="noreferrer">{r[0]}</a>{r[6] && <span className="text-[10px] text-[var(--dim)]" title="MP marks this structure as theoretical (no ICSD match)"> theor.</span>}</td>
+            </tr>))}</tbody>
+        </table>
+      </div>}
+      {vis.length > 400 && <div className="text-[11px] text-[var(--dim)]">First 400 shown; the CSV has all {all.length} entries.</div>}
+      <div className="text-[11px] text-[var(--dim)] leading-relaxed">
+        These are the ordered compounds that compete with a solid solution of these elements, as computed by the Materials Project (DFT, 0 K). E<sub>hull</sub> is MP's own distance to its convex hull and "on the hull" is MP's own stability flag, neither recomputed here; a compound on the hull at 0 K can still be absent at processing temperatures, and a disordered solid solution is not an MP entry. "theor." marks structures MP flags as having no experimental (ICSD) counterpart. The binary-system pages use MP, OQMD and JARVIS together; this panel uses MP alone so that all subsystems come from one release.
+      </div>
+    </div>
+  )
+}

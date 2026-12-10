@@ -45,6 +45,7 @@ Live: https://akhtar07.github.io/compass-explorer/
 | `ashby_compounds.json` | `build_ashby_data.py` | one row per MP / JARVIS-DFT entry in the 970 systems (density, K, G, E, ν, Ef, own-DB hull), elastic admissibility filters and plausibility flags, counts in `meta.filters` |
 | `ashby_elements.json`, density / modulus / price in `elements.json`, `props` in `pairs.json` | `build_ashby_data.py` | tabulated element properties (pymatgen compilation, units converted), prices parsed from the raw wikitext of a pinned Wikipedia revision in `../data/raw/prices`; cross-check flags |
 | `dft_by_system.json` | `../build_dft_by_system.py` | per-system DFT summary; elastic reference taken from `ashby_compounds.json` (run after `build_ashby_data.py`) |
+| `alloyspace.json`, `mpcomp.json` | `../mp_harvest_multi.py 2,3,4,5,6 n2to6`, then `build_alloyspace.py` | Alloy Space tab: per element system of 3+ components, measured alloys by phase group (rule in the builder docstring), glasses, measured ΔH_f, Materials Project entries and on-hull compounds of every subsystem (one MP release, values as served) |
 | `dft_by_system.json`, `property_*.json` | earlier builders | DFT and property layers |
 
 ```bash
@@ -55,6 +56,7 @@ $PY build_notes.py
 $PY build_phase.py 32                          # needs ../referee3/grids_v21 and ../referee3/r3_labels.json (reading temperature)
 $PY build_ashby_data.py                        # needs ../data/raw (mp, jarvis, prices)
 (cd .. && $PY build_dft_by_system.py)
+$PY build_alloyspace.py                       # needs ../data/raw/mp/summary_metal_n2to6.json; after the mpea / bmg / expt builders
 $PY verify_ashby_data.py                       # independent re-derivation of every Ashby value; exits 1 on any mismatch
 for v in verify_*.py; do $PY $v 32; done        # every layer (verify_core_data.py: labels, D9-D12, sets, ladder, SHAP, reading T)
 ```

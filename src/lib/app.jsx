@@ -8,7 +8,7 @@ export const useApp = () => useContext(AppCtx)
 // ---------------- hash router ----------------
 // Routes:  #/            search (home)      #/search?q=Al-La
 //          #/table  #/map  #/ashby  #/descriptors  #/benchmark  #/upload
-//          #/pair/Ag-Al   #/compare/Ag-Al,Al-Ti
+//          #/pair/Ag-Al   #/compare/Ag-Al,Al-Ti   #/space   #/design?f=CoCrFeNi (designer preloaded)
 export function parseHash(h) {
   const s = (h || '').replace(/^#\/?/, '')
   const [pathPart, query = ''] = s.split('?')
@@ -23,6 +23,7 @@ export function toHash(tab, extra) {
   if (tab === 'pair') return `#/pair/${encodeURIComponent(extra)}`
   if (tab === 'compare') return `#/compare/${extra.map(encodeURIComponent).join(',')}`
   if (tab === 'search') return extra ? `#/search?q=${encodeURIComponent(extra)}` : '#/'
+  if (tab === 'design' && extra) return `#/design?f=${encodeURIComponent(extra)}`
   return `#/${tab}`
 }
 
