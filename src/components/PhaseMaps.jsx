@@ -176,7 +176,7 @@ function Ternary({ I, V, sys0 }) {
   const { theme, openPair, navigate, pairIndex } = useApp()
   const dark = theme !== 'light'
   const els = useMemo(() => [...new Set(Object.keys(I.sys).flatMap(s => s.split('-')))].sort(), [I])
-  const [sel, setSel] = useState(() => (sys0 && I.sys[sys0] ? sys0 : 'Co-Cr-Ni').split('-'))
+  const [sel, setSel] = useState(() => { const q = (sys0 || '').split('-'); return q.length === 3 && new Set(q).size === 3 && q.every(e => els.includes(e)) ? q : ['Co', 'Cr', 'Ni'] })
   const [T, setT] = useState(1273.15)
   const [q, setQ] = useState('')
   const sys = [...sel].sort().join('-')
@@ -194,9 +194,9 @@ function Ternary({ I, V, sys0 }) {
         <span className="text-[var(--dim)] ml-2">examples</span>
         {['Co-Cr-Ni', 'Cu-Fe-Ni', 'Al-Ni-Ti', 'Mo-Nb-W', 'Fe-Mn-Ni', 'Hf-Ti-Zr'].map(s => <button key={s} className="pill !py-0.5 text-[11px]" onClick={() => setSel(s.split('-'))}>{s.replaceAll('-', '')}</button>)}
       </div>
-      {!rec && <div className="text-[12px] text-[var(--dim)]">Not every binary edge of {sys.replaceAll('-', '')} is assessed in the 970-file set, so no extrapolation is possible. Not assessed: {edges.filter(e => !pairIndex[e]).join(', ') || 'none'}.</div>}
+      {!rec && <div className="text-[12px] text-[var(--dim)]">Not every binary edge of {sys.replaceAll('-', '')} is assessed in the 970-file set, so no extrapolation is possible. {edges.some(e => !pairIndex[e]) ? `Not assessed: ${edges.filter(e => !pairIndex[e]).join(', ')}.` : 'This system is outside the computed set.'}</div>}
       {rec && !rec.ok && <div className="flex gap-2 items-start text-[12px] rounded-lg border border-[var(--border)] p-3"><AlertTriangle size={15} className="text-[var(--warn,#d97706)] shrink-0 mt-0.5" />
-        <div>The merged database for {sys.replaceAll('-', '')} does not reproduce all of its own binary diagrams, so no section is shown. {rec.why === 'error' ? 'The merged database could not be evaluated.' : <>Mismatch: {Object.entries(rec.why).map(([e, m]) => <span key={e} className="mono"> {e} at {m.T} K, x = {m.x}: file {short(m.binary)}, merged {short(m.merged)}.</span>)}</>} The usual cause is that the binary files were assessed with different pure-element data (see "How reliable").</div></div>}
+        <div>The merged database for {sys.replaceAll('-', '')} does not reproduce all of its own binary diagrams, so no section is shown. {rec.why === 'error' ? 'The merged database could not be evaluated.' : <>Mismatch: {Object.entries(rec.why).map(([e, m]) => <span key={e} className="mono"> {m.dGM != null ? `${e}: same phases, Gibbs energy differs by up to ${m.dGM} J/mol.` : `${e} at ${m.T} K, x = ${m.x}: file ${short(m.binary)}, merged ${short(m.merged)}.`}</span>)}</>} {{ minority_unary: 'Cause: a binary file on a failing edge was assessed with different pure-element data than the version shared by most files.', foreign_phase: 'Cause: a phase from another binary file appears on a failing edge.' }[rec.cause] || ''} (See "How reliable".)</div></div>}
       {rec?.ok && <div className="flex flex-wrap gap-4 items-start">
         <div className="flex flex-col gap-2">
           <div className="seg text-[11.5px] self-start">{TS.map(t => <button key={t} className={T === t ? 'on' : ''} onClick={() => setT(t)}>{C(t)} °C</button>)}</div>
@@ -224,8 +224,11 @@ function Ternary({ I, V, sys0 }) {
 }
 
 // ------------------------------------------------------------------ 4-6 elements
-const PHC = { FCC: '#3b82f6', BCC: '#f59e0b', HCP: '#8b5cf6', LIQUID: '#06b6d4' }
-const IMC = ['#e11d48', '#be185d', '#9f1239', '#f43f5e', '#fb7185', '#881337']
+// categorical slots (dataviz reference palette, fixed order); each chart takes slots 1..k in its own stacking order, so every
+// chart is a prefix of the validated sequence (all prefixes pass validate_palette.js in both modes). Solutions stack first.
+const SLOTS = { light: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'],
+  dark: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'] }
+const SOLORD = ['FCC', 'BCC', 'HCP', 'LIQUID']
 const unrle = a => { const o = []; for (let i = 0; i < a.length; i += 2) for (let r = 0; r < a[i + 1]; r++) o.push(a[i]); return o }
 function useMultiGrid(sys) {
   const [g, setG] = useState(null)
@@ -239,16 +242,15 @@ function useMultiGrid(sys) {
 function scanStats(r, M) {
   // single solid-solution window: temperatures where the only phase is one FCC / BCC / HCP; solidus: first T with liquid
   const T = M.meta.T, sets = M.sets
-  const one = r.k.map(k => SOLN.has(sets[k]))
+  // window = longest run of consecutive temperatures with one and the same solution (computed in build_multicomp_site.py)
   const liq = r.k.findIndex(k => sets[k].split('+').some(p => base(p) === 'LIQUID'))
-  let lo = null, hi = null
-  one.forEach((v, i) => { if (v) { if (lo == null) lo = T[i]; hi = T[i] } })
   const at = t => sets[r.k[T.indexOf(t)]]
-  return { ss: lo == null ? null : [lo, hi], ssPh: lo == null ? null : sets[r.k[T.indexOf(lo)]], sol: liq < 0 ? null : T[liq], at1300: at(1300), nIM: r.k.filter(k => sets[k].split('+').some(p => !SOLN.has(base(p)) && base(p) !== 'LIQUID')).length }
+  return { ss: r.ss ? [r.ss[0], r.ss[1]] : null, ssPh: r.ss ? r.ss[2] : null, ssSplit: !!r.ss_split, sol: liq < 0 ? null : T[liq], at1300: at(1300), nIM: r.k.filter(k => sets[k] && sets[k].split('+').some(p => !SOLN.has(base(p)) && base(p) !== 'LIQUID')).length }
 }
 
 function Population({ P }) {
-  const C4 = [['single SS', 'single solid solution', '#3b82f6'], ['multi SS', 'two or more solid solutions', '#93c5fd'], ['compound', 'compound present', '#e11d48'], ['liquid', 'liquid present', '#06b6d4']]
+  const { theme } = useApp(); const sl = SLOTS[theme !== 'light' ? 'dark' : 'light']
+  const C4 = [['single SS', 'single solid solution', sl[0]], ['multi SS', 'two or more solid solutions', sl[1]], ['compound', 'compound present', sl[2]], ['liquid', 'liquid present', sl[3]], ['no result', 'no converged result', '#9ca3af']]
   const Ts = [['T_s', 'just below the first liquid'], ['900K', 'at 627 °C']]
   return <div className="flex flex-wrap gap-6 items-start text-[11.5px]">
     {Ts.map(([k, l]) => <div key={k} className="flex flex-col gap-1 min-w-[300px]">
@@ -282,20 +284,20 @@ function Multi({ M, V }) {
     if (!cur) return null
     const T = M.meta.T, names = {}
     cur.k.forEach((k, i) => M.sets[k].split('+').map(base).forEach((p, j) => { names[p] = Math.max(names[p] || 0, cur.f[i][j] ?? 0) }))
-    const order = Object.keys(names).sort((a, b) => (PHC[a] ? 0 : 1) - (PHC[b] ? 0 : 1) || names[b] - names[a])
+    const rk = p => SOLORD.includes(p) ? SOLORD.indexOf(p) : 9
+    const order = Object.keys(names).sort((a, b) => rk(a) - rk(b) || names[b] - names[a] || a.localeCompare(b))
     const main = order.slice(0, 8), rest = order.slice(8)
-    let im = 0
-    const ds = [...main, ...(rest.length ? ['other'] : [])].map(p => {
-      const col = p === 'other' ? '#9ca3af' : PHC[p] || IMC[im++ % IMC.length]
-      return { label: p === 'other' ? `other (${rest.length})` : short(p), fill: true, backgroundColor: col + 'cc', borderColor: col, borderWidth: 1.5, pointRadius: 0, tension: 0,
-        data: T.map((t, i) => { const ph = M.sets[cur.k[i]].split('+').map(base); const sum = q => ph.reduce((s, x, j) => s + (q.includes(x) ? cur.f[i][j] : 0), 0); return { x: t - 273.15, y: sum(p === 'other' ? rest : [p]) } }) }
+    const ds = [...main, ...(rest.length ? ['other'] : [])].map((p, i) => {
+      const col = p === 'other' ? '#9ca3af' : SLOTS[dark ? 'dark' : 'light'][i]
+      return { label: p === 'other' ? `other (${rest.length})` : short(p), fill: true, backgroundColor: col, borderColor: dark ? '#0b1020' : '#ffffff', borderWidth: 2, pointRadius: 0, tension: 0,
+        data: T.map((t, i) => { if (!M.sets[cur.k[i]]) return { x: t - 273.15, y: null }; const ph = M.sets[cur.k[i]].split('+').map(base); const sum = q => ph.reduce((s, x, j) => s + (q.includes(x) ? cur.f[i][j] : 0), 0); return { x: t - 273.15, y: sum(p === 'other' ? rest : [p]) } }) }
     })
     return { datasets: ds }
-  }, [cur, M])
+  }, [cur, M, dark])
   const ink = dark ? '#9aa3bd' : '#51607c'
   const exportCSV = () => {
-    const head = ['system', 'n', 'tier', 'gate_pass', 'single_solid_solution_from_C', 'single_solid_solution_to_C', 'single_phase', 'first_liquid_C', 'phases_at_1027C']
-    const lines = vis.map(r => [r.key, r.E.length, r.tier, r.ok, r.ss ? r.ss[0] - 273.15 : '', r.ss ? r.ss[1] - 273.15 : '', r.ssPh || '', r.sol ? r.sol - 273.15 : '', r.at1300 || ''].join(','))
+    const head = ['system', 'n', 'tier', 'gate_pass', 'single_solid_solution_from_C', 'single_solid_solution_to_C', 'single_phase', 'single_ss_also_outside_window', 'first_liquid_C', 'phases_at_1027C']
+    const lines = vis.map(r => [r.key, r.E.length, r.tier, r.ok, r.ss ? r.ss[0] - 273.15 : '', r.ss ? r.ss[1] - 273.15 : '', r.ssPh || '', r.ssSplit ? 1 : 0, r.sol ? r.sol - 273.15 : '', r.at1300 || 'no result'].join(','))
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([[head.join(','), ...lines].join('\n')], { type: 'text/csv' })); a.download = `equiatomic_scans_${pick.join('') || 'all'}.csv`; a.click()
   }
   return (
@@ -321,9 +323,9 @@ function Multi({ M, V }) {
             <thead className="text-[var(--dim)]"><tr><th className="text-left font-normal">alloy</th><th className="text-left font-normal">tier</th><th className="text-left font-normal pl-2">single solid solution</th><th className="text-right font-normal">first liquid</th><th className="text-left font-normal pl-3">phases at 1027 °C</th></tr></thead>
             <tbody>{ok.slice(0, lim).map(r => <tr key={r.key} onClick={() => setSel(r.key)} className={`border-t border-[var(--border)] cursor-pointer hover:bg-[var(--panel2)] ${sel === r.key ? 'bg-[var(--panel2)]' : ''}`}>
               <td className="py-1 mono font-semibold">{r.E.join('')}</td><td className="mono">{r.tier}</td>
-              <td className="pl-2 mono">{r.ss ? <>{r.ssPh} {r.ss[0] === M.meta.T[0] ? '≤ ' : ''}{Math.round(r.ss[0] - 273.15)}–{Math.round(r.ss[1] - 273.15)} °C</> : <span className="text-[var(--faint)]">none</span>}</td>
+              <td className="pl-2 mono">{r.ss ? <>{r.ssPh} {r.ss[0] === M.meta.T[0] ? '≤ ' : ''}{Math.round(r.ss[0] - 273.15)}–{Math.round(r.ss[1] - 273.15)} °C{r.ssSplit ? <span title="single solid solution also at temperatures outside this window (interrupted by other phases)"> +</span> : null}</> : <span className="text-[var(--faint)]">none</span>}</td>
               <td className="mono text-right" title={r.sol && r.sol < 900 ? 'liquid below 627 °C: the extrapolated liquid of strongly bonding systems (Ni, Zr, Hf, Al, Cu) is probably over-stabilised here; real alloys form ternary compounds or glasses' : ''}>{r.sol ? `${Math.round(r.sol - 273.15)} °C` : '> 2327 °C'}{r.sol && r.sol < 900 && <span className="text-[var(--warn,#d97706)]"> ⚠</span>}</td>
-              <td className="pl-3 text-[11px]">{short(r.at1300 || '')}</td></tr>)}</tbody>
+              <td className="pl-3 text-[11px]">{r.at1300 ? short(r.at1300) : <span className="text-[var(--faint)]">no result</span>}</td></tr>)}</tbody>
           </table>
           {ok.length > lim && <button className="pill self-start" onClick={() => setLim(lim + 200)}>show 200 more</button>}
         </div>
@@ -335,7 +337,7 @@ function Multi({ M, V }) {
               scales: { x: { type: 'linear', min: Math.round(M.meta.T[0] - 273.15), max: Math.round(M.meta.T[M.meta.T.length - 1] - 273.15), title: { display: true, text: 'T (°C)', color: ink }, ticks: { color: ink }, grid: { color: dark ? '#1f2740' : '#eef0f4' } },
                 y: { stacked: true, min: 0, max: 100, title: { display: true, text: 'phase fraction (% of atoms)', color: ink }, ticks: { color: ink }, grid: { color: dark ? '#1f2740' : '#eef0f4' } } },
               plugins: { legend: { position: 'bottom', labels: { color: ink, boxWidth: 10, font: { size: 10.5 } } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y.toFixed(0)}%` } } } }} /></div>
-            <div className="text-[11px] text-[var(--dim)] leading-relaxed">Fractions are summed per phase name; ordered phases are marked ′. {cur.mp > 0 ? `Materials Project reports ${cur.mp} stable compound(s) with three or more of these elements, which this map cannot contain.` : ''}</div>
+            <div className="text-[11px] text-[var(--dim)] leading-relaxed">Fractions are summed per phase name; ordered phases are marked ′. {cur.k.filter(k => !M.sets[k]).length ? `${cur.k.filter(k => !M.sets[k]).length} temperature(s) without a converged equilibrium are left blank. ` : ''}{cur.mp > 0 ? `Materials Project reports ${cur.mp} stable compound(s) with three or more of these elements, which this map cannot contain.` : ''}</div>
             <button className="pill self-start text-[11px]" onClick={() => navigate('design', cur.E.join(''))}>open in Alloy Design <ArrowRight size={10} /></button>
           </> : <div className="text-[12px] text-[var(--dim)] card p-4">Click an alloy to see its phase fractions from {Math.round(M.meta.T[0] - 273.15)} to {Math.round(M.meta.T[M.meta.T.length - 1] - 273.15)} °C.</div>}
         </div>
@@ -345,51 +347,60 @@ function Multi({ M, V }) {
 }
 
 // ------------------------------------------------------------------ reliability
-const NCOL = { 2: '#64748b', 3: '#3b82f6', 4: '#f59e0b', 5: '#e11d48', 6: '#8b5cf6', 7: '#14b8a6' }
+// number of elements is ordinal: one-hue ramp (validated --ordinal per mode) plus a marker shape per step
+const NRAMP = { light: ['#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e'], dark: ['#0f4a96', '#2370cd', '#519ced', '#84b9f3', '#cce3fd'] }
+const NSHAPE = [['circle', 0], ['triangle', 0], ['rect', 0], ['rectRot', 0], ['triangle', 180]]   // filled shapes only (star/cross are stroke-only)
 function Liquidus({ V }) {
   const { theme } = useApp(); const dark = theme !== 'light'; const ink = dark ? '#9aa3bd' : '#51607c'
   const L = V.liquidus, a = L.primary.n3plus, b = L.primary.n2
   const rows = V.liquidus_rows.filter(r => !r.fb)
-  const ns = [...new Set(rows.map(r => r.n))].sort()
+  const ns = [...new Set(rows.map(r => Math.min(r.n, 6)))].sort()
   const lo = 500, hi = 2300
   const data = { datasets: [
-    { type: 'line', label: 'calculated = measured', data: [{ x: lo, y: lo }, { x: hi, y: hi }], borderColor: ink, borderDash: [4, 4], borderWidth: 1, pointRadius: 0 },
-    ...ns.map(n => ({ label: `${n} elements`, data: rows.filter(r => r.n === n).map(r => ({ x: r.meas, y: r.calc, r })), backgroundColor: NCOL[Math.min(n, 7)] + 'cc', borderColor: dark ? '#0b1020' : '#ffffff', borderWidth: 1, pointRadius: 3.5, pointHoverRadius: 6 })) ] }
+    { type: 'line', label: 'calculated = measured', data: [{ x: lo, y: lo }, { x: hi, y: hi }], borderColor: ink, borderDash: [4, 4], borderWidth: 1, pointRadius: 0, pointStyle: 'line' },
+    ...ns.map(n => ({ label: n >= 6 ? '6+ elements' : `${n} elements`, data: rows.filter(r => Math.min(r.n, 6) === n).map(r => ({ x: r.meas, y: r.calc, r })), backgroundColor: NRAMP[dark ? 'dark' : 'light'][n - 2], pointStyle: NSHAPE[n - 2][0], pointRotation: NSHAPE[n - 2][1], borderColor: dark ? '#0b1020' : '#ffffff', borderWidth: 1, pointRadius: 4, pointHoverRadius: 7 })) ] }
   const fmtK = v => `${Math.round(v[0])} K (${Math.round(v[1])}–${Math.round(v[2])})`
   return <div className="flex flex-wrap gap-4 items-start">
     <div style={{ width: 420, height: 380 }}><Scatter data={data} options={{ animation: false, maintainAspectRatio: false,
       scales: { x: { min: lo, max: hi, title: { display: true, text: 'measured liquidus (K)', color: ink }, ticks: { color: ink }, grid: { color: dark ? '#1f2740' : '#eef0f4' } },
         y: { min: lo, max: hi, title: { display: true, text: 'binary-only CALPHAD liquidus (K)', color: ink }, ticks: { color: ink }, grid: { color: dark ? '#1f2740' : '#eef0f4' } } },
-      plugins: { legend: { position: 'bottom', labels: { color: ink, boxWidth: 10, font: { size: 10.5 } } },
+      plugins: { legend: { position: 'bottom', labels: { color: ink, boxWidth: 10, usePointStyle: true, font: { size: 10.5 } } },
         tooltip: { callbacks: { label: c => c.raw.r ? `${c.raw.r.sys}: measured ${Math.round(c.raw.r.meas)} K, calculated ${Math.round(c.raw.r.calc)} K${c.raw.r.flag ? ' (dataset flags Tg or Tx ≥ Tl)' : ''}` : '' } } } }} /></div>
     <div className="flex-1 min-w-[280px] text-[12px] leading-relaxed">
-      <b>Liquidus against measured metallic glasses.</b> The liquid is where binary-only extrapolation is most trustworthy, and the glass datasets (Afflerbach et al. 2022, Morgan et al. 2021) report measured liquidus temperatures. For {a.n} compositions of 3 to 7 elements in {a.n_systems} systems (protocol fixed before computing), the calculated liquidus is off by <b>{fmtK(a.mae)}</b> on average (mean absolute error), with no significant bias ({fmtK(a.bias)}) and rank correlation {a.rho[0].toFixed(2)}. A melting-point average of the elements is off by {fmtK(a.rom_mae)}. The error grows with the number of elements ({Object.entries(L.primary.by_n).filter(([, v]) => v.mae).map(([n, v]) => `${n}: ${Math.round(v.mae[0])} K`).join(', ')}). Binary alloys ({b.n}, where the result is the assessed file itself): {fmtK(b.mae)}.
-      <div className="text-[11px] text-[var(--dim)] mt-1">{L.outliers_high.n} compositions are calculated more than {L.outliers_high.threshold_K} K too high: {L.outliers_high.n_with_Cu} of them contain Cu and {L.outliers_high.n_with_Nb_Si_Hf} contain Nb, Si or Hf (against {Math.round(100 * L.outliers_high.share_Cu_all)}% and {Math.round(100 * L.outliers_high.share_Nb_Si_Hf_all)}% of all compositions), where a solid of the extrapolation survives that ternary interactions would destabilise. {L.missing['gate failed'] || 0} systems fail the edge check and are not scored.</div>
+      <b>Liquidus against measured metallic glasses.</b> The glass datasets (Afflerbach et al. 2022, Morgan et al. 2021) report measured liquidus temperatures. For {a.n} compositions of 3 to {Math.max(...rows.map(r => r.n))} elements in {a.n_systems} systems (protocol fixed before computing), the calculated liquidus is off by <b>{fmtK(a.mae)}</b> on average (mean absolute error), {a.bias[1] > 0 || a.bias[2] < 0 ? 'with a mean bias of' : 'with no significant bias'} ({fmtK(a.bias)}) and rank correlation {a.rho[0].toFixed(2)}. A melting-point average of the elements is off by {fmtK(a.rom_mae)}. The error grows with the number of elements ({Object.entries(L.primary.by_n).filter(([, v]) => v.mae).map(([n, v]) => `${n}: ${Math.round(v.mae[0])} K`).join(', ')}). Binary alloys ({b.n}, where the result is the assessed file itself): {fmtK(b.mae)}.
+      <div className="text-[11px] text-[var(--dim)] mt-1">{L.outliers_high.n} compositions are calculated more than {L.outliers_high.threshold_K} K too high: {L.outliers_high.n_with_Cu} of them contain Cu and {L.outliers_high.n_with_Nb_Si_Hf} contain Nb, Si or Hf (against {Math.round(100 * L.outliers_high.share_Cu_all)}% and {Math.round(100 * L.outliers_high.share_Nb_Si_Hf_all)}% of all compositions). Calculated too high means the extrapolated solids are too stable against the liquid; deep eutectics of glass formers often rely on ternary liquid interactions that a binary-only model lacks. {L.missing['gate failed'] || 0} systems fail the edge check and are not scored.</div>
     </div>
   </div>
 }
 
+const GRP = { FCC: 'FCC', BCC: 'BCC', FB: 'FCC+BCC', IM: 'intermetallic', O: 'other', L: 'liquid' }
+const sgn = v => { const r = Math.round(100 * v); return r > 0 ? `+${r}` : r < 0 ? `−${-r}` : '0' }
+const dpp = d => d == null ? '' : `${sgn(d[0])} (${sgn(d[1])} to ${sgn(d[2])})`
+const verdict = (d, rule) => d == null ? '' : d[1] > 0 ? 'CALPHAD better' : d[2] < 0 ? `${rule} better` : 'no significant difference'
+
 function Reliability({ V, I, M }) {
-  const p = V.preregistered, h = V.posthoc, A = h.all, R = h.relaxed_B2_as_BCC_gaps_merged
+  const h = V.posthoc, A = h.all, R = h.relaxed_B2_as_BCC_gaps_merged, C = V.census, F = h.false_IM, X = h.missed_IM
   const nT = Object.keys(I.sys).length, nTok = Object.values(I.sys).filter(r => r.ok).length
-  const row = (l, a, b, note) => <tr className="border-t border-[var(--border)]"><td className="py-1 pr-3">{l}</td><td className="mono text-right pr-3">{a}</td><td className="mono text-right pr-3">{b}</td><td className="text-[11px] text-[var(--dim)]">{note}</td></tr>
+  const row = (l, when, a, b, d, rule, note) => <tr className="border-t border-[var(--border)]"><td className="py-1 pr-3">{l}</td><td className="text-[11px] text-[var(--dim)] pr-3 whitespace-nowrap">{when}</td><td className="mono text-right pr-3">{a}</td><td className="mono text-right pr-3">{b}</td><td className="mono text-right pr-3 whitespace-nowrap">{dpp(d)}</td><td className="text-[11px] text-[var(--dim)]">{[verdict(d, rule), note].filter(Boolean).join('; ')}</td></tr>
+  const tierRow = (k, l) => row(l, 'post hoc', pct(h.by_tier[k].exact), pct(h.by_tier[k].majority_exact), h.by_tier[k]['diff:exact-majority_exact'], 'guess', `n = ${h.by_tier[k].n}`)
+  const list = xs => xs.map(([g, n]) => `${GRP[g] || g} ${n}`).join(', ')
   return (
     <div className="flex flex-col gap-3 text-[12.5px] leading-relaxed max-w-5xl">
       <div><b>What these maps are.</b> Every binary assessment in the explorer's 970-file set (Hallstedt 2025 SGTE collection) is merged into one database per system: the liquid, FCC, BCC and HCP solutions are combined with Muggianu-type Redlich-Kister sums, each binary's compounds and ordered phases are kept (without solubility for a third element), and the pure-element data come from the version most files share. Nothing ternary is added: <b>no ternary interaction parameters, no ternary compounds</b>. Commercial databases (TCHEA, PanHEA) add assessed ternaries; this is the binary-only baseline that the literature (Gorsse and Senkov 2018) shows works best for alloys whose binaries are simple solid solutions.</div>
-      <div><b>Consistency check.</b> A system is shown only if its merged database reproduces every one of its own binary diagrams (phase set at 39 compositions × 6 temperatures, and molar Gibbs energy within 1 J/mol). {nTok.toLocaleString()} of {nT.toLocaleString()} ternaries and {M.meta.n_ok.toLocaleString()} of {M.meta.n.toLocaleString()} equiatomic 4–6 element systems pass. Most failures come from binary files assessed with different pure-element data (for example the Cr-Nb file); where a system's own binary data make all edges consistent, those are used and the page says so.</div>
-      <div><b>Test against measured alloys</b> ({p.all.n} cases in {A.n_systems} systems; Borg et al. 2020, Machaka et al. 2021; protocol fixed before scoring). Predicted phase group at the reported anneal or homogenisation temperature, otherwise at the highest temperature without liquid. 95% intervals resample whole alloy systems.</div>
-      <table className="text-[12px]"><thead className="text-[var(--dim)]"><tr><th className="text-left font-normal">measure</th><th className="text-right font-normal pr-3">binary-only CALPHAD</th><th className="text-right font-normal pr-3">simple rule</th><th /></tr></thead><tbody>
-        {row('exact phase group (FCC / BCC / FCC+BCC / intermetallic / other)', pct(A.exact), pct(A.majority_exact), 'rule: always the most common group')}
-        {row('solid solution vs intermetallic', pct(A.cal_ss_vs_im_on_yz_units), pct(A.yz_ss_vs_im), 'rule: Yang and Zhang (Ω ≥ 1.1, δ ≤ 6.6%); a tie')}
-        {row('intermetallic found when one was measured (recall)', pct(A.im_recall), '', 'misses mostly ternary or B2 / Laves / σ phases with third elements')}
-        {row('FCC / BCC / FCC+BCC, all measured solid solutions', pct(A.struct_all_meas_ss_cal), pct(A.struct_all_meas_ss_vec), 'rule: VEC (≥ 8 FCC, < 6.87 BCC); VEC is better')}
-        {row('tier A systems (simple binaries)', pct(h.by_tier.A.exact), pct(h.by_tier.A.majority_exact), `n = ${h.by_tier.A.n}; rule: always "intermetallic", the overall most common group`)}
-        {row('tier B', pct(h.by_tier.B.exact), pct(h.by_tier.B.majority_exact), `n = ${h.by_tier.B.n}`)}
-        {row('tier C (higher-order compound known)', pct(h.by_tier.C.exact), pct(h.by_tier.C.majority_exact), `n = ${h.by_tier.C.n}; no better than guessing`)}
-        {row('exact, B2 counted as BCC and miscibility gaps merged', pct(R.exact), pct(R.majority_exact), 'labelling-convention sensitivity (post hoc)')}
-      </tbody></table>
+      <div><b>Consistency check.</b> A system is shown only if its merged database reproduces every one of its own binary diagrams (phase set at 39 compositions × 6 temperatures, and molar Gibbs energy within 1 J/mol). {nTok.toLocaleString()} of {nT.toLocaleString()} ternaries and {M.meta.n_ok.toLocaleString()} of {M.meta.n.toLocaleString()} equiatomic 4–6 element systems pass. Of the {(C.n - C.n_pass).toLocaleString()} failing ternaries, {C.causes.minority_unary} fail on an edge whose binary file was assessed with different pure-element data than the shared choice, {C.causes.foreign_phase} because a phase of one file appears on another edge, and {C.causes.error} could not be evaluated; the other {C.causes.other} differ in phase set ({C.other_split.phase_set}) or only in Gibbs energy ({C.other_split.energy_only}). Where a system's own binary data make all edges consistent, those are used and the page says so.</div>
+      <div><b>Test against measured alloys</b> ({A.n} cases in {A.n_systems} systems; Borg et al. 2020, Machaka et al. 2021). Predicted phase group at the reported anneal or homogenisation temperature, otherwise at the highest temperature without liquid. The scoring protocol and the first three measures were fixed before scoring; rows marked post hoc were added after seeing the results. 95% intervals (all computed afterwards) resample whole alloy systems; the difference column is CALPHAD minus the rule in percentage points, paired on the same alloys.</div>
+      <div className="overflow-x-auto"><table className="text-[12px]"><thead className="text-[var(--dim)]"><tr><th className="text-left font-normal">measure</th><th className="text-left font-normal pr-3">fixed</th><th className="text-right font-normal pr-3">binary-only CALPHAD</th><th className="text-right font-normal pr-3">simple rule</th><th className="text-right font-normal pr-3">difference</th><th /></tr></thead><tbody>
+        {row('exact phase group (FCC / BCC / FCC+BCC / intermetallic / other)', 'before', pct(A.exact), pct(A.majority_exact), A['diff:exact-majority_exact'], 'guess', `rule: always "${GRP[V.preregistered.baselines.majority_class]}", the most common group`)}
+        {row('solid solution vs intermetallic', 'before', pct(A.cal_ss_vs_im_on_yz_units), pct(A.yz_ss_vs_im), A['diff:cal_ss_vs_im_on_yz_units-yz_ss_vs_im'], 'Yang-Zhang', 'rule: Yang and Zhang (Ω ≥ 1.1, δ ≤ 6.6%)')}
+        {row('intermetallic found when one was measured (recall)', 'before', pct(A.im_recall), '', null, '', `the ${X.n} missed are predicted as ${list(X.predicted_as)}`)}
+        {row('FCC / BCC / FCC+BCC, all measured solid solutions', 'post hoc', pct(A.struct_all_meas_ss_cal), pct(A.struct_all_meas_ss_vec), A['diff:struct_all_meas_ss_cal-struct_all_meas_ss_vec'], 'VEC', 'rule: VEC (≥ 8 FCC, < 6.87 BCC)')}
+        {tierRow('A', 'tier A systems (no intermetallic binary)')}
+        {tierRow('B', 'tier B')}
+        {tierRow('C', 'tier C (higher-order compound known)')}
+        {row('exact, B2 counted as BCC and miscibility gaps merged', 'post hoc', pct(R.exact), pct(R.majority_exact), R['diff:exact-majority_exact'], 'guess', 'labelling-convention sensitivity')}
+      </tbody></table></div>
       <Liquidus V={V} />
-      <div className="text-[11.5px] text-[var(--dim)]">Best possible exact score: {Math.round(100 * h.ceiling_exact)}% (the same composition is reported with different phases in different papers). Most wrong "intermetallic" calls are B2 order from the Al-Ni and Al-Fe binaries in AlCoCrFeNi-type alloys reported as BCC. Use the maps as a physically consistent first look, most trustworthy in tier A, and check tier C systems against ternary assessments or experiments.</div>
+      <div className="text-[11.5px] text-[var(--dim)]">Best possible exact score: {Math.round(100 * h.ceiling_exact)}% (the same composition is reported with different phases in different papers). Of the {F.n} wrong "intermetallic" calls, {F.n_with_B2_order} contain B2 order, and the binaries contributing most of the wrong compounds are {F.by_source_binary.slice(0, 2).map(x => x[0]).join(' and ')}; those alloys were measured as {list(F.by_measured)}. Use the maps as a physically consistent first look, most trustworthy in tier A, and check tier C systems against ternary assessments or experiments.</div>
     </div>
   )
 }

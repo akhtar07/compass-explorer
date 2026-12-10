@@ -57,6 +57,7 @@ for d in ('terngrid', 'multigrid'): shutil.rmtree(f'{PUB}/{d}', ignore_errors=Tr
 os.makedirs(f'{PUB}/terngrid', exist_ok=True)
 N = 40; GRID = [(i, j) for i in range(N + 1) for j in range(N + 1) if i + j <= N]
 tidx = {}; nfiles = 0
+CEN0 = json.load(open(f'{MC}/out/ternary_census.json')); assert CEN0['source'].endswith('final/ternary_fb'), 'stale census'
 meas3 = collections.defaultdict(list)
 for r in MEAS:
     if len(r['c']) == 3: meas3['-'.join(sorted(r['c']))].append(dict(c=[round(r['c'][e], 4) for e in sorted(r['c'])], g=pgroup(r), s=r['s'], doi=r.get('doi')))
@@ -67,8 +68,10 @@ for f in sorted(glob.glob(f'{TERN}/*.json')):
     rec = dict(ok=bool(ok), tier=tier(E), simple=simple(E), mp=len(mp), meas=len(meas3.get(s, [])))
     if g.get('unary_override'): rec['ov'] = g['unary_override']
     if not ok:
+        rec['cause'] = CEN0['per_system'][s]                     # failure census class (mc_ternary_census.py)
         rec['why'] = ('error' if (g.get('error') or 'error' in d) else
-                      {e: v['first_mismatch'] for e, v in g.get('edges', {}).items() if v['phase_set_match'] < 1 or v['max_dGM'] >= 1})
+                      {e: (v['first_mismatch'] if v['first_mismatch'] is not None else dict(dGM=round(v['max_dGM'], 1)))
+                       for e, v in g.get('edges', {}).items() if v['phase_set_match'] < 1 or v['max_dGM'] >= 1})
     if ok:
         assert len(d['grid']) == len(GRID), s
         for (b, c), (i, j) in zip(d['grid'], GRID): assert abs(b - i / N) < 2e-3 and abs(c - j / N) < 2e-3, s
@@ -111,6 +114,16 @@ for b, f in sorted(mfiles.items()):
             nf = sorted(((p if nv == 1 else f'{p}*{nv}'), fr) for p, (fr, nv) in r['ph'].items())   # name, fraction; same order as the set
             rec['k'].append(sid('+'.join(n for n, _ in nf))); rec['f'].append([round(100 * fr) for _, fr in nf])
         json.dump(dict(s=s, k=rec['k'], f=rec.pop('f')), open(f'{PUB}/multigrid/{s}.json', 'w'), separators=(',', ':'))
+        # single-solid-solution window: the longest run of consecutive temperatures whose whole set is one and the same
+        # FCC / BCC / HCP solution (ties: the lower-temperature run); [T_lo, T_hi, phase] in K, absent if none
+        best = None; i = 0
+        for k, grp in itertools.groupby(rec['k']):
+            n = len(list(grp))
+            if sets[k] in SOL and (best is None or n > best[1] - best[0] + 1): best = (i, i + n - 1, sets[k])
+            i += n
+        if best: rec['ss'] = [T0[best[0]], T0[best[1]], best[2]]
+        nsol = [sets[k] for k in rec['k'] if sets[k] in SOL]
+        if nsol and (len(nsol) != (best[1] - best[0] + 1)): rec['ss_split'] = True   # single-SS temperatures outside the window exist
         kk = []
         for k, grp in itertools.groupby(rec['k']): kk += [k, len(list(grp))]
         rec['k'] = kk                                            # run-length: [set, run, set, run, ...] over meta.T
@@ -121,6 +134,11 @@ json.dump(dict(meta=dict(built=datetime.date.today().isoformat(), T=T0, palette=
 print('multi', len(msys), 'ok', sum(r['ok'] for r in msys.values()), 'sets', len(sets))
 
 # ---------------------------------------------------------------- validation
+CEN = json.load(open(f'{MC}/out/ternary_census.json')); assert CEN['source'].endswith('final/ternary_fb') and CEN['n'] == len(tidx), 'stale census'
+def dirsum(d):   # md5 of the files' bytes concatenated in sorted-name order (= LC_ALL=C cat d/*.json | md5sum), and the count
+    import hashlib; h = hashlib.md5(); fs = sorted(glob.glob(f'{d}/*.json'))
+    for f in fs: h.update(open(f, 'rb').read())
+    return dict(n=len(fs), md5=h.hexdigest())
 V = json.load(open(f'{MC}/out/validation.json')); A = json.load(open(f'{MC}/out/analysis.json')); LQ = json.load(open(f'{MC}/out/liquidus_score.json'))
 P = V['primary_th0.02']
 rows = [dict(sys=r['system'], c=r['comp'], meas=r['meas'], pred=r['pred'], T=r['T'], rule=r['rule'], tier=tier(sorted(r['comp']))) for r in V['rows_primary']]
@@ -129,6 +147,8 @@ json.dump(dict(meta=dict(built=datetime.date.today().isoformat(), protocol='mult
                preregistered={k: P[k] for k in ('all', 'simple_edges', 'with_intermetallic_edges', 'baselines')},
                posthoc={k: A[k] for k in ('all', 'by_tier', 'relaxed_B2_as_BCC_gaps_merged', 'ceiling_exact', 'false_IM', 'missed_IM', 'by_rule')},
                population=json.load(open(f'{MC}/out/screen_summary.json')),
+               census={k: CEN[k] for k in ('source', 'n', 'n_pass', 'causes', 'other_split')},
+               runs={k: dirsum(f'{MC}/out/final/{k}') for k in ('ternary_fb', 'multi_fb')},
                liquidus={k: LQ[k] for k in ('n_systems', 'n_systems_pass_global', 'n_systems_pass_fallback', 'missing', 'primary', 'posthoc_without_flagged_Tl', 'with_fallback', 'outliers_high')},
                liquidus_rows=[dict(sys=r['sys'], n=r['n'], calc=r['calc'], meas=round(r['meas'], 1), rom=round(r['rom'], 1), fb=r['unary'] != 'global', flag=r['flag']) for r in LQ['rows']],
                rows=rows), open(f'{PUB}/data/mcvalid.json', 'w'), separators=(',', ':'), default=list)

@@ -89,7 +89,7 @@ export default function DataPage() {
           <thead className="text-[var(--dim)]"><tr><th className="text-left font-normal py-1">file</th><th className="text-left font-normal">contents</th><th className="text-left font-normal">made by</th><th className="text-left font-normal">sources</th></tr></thead>
           <tbody>{FILES.map(([f, c, by, src]) => (
             <tr key={f} className="border-t border-[var(--border)] align-top">
-              <td className="py-1.5 pr-3 mono whitespace-nowrap">{f.includes('<') ? f : <a className="inline-flex items-center gap-1 text-[var(--accent)]" href={`./data/${f}`} download><Download size={11} />{f}</a>}</td>
+              <td className="py-1.5 pr-3 mono whitespace-nowrap">{f.split(', ').map((x, i) => <React.Fragment key={x}>{i > 0 && ', '}{x.includes('<') ? x : <a className="inline-flex items-center gap-1 text-[var(--accent)]" href={`./data/${x}`} download><Download size={11} />{x}</a>}</React.Fragment>)}</td>
               <td className="py-1.5 pr-3">{typeof c === 'function' ? c({ ex, mp, bg, as, nPairs: pairs.length, un }) : c}</td><td className="py-1.5 pr-3 mono text-[11px]">{by}</td>
               <td className="py-1.5 text-[11px]">{src.map(s => SRC[s][0]).join('; ')}</td>
             </tr>))}
