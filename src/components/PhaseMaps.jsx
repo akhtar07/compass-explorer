@@ -57,6 +57,17 @@ function useTern(sys) {
   return g
 }
 
+// width of a box, so the triangle fits phone screens (capped at 560 px)
+function useWidth(max = 560) {
+  const ref = useRef(null), [w, setW] = useState(max)
+  useEffect(() => {
+    const el = ref.current; if (!el) return
+    const ro = new ResizeObserver(([e]) => setW(Math.max(200, Math.min(max, Math.floor(e.contentRect.width)))))
+    ro.observe(el); return () => ro.disconnect()
+  }, [max])
+  return [ref, w]
+}
+
 function TernaryCanvas({ g, T, dark, size = 560 }) {
   const cv = useRef(null)
   const [hover, setHover] = useState(null)
@@ -87,7 +98,7 @@ function TernaryCanvas({ g, T, dark, size = 560 }) {
       placed.push([X, Y, w]); out.push({ X, Y, lab })
     })
     return out
-  }, [idx, g])
+  }, [idx, g, W])
 
   useEffect(() => {
     const c = cv.current; if (!c) return
@@ -132,7 +143,7 @@ function TernaryCanvas({ g, T, dark, size = 560 }) {
     g.mp.forEach(q => { const [X, Y] = P(q.c[1], q.c[2]); ctx.beginPath(); ctx.moveTo(X, Y - 6); ctx.lineTo(X + 6, Y); ctx.lineTo(X, Y + 6); ctx.lineTo(X - 6, Y); ctx.closePath()
       ctx.fillStyle = dark ? '#f4f4f5' : '#18181b'; ctx.fill(); ctx.strokeStyle = dark ? '#0b1020' : '#ffffff'; ctx.lineWidth = 2; ctx.stroke() })
     g.meas.forEach(q => { const [X, Y] = P(q.c[1], q.c[2]); ctx.beginPath(); ctx.arc(X, Y, 4.5, 0, 2 * Math.PI); ctx.fillStyle = PH_COLOR[q.g] || '#6b7280'; ctx.fill(); ctx.strokeStyle = dark ? '#0b1020' : '#ffffff'; ctx.lineWidth = 2; ctx.stroke() })
-  }, [cells, labels, dark, W])
+  }, [cells, labels, dark, W, Hh])
 
   const onMove = e => {
     const r = cv.current.getBoundingClientRect(), X = e.clientX - r.left, Y = e.clientY - r.top
@@ -144,8 +155,8 @@ function TernaryCanvas({ g, T, dark, size = 560 }) {
   }
   return (
     <div className="relative" style={{ width: W }}>
-      <canvas ref={cv} onMouseMove={onMove} onMouseLeave={() => setHover(null)} data-testid="ternary-canvas" />
-      {hover && <div className="absolute pointer-events-none z-10 card px-2.5 py-1.5 text-[11px] leading-snug shadow-lg" style={{ left: Math.min(hover.X + 14, W - 230), top: hover.Y + 12, maxWidth: 260 }}>
+      <canvas ref={cv} onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={e => e.pointerType === 'mouse' && setHover(null)} data-testid="ternary-canvas" />
+      {hover && <div className="absolute pointer-events-none z-10 card px-2.5 py-1.5 text-[11px] leading-snug shadow-lg" style={{ left: Math.max(0, Math.min(hover.X + 14, W - Math.min(260, W))), top: hover.Y + 12, maxWidth: Math.min(260, W) }}>
         {hover.near ? (hover.near.t === 'mp'
           ? <><b>{hover.near.q.f}</b> · Materials Project {hover.near.q.id}<div className="text-[var(--dim)]">stable (on the MP hull){hover.near.q.icsd ? ', experimentally reported (ICSD)' : ', theoretical'}; a ternary compound, absent from the binary-only map</div></>
           : <><b>measured alloy</b> · {hover.near.q.c.map((x, k) => `${E[k]}${(100 * x).toFixed(1)}`).join(' ')}<div className="text-[var(--dim)]">reported: {hover.near.q.g} ({hover.near.q.s === 'B' ? 'Borg et al. 2020' : 'Machaka 2021'}); processing temperatures differ from this section</div></>)
@@ -174,6 +185,7 @@ function TierBadge({ t, V }) {
 
 function Ternary({ I, V, sys0 }) {
   const { theme, openPair, navigate, pairIndex } = useApp()
+  const [boxRef, tw] = useWidth(560)
   const dark = theme !== 'light'
   const els = useMemo(() => [...new Set(Object.keys(I.sys).flatMap(s => s.split('-')))].sort(), [I])
   const [sel, setSel] = useState(() => { const q = (sys0 || '').split('-'); return q.length === 3 && new Set(q).size === 3 && q.every(e => els.includes(e)) ? q : ['Co', 'Cr', 'Ni'] })
@@ -186,7 +198,7 @@ function Ternary({ I, V, sys0 }) {
   const fromText = t => { const m = t.match(/[A-Z][a-z]?/g); if (m && m.length === 3 && new Set(m).size === 3) setSel(m) }
   const edges = [[0, 1], [0, 2], [1, 2]].map(([a, b]) => [...[sel[a], sel[b]]].sort().join('-'))
   return (
-    <div className="flex flex-col gap-3">
+    <div ref={boxRef} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2 text-[12px]">
         {[0, 1, 2].map(k => <select key={k} className="sel !py-1 text-[12px] mono" value={sel[k]} onChange={e => { const n = [...sel]; n[k] = e.target.value; if (new Set(n).size === 3) setSel(n) }}>
           {els.map(e => <option key={e} value={e}>{e}</option>)}</select>)}
@@ -198,9 +210,9 @@ function Ternary({ I, V, sys0 }) {
       {rec && !rec.ok && <div className="flex gap-2 items-start text-[12px] rounded-lg border border-[var(--border)] p-3"><AlertTriangle size={15} className="text-[var(--warn,#d97706)] shrink-0 mt-0.5" />
         <div>The merged database for {sys.replaceAll('-', '')} does not reproduce all of its own binary diagrams, so no section is shown. {rec.why === 'error' ? 'The merged database could not be evaluated.' : <>Mismatch: {Object.entries(rec.why).map(([e, m]) => <span key={e} className="mono"> {m.dGM != null ? `${e}: same phases, Gibbs energy differs by up to ${m.dGM} J/mol.` : `${e} at ${m.T} K, x = ${m.x}: file ${m.binary ? short(m.binary) : 'no converged result'}, merged ${m.merged ? short(m.merged) : 'no converged result'}.`}</span>)}</>} {{ minority_unary: 'Cause: a binary file on a failing edge was assessed with different pure-element data than the version shared by most files.', foreign_phase: 'Cause: a phase from another binary file appears on a failing edge.' }[rec.cause] || ''} (See "How reliable".)</div></div>}
       {rec?.ok && <div className="flex flex-wrap gap-4 items-start">
-        <div className="flex flex-col gap-2">
-          <div className="seg text-[11.5px] self-start">{TS.map(t => <button key={t} className={T === t ? 'on' : ''} onClick={() => setT(t)}>{C(t)} °C</button>)}</div>
-          {g ? <TernaryCanvas g={g} T={T} dark={dark} /> : g === false ? <div className="text-[12px]">could not load the section</div> : <div className="skeleton" style={{ width: 560, height: 504 }} />}
+        <div className="flex flex-col gap-2 w-full max-w-[560px] min-w-0">
+          <div className="seg text-[11.5px] self-start max-w-full overflow-x-auto [&>button]:whitespace-nowrap [&>button]:shrink-0">{TS.map(t => <button key={t} className={T === t ? 'on' : ''} onClick={() => setT(t)}>{C(t)} °C</button>)}</div>
+          {g ? <TernaryCanvas g={g} T={T} dark={dark} size={tw} /> : g === false ? <div className="text-[12px]">could not load the section</div> : <div className="skeleton" style={{ width: tw, height: Math.round(tw * 0.9) }} />}
         </div>
         <div className="flex flex-col gap-2 text-[12px] max-w-sm">
           <div className="text-sm font-semibold mono">{sys.replaceAll('-', '')} at {C(T)} °C ({T} K)</div>
