@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { FAMILIES, FAM, famColor, lo, hi, mid, fmtProp, fmtNum, hull, BASIS_COLOR, BASIS_LABEL, evalIndex, indexText } from '../lib/design'
+import { FAMILIES, FAM, famColor, lo, hi, mid, fmtProp, fmtNum, hull, BASIS_COLOR, BASIS_LABEL, evalIndex, indexText, isMix, lcaText } from '../lib/design'
 import { useApp } from '../lib/app'
 
 // Log-log property chart of the engineering-materials layer, drawn as SVG.
@@ -109,6 +109,7 @@ export default function EngChart({ data, xKey, yKey, hidden, height = 460, compa
     const n = nearest(px, py); setHover(n ? { p: n, px, py } : null)
   }
   const xt = ticks(dom.xa, dom.xb), yt = ticks(dom.ya, dom.yb)
+  const axLabel = (k, room) => { const full = `${ax[k].label} (${ax[k].unit})`; return full.length * 6 > room ? `${ax[k].label.split(' (')[0]} (${ax[k].unit})` : full }   // drop the parenthesis of a long label when the axis is short
   const lineEnds = g ? (() => {   // clip the guideline to the plot box
     const cand = [[dom.xa, g.slope * dom.xa + c], [dom.xb, g.slope * dom.xb + c]]
     if (g.slope !== 0) cand.push([(dom.ya - c) / g.slope, dom.ya], [(dom.yb - c) / g.slope, dom.yb])
@@ -131,8 +132,8 @@ export default function EngChart({ data, xKey, yKey, hidden, height = 460, compa
           {t.major && <text x={sx(t.v)} y={H - pad.b + 14} textAnchor="middle" fontSize="10.5" fill={dim}>{tickText(t.v)}</text>}</g>)}
         {yt.map((t, i) => <g key={'y' + i}><line x1={pad.l} x2={W - pad.r} y1={sy(t.v)} y2={sy(t.v)} stroke={grid} strokeWidth={t.major ? 1 : 0.5} />
           {t.major && <text x={pad.l - 6} y={sy(t.v) + 3.5} textAnchor="end" fontSize="10.5" fill={dim}>{tickText(t.v)}</text>}</g>)}
-        <text x={(pad.l + W - pad.r) / 2} y={H - 6} textAnchor="middle" fontSize="11" fill={dim}>{ax[xKey].label} ({ax[xKey].unit})</text>
-        <text transform={`translate(13 ${(pad.t + H - pad.b) / 2}) rotate(-90)`} textAnchor="middle" fontSize="11" fill={dim}>{ax[yKey].label} ({ax[yKey].unit})</text>
+        <text x={(pad.l + W - pad.r) / 2} y={H - 6} textAnchor="middle" fontSize="11" fill={dim}>{axLabel(xKey, W - pad.l - pad.r)}</text>
+        <text transform={`translate(13 ${(pad.t + H - pad.b) / 2}) rotate(-90)`} textAnchor="middle" fontSize="11" fill={dim}>{axLabel(yKey, H - pad.t - pad.b)}</text>
 
         {env.map(({ f, h }) => h.length > 2 && (
           <path key={f.id} d={`M${h.map(q => q.map(v => v.toFixed(1)).join(' ')).join('L')}Z`} fill={famColor(f.id, theme)} fillOpacity={0.08}
@@ -182,6 +183,13 @@ export default function EngChart({ data, xKey, yKey, hidden, height = 460, compa
   )
 }
 
+// CO2 / CED values: a dashed badge marks a value that rests on a supply-mix row (no primary-production row in the source);
+// with `both`, a primary-production value gets a plain badge too
+export function LcaBadge({ p, both = false, title }) {
+  if (!p?.lca || (!both && !isMix(p))) return null
+  const mix = isMix(p)
+  return <span className="badge" title={title || lcaText(p)} style={mix ? { background: 'color-mix(in srgb, #f97316 16%, transparent)', color: 'var(--text)', border: '1px dashed color-mix(in srgb, #f97316 80%, transparent)' } : { background: 'transparent', color: 'var(--dim)', border: '1px solid var(--border)' }}>{mix ? (p.mix_w >= 0.999 ? 'supply mix' : 'part supply mix') : 'primary'}</span>
+}
 export function BasisBadge({ basis, title }) {
   if (!basis) return null
   return <span className="badge" title={title} style={{ background: `color-mix(in srgb, ${BASIS_COLOR[basis]} 20%, transparent)`, color: 'var(--text)', border: `1px solid color-mix(in srgb, ${BASIS_COLOR[basis]} 55%, transparent)` }}>{BASIS_LABEL[basis] || basis}</span>
@@ -196,7 +204,7 @@ function Tip({ p, xKey, yKey, ax, px, py, W, H, state, sources }) {
       <div className="text-[var(--dim)]">{FAM[m.family].label}{m.cond?.length ? ` · ${m.cond.slice(0, 3).join(', ')}${m.cond.length > 3 ? ' …' : ''}` : ''}{m.kind === 'fracture record' ? ' · fracture-toughness record' : ''}</div>
       {[yKey, xKey].map(k => { const q = m.props[k]; return (
         <div key={k} className="mt-1.5">
-          <div className="flex items-center gap-1.5 flex-wrap"><span className="text-[var(--dim)]">{ax[k].label}</span><b className="mono">{fmtProp(q)}</b><span className="text-[var(--dim)]">{ax[k].unit}</span><BasisBadge basis={q.basis} /></div>
+          <div className="flex items-center gap-1.5 flex-wrap"><span className="text-[var(--dim)]">{ax[k].label.split(' (')[0]}</span><b className="mono">{fmtProp(q)}</b><span className="text-[var(--dim)]">{ax[k].unit}</span><BasisBadge basis={q.basis} /><LcaBadge p={q} both /></div>
           <div className="text-[10.5px] text-[var(--dim)]">{sources[q.src]?.cite.split(',')[0]} · {q.loc.length > 90 ? q.loc.slice(0, 88) + '…' : q.loc}</div>
         </div>) })}
       {state && <div className="mt-1.5 text-[10.5px]">{state === 'pass' ? 'Passes: its whole range is above the line.' : state === 'straddle' ? 'Straddles the line: passes at the top of its range only.' : 'Below the line.'}</div>}

@@ -242,6 +242,7 @@ def nuss(el):
     return None if d is None else d.get('metal') or d.get('total')
 for el, rr in J['meta']['nuss_rows'].items():
     n = nuss(el)
+    if rr['form'] != ('metal' if 'metal' in NU.get(el, {}) else 'total'): bad.append(f'nuss row kind {el}')
     if n is None or n[0] != rr['row'] or n[1] != rr['label']: bad.append(f'nuss row {el}: {rr} vs {n and n[:2]}')
 def chk_lca(m, comp):
     for key, ix in (('co2', 2), ('ced', 3)):
@@ -252,6 +253,14 @@ def chk_lca(m, comp):
             continue
         if p is None: bad.append(f"{m['id']} {key}: missing"); continue
         for j, f in enumerate(('v', 'lo', 'hi')): chk(m['id'], key, f, p[f], sum(w * nuss(e)[ix][j] for e, w in comp.items()))
+        # which kind of row each element's value was read from: primary-production row (bare symbol) or supply-weighted TOTAL row
+        mix = sorted(e for e in comp if 'metal' not in NU[e])
+        chk(m['id'], key, 'lca', p.get('lca'), 'supply_mix' if mix else 'primary')
+        chk(m['id'], key, 'mix_els', p.get('mix_els'), mix or None)
+        if mix: chk(m['id'], key, 'mix_w', p.get('mix_w'), sum(comp[e] for e in mix), 5e-4)
+        elif 'mix_w' in p: bad.append(f"{m['id']} {key}: mix_w on a primary value")
+        for e in comp:
+            if f"{e}: row {nuss(e)[0]} '{nuss(e)[1]}'" not in p['loc'] and f"row {nuss(e)[0]} '{nuss(e)[1]}'" not in p['loc']: bad.append(f"{m['id']} {key}: locator does not name the row used for {e}")
 
 # ---------------------------------------------------------------- elements, atomic weights
 AE = json.load(open(ROOT / 'public/data/ashby_elements.json'))['el']

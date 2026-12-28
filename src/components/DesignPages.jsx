@@ -1,9 +1,9 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { LineChart, Wrench, BookOpen, ArrowRight, AlertTriangle, Download, ExternalLink, Box, Info, X, Ruler } from 'lucide-react'
 import { useApp } from '../lib/app'
-import EngChart, { FamilyLegend, BasisBadge, Marker } from './EngChart'
+import EngChart, { FamilyLegend, BasisBadge, LcaBadge, Marker } from './EngChart'
 import { FAMILIES, FAM, famColor, lo, hi, mid, fmtProp, fmtNum, AXIS_ORDER, PROP_SYMBOL, COMPONENTS, COMP, CONSTRAINT_LABEL, OBJECTIVES, indexOf, indexText, evalIndex, rankAll, basesOf,
-  guideSlope, CHART_GUIDES, axesFor, SIZING_INPUTS, INPUT_META, sizeComponent, INDEX_SOURCE } from '../lib/design'
+  guideSlope, CHART_GUIDES, axesFor, SIZING_INPUTS, INPUT_META, sizeComponent, INDEX_SOURCE, isMix, lcaText } from '../lib/design'
 
 const Component3D = lazy(() => import('./Component3D'))   // three.js: fetched only when a 3D view is actually shown
 export const useEngmat = () => useApp().useLazy('engmat')
@@ -20,6 +20,10 @@ export function Disclaimer() {
 }
 export function BiasNote() {
   return <div className="text-[11.5px] text-[var(--dim)] leading-relaxed"><b style={{ color: 'var(--text)' }}>Mind the basis.</b> Handbook metals carry <BasisBadge basis="minimum" /> strengths (statistical design minima), while woods, pure elements and literature alloys carry <BasisBadge basis="typical" /> or <BasisBadge basis="measured" /> values. A minimum is lower than a typical value of the same material, so a mixed ranking is biased against the handbook metals. Compare like with like, or read the gap as a lower bound.</div>
+}
+// shown wherever CO2 or cumulative energy demand is plotted or ranked
+export function LcaNote({ n, of }) {
+  return <div className="text-[11.5px] text-[var(--dim)] leading-relaxed" role="note"><b style={{ color: 'var(--text)' }}>Two kinds of CO₂ and energy value.</b> Most rest on the primary-production rows of the source. An element without such a row carries its supply-weighted value instead, marked <LcaBadge p={{ lca: 'supply_mix', mix_w: 1, mix_els: [] }} title="supply mix: no primary-production row in the source" /> (an alloy containing such an element: <LcaBadge p={{ lca: 'supply_mix', mix_w: 0.5, mix_els: [] }} title="part of the composition rests on supply-mix rows" />). Supply-mix values are not directly comparable with primary-production values{n != null ? <>; {n} of the {of} materials here carry one</> : null}.</div>
 }
 export function DesignSkeleton({ h = 420 }) {
   return (
@@ -49,7 +53,7 @@ export function MaterialCard({ m, data, onClose }) {
   const hasTern = tern && TI?.sys?.[tern]
   const isAlloy = m.family !== 'wood' && m.family !== 'element'
   const keys = AXIS_ORDER.filter(k => m.props[k])
-  const where = p => `${src[p.src]?.cite.split(',')[0]}: ${p.loc}${p.orig ? ` (printed: ${p.orig.v ?? `${p.orig.lo}–${p.orig.hi}`} ${p.orig.unit})` : ''}${p.how ? `. ${p.how}` : ''}${p.note ? `. ${p.note}` : ''}`
+  const where = p => `${p.lca ? `${lcaText(p)}. ` : ''}${src[p.src]?.cite.split(',')[0]}: ${p.loc}${p.orig ? ` (printed: ${p.orig.v ?? `${p.orig.lo}–${p.orig.hi}`} ${p.orig.unit})` : ''}${p.how ? `. ${p.how}` : ''}${p.note ? `. ${p.note}` : ''}`
   return (
     <div className="card p-3 sm:p-4 flex flex-col gap-2 fade-up">
       <div className="flex items-start gap-2">
@@ -64,8 +68,8 @@ export function MaterialCard({ m, data, onClose }) {
       <dl className="sm:hidden flex flex-col text-[11.5px]" aria-label={`Properties of ${m.name}`}>
         {keys.map(k => { const p = m.props[k]; return (
           <div key={k} className="border-t border-[var(--border)] py-1.5 min-w-0">
-            <dt className="text-[var(--dim)]">{ax[k].label}</dt>
-            <dd className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><span className="mono">{fmtProp(p)} <span className="text-[var(--dim)]">{ax[k].unit}</span>{p.err ? <span className="text-[var(--dim)]"> ±{p.err}</span> : null}</span><BasisBadge basis={p.basis} title={data.meta.basis[p.basis]} /></dd>
+            <dt className="text-[var(--dim)]">{ax[k].label.split(' (')[0]}</dt>
+            <dd className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><span className="mono">{fmtProp(p)} <span className="text-[var(--dim)]">{ax[k].unit}</span>{p.err ? <span className="text-[var(--dim)]"> ±{p.err}</span> : null}</span><BasisBadge basis={p.basis} title={data.meta.basis[p.basis]} /><LcaBadge p={p} both title={data.meta.lca?.[p.lca]} /></dd>
             <dd className="text-[10.5px] text-[var(--dim)] leading-snug mt-0.5" style={{ overflowWrap: 'anywhere' }}>{where(p)}</dd>
           </div>) })}
       </dl>
@@ -74,9 +78,9 @@ export function MaterialCard({ m, data, onClose }) {
           <thead className="text-[var(--dim)]"><tr><th className="text-left font-normal py-1">property</th><th className="text-right font-normal">value</th><th className="text-left font-normal pl-2">basis</th><th className="text-left font-normal pl-2">source and locator</th></tr></thead>
           <tbody>{keys.map(k => { const p = m.props[k]; return (
             <tr key={k} className="border-t border-[var(--border)] align-top">
-              <td className="py-1 pr-2 whitespace-nowrap">{ax[k].label}</td>
+              <td className="py-1 pr-2 whitespace-nowrap">{ax[k].label.split(' (')[0]}</td>
               <td className="py-1 text-right mono whitespace-nowrap">{fmtProp(p)} <span className="text-[var(--dim)]">{ax[k].unit}</span>{p.err ? <span className="text-[var(--dim)]"> ±{p.err}</span> : null}</td>
-              <td className="py-1 pl-2"><BasisBadge basis={p.basis} title={data.meta.basis[p.basis]} /></td>
+              <td className="py-1 pl-2"><span className="inline-flex flex-wrap gap-1"><BasisBadge basis={p.basis} title={data.meta.basis[p.basis]} /><LcaBadge p={p} both title={data.meta.lca?.[p.lca]} /></span></td>
               <td className="py-1 pl-2 text-[10.5px] text-[var(--dim)] min-w-[180px]">{where(p)}</td>
             </tr>) })}
           </tbody>
@@ -125,6 +129,7 @@ export function EngLayer({ seg }) {
   const nPass = M0 != null ? rows.filter(r => r.lo >= M0).length : null, nStr = M0 != null ? rows.filter(r => r.lo < M0 && r.hi >= M0).length : null
   const counts = Object.fromEntries(FAMILIES.map(f => [f.id, data.materials.filter(m => m.family === f.id && m.props[xKey] && m.props[yKey]).length]))
   const selM = sel && data.materials.find(m => m.id === sel)
+  const lcaAx = [xKey, yKey].filter(k => k === 'co2' || k === 'ced')
   const pick = k => <select className="sel min-w-0 flex-1" value={k === 'x' ? xKey : yKey} onChange={e => (k === 'x' ? setX : setY)(e.target.value)} aria-label={`${k} axis`}>
     {AXIS_ORDER.filter(a => ax[a]).map(a => <option key={a} value={a}>{ax[a].label} ({ax[a].n})</option>)}</select>
   return (
@@ -155,6 +160,7 @@ export function EngLayer({ seg }) {
           <div className="text-[12px] leading-relaxed" aria-live="polite">
             <b>{nPass}</b> of {rows.length} pass above the line <span className="mono">{indexText(G.e)} ≥ {fmtNum(M0)}</span> (whole range above it){nStr ? <>, <b>{nStr}</b> straddle it (dashed ring)</> : null}. Drag the line, or focus it and use ↑ ↓. Slope from the index for a {G.use}: {INDEX_SOURCE}, Table {G.t}.
           </div>)}
+        {lcaAx.length > 0 && <LcaNote n={rows.filter(r => lcaAx.some(k => isMix(r.m.props[k]))).length} of={rows.length} />}
         <BiasNote />
       </div>
       {selM && <MaterialCard m={selM} data={data} onClose={() => setSel(null)} />}
@@ -168,8 +174,8 @@ export function EngLayer({ seg }) {
             <tr key={r.m.id} className="border-t border-[var(--border)] cursor-pointer hover:bg-[var(--panel2)]" onClick={() => setSel(r.m.id)}>
               <td className="py-1 pr-2"><button className="text-left hover:text-[var(--accent)]" onClick={() => setSel(r.m.id)}>{r.m.name}</button>{subTag(r.m) && <span className="block text-[10.5px] text-[var(--dim)]">{subTag(r.m)}</span>}</td>
               <td className="pr-2 whitespace-nowrap"><span className="inline-flex items-center gap-1.5"><FamDot id={r.m.family} />{FAM[r.m.family].label}</span></td>
-              <td className="text-right mono whitespace-nowrap">{fmtProp(r.m.props[yKey])} <BasisBadge basis={r.m.props[yKey].basis} /></td>
-              <td className="text-right mono whitespace-nowrap">{fmtProp(r.m.props[xKey])} <BasisBadge basis={r.m.props[xKey].basis} /></td>
+              <td className="text-right mono whitespace-nowrap">{fmtProp(r.m.props[yKey])} <BasisBadge basis={r.m.props[yKey].basis} /><LcaBadge p={r.m.props[yKey]} /></td>
+              <td className="text-right mono whitespace-nowrap">{fmtProp(r.m.props[xKey])} <BasisBadge basis={r.m.props[xKey].basis} /><LcaBadge p={r.m.props[xKey]} /></td>
               {G && <td className="text-right mono whitespace-nowrap">{fmtNum(r.lo)}{r.hi !== r.lo ? `–${fmtNum(r.hi)}` : ''}</td>}
             </tr>))}</tbody>
         </table>
@@ -225,7 +231,7 @@ export function ComponentView({ kind, family }) {
 }
 
 // =====================================================================================================
-const LIMITS = [['sy', 'min', 'σ ≥', 'MPa'], ['E', 'min', 'E ≥', 'GPa'], ['kic', 'min', 'K_Ic ≥', 'MPa·m^0.5'], ['rho', 'max', 'ρ ≤', 'g/cm³'], ['co2', 'max', 'CO₂ (primary) ≤', 'kg/kg']]
+const LIMITS = [['sy', 'min', 'σ ≥', 'MPa'], ['E', 'min', 'E ≥', 'GPa'], ['kic', 'min', 'K_Ic ≥', 'MPa·m^0.5'], ['rho', 'max', 'ρ ≤', 'g/cm³'], ['co2', 'max', 'CO₂ ≤', 'kg/kg']]
 
 export function ComponentDesigner() {
   const data = useEngmat()
@@ -282,7 +288,7 @@ export function ComponentDesigner() {
           <div className="stat lg:max-w-[340px]">
             <div className="text-[11px] text-[var(--dim)]">Maximise the index</div>
             <div className="text-[22px] font-extrabold tracking-tight mono leading-tight mt-0.5">M = {indexText(idx.e)}</div>
-            <div className="text-[10.5px] text-[var(--dim)] mt-1 leading-snug">{PROP_SYMBOL.rho} density, E Young's modulus, G shear modulus, σ yield strength (woods: crushing strength along the grain), K_Ic fracture toughness{obj === 'co2' && !idx.noMass ? ', CO₂ per kg of primary production (mass × CO₂ per kg is minimised)' : ''}. Index as tabulated in {INDEX_SOURCE}, Table {idx.table}{obj === 'co2' && !idx.noMass ? ', with ρ replaced by ρ × CO₂ as that appendix prescribes' : ''}; derivation in docs/DESIGN_INDICES.md of the repository.</div>
+            <div className="text-[10.5px] text-[var(--dim)] mt-1 leading-snug">{PROP_SYMBOL.rho} density, E Young's modulus, G shear modulus, σ yield strength (woods: crushing strength along the grain), K_Ic fracture toughness{obj === 'co2' && !idx.noMass ? ', CO₂ per kg of material made (primary production where the source has such a row, otherwise supply mix, marked; mass × CO₂ per kg is minimised)' : ''}. Index as tabulated in {INDEX_SOURCE}, Table {idx.table}{obj === 'co2' && !idx.noMass ? ', with ρ replaced by ρ × CO₂ as that appendix prescribes' : ''}; derivation in docs/DESIGN_INDICES.md of the repository.</div>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[12px] border-t border-[var(--border)] pt-2.5">
@@ -302,7 +308,7 @@ export function ComponentDesigner() {
             <div className="text-xs font-semibold">Ranking · {ranked.length} assessable</div>
             <div className="text-[11.5px] text-[var(--dim)]">{failed.length} screened out by the limits · <button className="link" onClick={() => setShowNA(v => !v)} aria-expanded={showNA}>{na.length} not assessable</button></div>
             <button className="pill hover:border-[var(--border-strong)] ml-auto" onClick={() => csv(`ranking_${comp}_${cons}_${obj}.csv`, ['rank', 'tie', 'material', 'family', 'M_low', 'M_high', 'bases'],
-              ranked.map(r => [r.rank, r.tie ? 'tie' : '', r.m.name, r.m.family, r.lo, r.hi, basesOf(r.m, idx.e).map(b => b.join(' ')).join('; ')]))}><Download size={12} /> CSV</button>
+              ranked.map(r => [r.rank, r.tie ? 'tie' : '', r.m.name, r.m.family, r.lo, r.hi, basesOf(r.m, idx.e).map(([s, b, p]) => `${s} ${b}${p.lca ? `, ${p.lca === 'primary' ? 'primary production' : 'supply mix'}` : ''}`).join('; ')]))}><Download size={12} /> CSV</button>
           </div>
           {showNA && (
             <div className="stat text-[11.5px] leading-relaxed">
@@ -318,7 +324,7 @@ export function ComponentDesigner() {
                   <span className="mono text-[12px] text-[var(--dim)]">{r.tie ? '=' : ''}{r.rank}</span>
                   <span className="min-w-0">
                     <span className="flex items-center gap-1.5 text-[12.5px] font-medium"><FamDot id={r.m.family} /><span className="truncate">{r.m.name}</span></span>
-                    <span className="flex flex-wrap items-center gap-1 mt-0.5 text-[10.5px] text-[var(--dim)]">{subTag(r.m) && <span className="mr-1">{subTag(r.m)}</span>}{basesOf(r.m, idx.e).map(([s, b]) => <span key={s} className="inline-flex items-center gap-0.5"><span className="mono">{s}</span><BasisBadge basis={b} /></span>)}</span>
+                    <span className="flex flex-wrap items-center gap-1 mt-0.5 text-[10.5px] text-[var(--dim)]">{subTag(r.m) && <span className="mr-1">{subTag(r.m)}</span>}{basesOf(r.m, idx.e).map(([s, b, p]) => <span key={s} className="inline-flex items-center gap-0.5"><span className="mono">{s}</span><BasisBadge basis={b} /><LcaBadge p={p} /></span>)}</span>
                   </span>
                   <span className="col-span-2 sm:col-span-1 flex items-center gap-2 mt-1 sm:mt-0">
                     <span className="relative flex-1 h-3 rounded bg-[var(--cell)]" aria-hidden="true">
@@ -331,6 +337,7 @@ export function ComponentDesigner() {
           </ol>
           {!ranked.length && <div className="text-sm text-[var(--dim)] py-8 text-center">No material is assessable with these limits and families.</div>}
           {ranked.length > nShow && <button className="link text-[12px] self-start" onClick={() => setNShow(n => n + 50)}>show {Math.min(50, ranked.length - nShow)} more of {ranked.length - nShow}</button>}
+          {idx.e.co2 != null && <LcaNote n={ranked.filter(r => isMix(r.m.props.co2)).length} of={ranked.length} />}
           <BiasNote />
         </div>
 
@@ -353,7 +360,7 @@ export function ComponentDesigner() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {siz.dims.map(([l, v, u]) => <div key={l} className="stat"><div className="v mono !text-[17px]">{fmtNum(v)} <span className="text-[11px] font-normal text-[var(--dim)]">{u}</span></div><div className="k">{l}</div></div>)}
                   {siz.mass != null && <div className="stat"><div className="v mono !text-[17px]">{fmtNum(siz.mass)} <span className="text-[11px] font-normal text-[var(--dim)]">kg</span></div><div className="k">Estimated mass</div></div>}
-                  {siz.co2 != null && <div className="stat"><div className="v mono !text-[17px]">{fmtNum(siz.co2)} <span className="text-[11px] font-normal text-[var(--dim)]">kg CO₂e</span></div><div className="k">Estimated embodied CO₂ of the material, primary production</div></div>}
+                  {siz.co2 != null && <div className="stat"><div className="v mono !text-[17px]">{fmtNum(siz.co2)} <span className="text-[11px] font-normal text-[var(--dim)]">kg CO₂e</span></div><div className="k">Estimated embodied CO₂ of the material ({isMix(selM.props.co2) ? 'supply-mix value, not comparable with primary production' : 'primary production'})</div></div>}
                 </div>
               ) : <div className="text-[11.5px] text-[var(--dim)]">Enter positive values to size the section.</div>}
               {siz?.thin > 0.1 && <div className="text-[11px] text-amber-500">Wall / radius = {fmtNum(siz.thin)}: the thin-wall formula no longer applies.</div>}
@@ -385,9 +392,9 @@ const CASES = [
   { id: 'lbb', c: 'vessel', k: 'fracture', o: 'mass', title: 'A pressure vessel that leaks before it breaks',
     text: 'A crack in a vessel wall can grow until it penetrates the wall. If the wall is still stable at that point the vessel leaks, the pressure drops and the failure is found; if not, it bursts. Requiring a through-wall crack to be stable while the wall carries its working stress gives the index K_Ic²/σ. A related, simpler test asks only that the wall yields before a crack of given size runs: K_Ic/σ. Both reward toughness and penalise very high strength, the opposite of the lightest-wall index σ/ρ. Only materials with a sourced K_Ic can be ranked.',
     ref: 'Indices: Ashby, Material and Process Selection Charts (2010), Table A5, pressure vessel.' },
-  { id: 'co2', c: 'beam', k: 'stiffness', o: 'co2', title: 'A stiff beam with the least embodied CO₂ (primary production)',
-    text: 'To minimise the CO₂ released in making the material rather than the mass, multiply the mass of the beam by the CO₂ per kilogram: the density in the index is replaced by ρ × CO₂. The figures are cradle-to-gate values for primary metal; alloys are composition-weighted estimates, and woods have no value from this source, so they are listed as not assessable rather than ranked.',
-    ref: 'Index: Ashby, Material and Process Selection Charts (2010), Table A1 with ρ replaced by ρ × CO₂ (appendix introduction). CO₂ data: Nuss and Eckelman, PLoS ONE 9, e101298 (2014), Table S38, primary production.' },
+  { id: 'co2', c: 'beam', k: 'stiffness', o: 'co2', title: 'A stiff beam with the least embodied CO₂', primaryOnly: true,
+    text: 'To minimise the CO₂ released in making the material rather than the mass, multiply the mass of the beam by the CO₂ per kilogram: the density in the index is replaced by ρ × CO₂. The figures are cradle-to-gate values; alloys are composition-weighted estimates, and woods have no value from this source, so they are listed as not assessable rather than ranked. Elements without a primary-production row in the source carry a supply-mix value, which is not directly comparable, so the leaders named below are taken from the primary-production values only.',
+    ref: 'Index: Ashby, Material and Process Selection Charts (2010), Table A1 with ρ replaced by ρ × CO₂ (appendix introduction). CO₂ data: Nuss and Eckelman, PLoS ONE 9, e101298 (2014), Table S38.' },
 ]
 export function CaseStudies() {
   const data = useEngmat()
@@ -402,8 +409,10 @@ export function CaseStudies() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         {CASES.map(cs => {
           const idx = indexOf(cs.c, cs.k, cs.o)
-          const { ranked, na } = rankAll(data.materials, idx.e, {})
-          const top = ranked.filter(r => r.rank === 1)
+          const pool = cs.primaryOnly ? data.materials.filter(m => !isMix(m.props.co2)) : data.materials
+          const nMix = data.materials.length - pool.length
+          const { ranked, na } = rankAll(pool, idx.e, {})
+          const top = ranked.filter(r => r.rank === 1).filter((r, i, a) => a.findIndex(x => x.m.name === r.m.name) === i)   // handbook tables that share a name are named once
           return (
             <article key={cs.id} className="card entry p-4 flex flex-col gap-2">
               <div className="flex items-start gap-3">
@@ -412,7 +421,7 @@ export function CaseStudies() {
                   <div className="text-[11.5px] text-[var(--dim)] mt-0.5">{COMP[cs.c].label} · {CONSTRAINT_LABEL[cs.k].toLowerCase()}{COMP[cs.c].cons[cs.k].name ? ` (${COMP[cs.c].cons[cs.k].name})` : ''} · maximise <span className="mono text-[var(--text)]">{indexText(idx.e)}</span></div></div>
               </div>
               <p className="text-[12.5px] leading-relaxed">{cs.text}</p>
-              <div className="text-[11.5px]"><span className="text-[var(--dim)]">Sharing the top rank in the current data ({ranked.length} assessable, {na.length} not): </span>
+              <div className="text-[11.5px]"><span className="text-[var(--dim)]">Sharing the top rank in the current data{cs.primaryOnly ? `, primary-production CO₂ values only (${ranked.length} assessable, ${na.length} not; ${nMix} with a supply-mix value left out, ranked in the designer with a badge)` : ` (${ranked.length} assessable, ${na.length} not)`}: </span>
                 {top.slice(0, 5).map((r, i) => <React.Fragment key={r.m.id}>{i > 0 && ', '}<button className="hover:text-[var(--accent)] underline decoration-dotted" onClick={() => navigate('designer', { c: cs.c, k: cs.k, o: cs.o, m: r.m.id })}>{r.m.name}</button></React.Fragment>)}{top.length > 5 ? ` and ${top.length - 5} more` : ''}.</div>
               <div className="flex items-center gap-2 flex-wrap mt-auto pt-1">
                 <button className="px-3 py-1.5 rounded-lg text-[12.5px] font-medium chip-grad inline-flex items-center gap-1.5" onClick={() => navigate('designer', { c: cs.c, k: cs.k, o: cs.o })}>Open in the designer <ArrowRight size={13} /></button>

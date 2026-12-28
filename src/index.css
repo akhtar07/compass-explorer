@@ -214,6 +214,7 @@ input[type=range] { accent-color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: none; border-radius: 8px; }
 input:focus-visible, select:focus-visible, .palette input:focus-visible { outline: none; }
 .skip-link { position: fixed; left: 12px; top: -60px; z-index: 80; padding: 8px 14px; border-radius: 10px; background: var(--panel); border: 1px solid var(--accent); color: var(--text); font-size: 13px; transition: top .15s ease; }
+.skip-link:not(:focus) { opacity: 0; pointer-events: none; }   /* off-screen and also invisible, so a full-page capture or print never shows it */
 .skip-link:focus { top: 10px; }
 
 /* page change: one short fade, no layout shift */

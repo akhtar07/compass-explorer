@@ -80,6 +80,12 @@ for i, r in enumerate(S38[1:], start=1):
     # primary-metal row (label is exactly the element symbol) wins; otherwise the supply-weighted TOTAL row
     if el not in NUSS or (form == 'metal' and NUSS[el]['form'] == 'total'):
         NUSS[el] = dict(form=form, row=i, label=lab, process=r[7], gwp=g, ced=c)
+def lca_tag(comp_w):
+    """which kind of Table S38 row a CO2 / CED value rests on: 'primary' (every element from its primary-production row) or
+    'supply_mix' (at least one element has no such row and its supply-weighted TOTAL row is used); mix_w = mass fraction from TOTAL rows"""
+    mix = sorted(e for e in comp_w if NUSS[e]['form'] == 'total')
+    if not mix: return {'lca': 'primary'}
+    return {'lca': 'supply_mix', 'mix_w': round(sum(comp_w[e] for e in mix), 6), 'mix_els': mix}
 def lca(comp_w, how):
     """mass-weighted GWP and CED of a composition {el: mass fraction}; None if any element is missing"""
     if any(e not in NUSS for e in comp_w): return None
@@ -88,6 +94,7 @@ def lca(comp_w, how):
         v, lo, hi = (sum(w * NUSS[e][key][j] for e, w in comp_w.items()) for j in range(3))
         rows = ', '.join(f"{e}: row {NUSS[e]['row']} '{NUSS[e]['label']}'" for e in comp_w)
         d = {'v': r4(v), 'lo': r4(lo), 'hi': r4(hi), 'basis': 'estimate', 'src': 'nuss', 'loc': f'Table S38, {rows}', 'how': how}
+        d.update(lca_tag(comp_w))
         out[k] = d
     return out
 
@@ -166,7 +173,7 @@ for key, segs in blocks.items():
     fam = next(f for p, f in FAM if key.startswith(p))
     name = re.sub(r'^Design Mechanical and Physical Properties of\s*', '', d['title'])
     # the specification row under the title is sometimes extracted on the title lines: cut the name at the first specification or dot leader
-    name = re.split(r'\s+(?=(?:AMS\b|AMS-|ASTM\b|MIL-|QQ-|WW-|Alloy \. \.))', name)[0].strip(' ,;&')
+    name = re.split(r'\s+(?=(?:AMS\b|AMS-|ASTM\b|MIL-|QQ-|WW-|Alloy \. \.|See steels listed))', name)[0].strip(' ,;&')
     name = re.sub(r'\s*[—-]+\s*(Continued|Concluded)$', '', name)
     loc = f"Table {key}, PDF p. {'/'.join(map(str, d['pages']))}"
     cond = list(dict.fromkeys(d['temper']))
@@ -361,7 +368,8 @@ for el, a in AE.items():
         n = NUSS[el]
         for key, k2 in (('co2', 'gwp'), ('ced', 'ced')):
             props[key] = dict(v=n[k2][0], lo=n[k2][1], hi=n[k2][2], basis='typical', src='nuss', loc=f"Table S38, row {n['row']} '{n['label']}'" + (f" ({n['process']})" if n['process'] else ''),
-                              note='2.5% to 97.5% uncertainty range of the source' + ('' if n['form'] == 'metal' else '; supply-weighted over the use forms, no single metal row'))
+                              note='2.5% to 97.5% uncertainty range of the source' + ('' if n['form'] == 'metal' else '; supply-weighted over the use forms, no primary-production row for this element'),
+                              **lca_tag({el: 1.0}))
     m = dict(id='el:' + el, name=el, family='element', src='elem', cond=[], props=props, comp={el: 1.0})
     fl = [f['text'] for f in a.get('flags', []) if set(f['keys']) & {'rho', 'E', 'G', 'kappa'}]
     if fl: m['flags'] = fl
@@ -371,8 +379,8 @@ for el, a in AE.items():
 FAMILIES = [('steel', 'Steels'), ('al', 'Aluminium alloys'), ('ti', 'Titanium alloys'), ('ni', 'Ni / Co alloys'), ('mg', 'Magnesium alloys'),
             ('cu', 'Copper alloys'), ('be', 'Beryllium'), ('wood', 'Woods (along grain)'), ('element', 'Pure elements')]
 AXES = dict(rho=('Density', 'g/cm³'), E=("Young's modulus", 'GPa'), G=('Shear modulus', 'GPa'), sy=('Yield strength', 'MPa'), uts=('Tensile strength', 'MPa'),
-            kic=('Fracture toughness K_Ic', 'MPa·m^0.5'), kappa=('Thermal conductivity', 'W/m·K'), co2=('CO₂ footprint, primary production', 'kg CO₂e/kg'),
-            ced=('Cumulative energy demand, primary production', 'MJ/kg'), mor=('Modulus of rupture', 'MPa'))
+            kic=('Fracture toughness K_Ic', 'MPa·m^0.5'), kappa=('Thermal conductivity', 'W/m·K'), co2=('CO₂ footprint (primary production; supply mix marked)', 'kg CO₂e/kg'),
+            ced=('Cumulative energy demand (primary production; supply mix marked)', 'MJ/kg'), mor=('Modulus of rupture', 'MPa'))
 for m in mats:
     if m.get('comp'): m['principal'] = [e for e, w in sorted(m['comp'].items(), key=lambda t: -t[1])[:4] if w >= 0.01]
 cnt = collections.Counter(m['family'] for m in mats)
@@ -383,6 +391,10 @@ meta = dict(
                range='lowest to highest value reported by the source', measured='one published measurement', estimate='computed here from other sourced values; see "how"',
                DFT='computed by density-functional theory (none in this file)'),
     axes={k: dict(label=a, unit=u, n=sum(k in m['props'] for m in mats)) for k, (a, u) in AXES.items()},
+    lca=dict(primary='primary production: every element of the composition has its own primary-production row in Table S38 (the row labelled with the bare element symbol)',
+             supply_mix='supply mix (no primary-production row): at least one element has no such row, so its supply-weighted TOTAL row is used; mix_w is the mass fraction that rests on TOTAL rows, mix_els the elements. '
+                        'Not directly comparable with primary-production values. An alloy estimated from a base metal or a composition inherits the rows of its elements.'),
+    n_lca=dict(collections.Counter(m['props']['co2']['lca'] for m in mats if 'co2' in m['props'])),
     families=[dict(id=f, label=l, n=cnt.get(f, 0)) for f, l in FAMILIES if cnt.get(f)],
     families_absent=['ceramics', 'polymers', 'foams', 'composites'],      # no open source has passed the licence gate; a new family = one FAMILIES row + its materials
     n=len(mats), n_by_source=dict(collections.Counter(m['src'] for m in mats)),
@@ -403,7 +415,7 @@ meta = dict(
                   note='species averages of clear straight-grained specimens at 12% moisture content, along the grain; U.S.-grown species only'),
         nuss=dict(cite='P. Nuss, M. J. Eckelman, Life cycle assessment of metals: a scientific synthesis, PLoS ONE 9(7), e101298 (2014), Table S38', licence='CC BY 4.0',
                   url='https://doi.org/10.1371/journal.pone.0101298', file='raw/design/nuss_eckelman/pone.0101298.s001', sha256=PIN['nuss_eckelman/pone.0101298.s001'][0],
-                  note='cradle-to-gate, 2008 production; the row labelled with the bare element symbol (primary metal) where one exists, else the supply-weighted TOTAL row'),
+                  note='cradle-to-gate, 2008 production; the row labelled with the bare element symbol (primary production) where one exists, else the supply-weighted TOTAL row; every value says which (lca: primary | supply_mix)'),
         elem=dict(cite='COMPASS Explorer ashby_elements.json (pymatgen periodic-table compilation)', licence='pymatgen is MIT-licensed; see the Data page', url='./data/ashby_elements.json',
                   file='public/data/ashby_elements.json', sha256=sha(AE_FILE), note='sha256 is of the file as read at build time (it is rebuilt with the site); atomic masses from pymatgen')),
     nuss_rows={e: dict(form=n['form'], row=n['row'], label=n['label']) for e, n in NUSS.items()},

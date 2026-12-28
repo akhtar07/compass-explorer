@@ -59,8 +59,9 @@ rows for the tie, the panel and the pressurised cylinder repeats the Table A1 wo
 "elastic distortion"); the indices in those rows are the strength-limited ones, as the table title and the
 derivations below show.
 
-The CO₂ per kg used for that last row is the primary-production value of Nuss and Eckelman (2014), Table S38
-(see `docs/DATA_LICENCES_design.md`); the site says "primary production" wherever the number appears.
+The CO₂ per kg used for that last row comes from Nuss and Eckelman (2014), Table S38: the primary-production row of
+each element where the table has one, otherwise its supply-weighted TOTAL row. Every value is tagged with which, and
+supply-mix values carry a badge on the site (see `docs/DATA_LICENCES_design.md`).
 
 ## Derivations
 

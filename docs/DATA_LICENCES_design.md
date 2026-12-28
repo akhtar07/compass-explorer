@@ -24,9 +24,16 @@ captured licence pages are not committed (see `.gitignore`), their sha256 is lis
 - Ceramics, polymers, foams, composites: omitted for now (no open, redistributable source of mechanical properties
   has passed the gate). The Materials chart says so under "What is not". The owner intends to add them later; see
   "Adding a family later" below.
-- CO2 and cumulative energy demand stay on the primary-production rows of Nuss and Eckelman, Table S38 (the row
-  labelled with the bare element symbol where one exists, else the supply-weighted TOTAL row). The site says
-  "primary production" wherever a CO2 figure is shown: axis label, objective, hard limit, sizing result, case study.
+- CO2 and cumulative energy demand use the primary-production rows of Nuss and Eckelman, Table S38 (the row labelled
+  with the bare element symbol). 33 of the 64 elements in the table have no such row (B, Sc, Ni, Cu, Sr, Y, Ru, Rh,
+  Pd, Ag, Ba, the lanthanides, W, Os, Ir, Pt, Pb, Bi, Th, U); for them the supply-weighted TOTAL row is used and the
+  value is NOT called primary production. Every CO2 / CED value in `engmat.json` carries `lca: primary | supply_mix`
+  (with `mix_w`, the mass fraction resting on TOTAL rows, and `mix_els`); an alloy estimated from a base metal or a
+  composition inherits the rows of its elements. In the current file 428 values are primary and 48 supply mix (32
+  pure elements, 16 literature Ti alloys with a Cu, W, Ni or Sc addition). The site shows a dashed
+  "supply mix" / "part supply mix" badge in the tooltip, material card, chart table and ranking rows, a note under any
+  chart or ranking that uses CO2 or CED, and names case-study leaders from primary-production values only. The
+  verifier checks every tag against the row actually used.
 - Cost stays disabled (USGS terms not confirmed first-hand).
 - Still open: thermal conductivity of alloys (NIST question above); high-entropy-alloy toughness (Fan et al.:
   licence fine, curation pending); 25 MIL-HDBK-5J design tables the parser could not read completely (listed in

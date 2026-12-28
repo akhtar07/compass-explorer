@@ -70,11 +70,12 @@ export const COMP = Object.fromEntries(COMPONENTS.map(c => [c.id, c]))
 export const CONSTRAINT_LABEL = { stiffness: 'Stiffness', strength: 'Strength', fracture: 'Fracture', fracture2: 'Fracture', strengthV: 'Strength' }
 export const OBJECTIVES = [
   { id: 'mass', label: 'Minimum mass' },
-  { id: 'co2', label: 'Minimum embodied CO₂ (primary production)' },
+  { id: 'co2', label: 'Minimum embodied CO₂' },
   { id: 'cost', label: 'Minimum cost', off: 'no price source has passed the licence gate yet' },
 ]
 // exponents of the index for a component / constraint / objective. For the CO2 objective ρ is replaced by ρ·CO2, as the same
-// appendix states ("To minimize energy content or CO2 burden, replace ρ by ... CO2 ρ"); CO2 here = primary production, per kg
+// appendix states ("To minimize energy content or CO2 burden, replace ρ by ... CO2 ρ"). Each CO2 value says whether it rests on
+// primary-production rows of the source (lca: 'primary') or on a supply-mix row (lca: 'supply_mix'); the two are not directly comparable
 export function indexOf(compId, consId, objective = 'mass') {
   const c = COMP[compId]?.cons[consId]
   if (!c) return null
@@ -137,7 +138,10 @@ export function rankAll(materials, e, limits) {
   return { ranked, na, failed }
 }
 // bases of the properties an index uses, e.g. [['σ', 'minimum'], ['ρ', 'typical']]
-export const basesOf = (m, e) => Object.keys(e).map(k => [PROP_SYMBOL[k], m.props[k]?.basis]).filter(x => x[1])
+export const basesOf = (m, e) => Object.keys(e).map(k => [PROP_SYMBOL[k], m.props[k]?.basis, m.props[k]]).filter(x => x[1])
+// CO2 / CED only: does the value rest on a supply-mix row of the source instead of a primary-production row?
+export const isMix = p => p?.lca === 'supply_mix'
+export const lcaText = p => (!p?.lca ? null : p.lca === 'primary' ? 'primary production' : p.mix_w >= 0.999 ? 'supply mix' : `part supply mix (${p.mix_els.join(', ')}: ${p.mix_w < 0.01 ? '<1' : Math.round(p.mix_w * 100)}% of the mass)`)
 
 // ---- chart guideline: for a two-property index M = y^a / x^b the line of constant M has slope b/a on log-log axes
 export function guideSlope(e, xKey, yKey) {
