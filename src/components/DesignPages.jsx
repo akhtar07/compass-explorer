@@ -19,7 +19,14 @@ export function Disclaimer() {
   )
 }
 export function BiasNote() {
-  return <div className="text-[11.5px] text-[var(--dim)] leading-relaxed"><b style={{ color: 'var(--text)' }}>Mind the basis.</b> Handbook metals carry <BasisBadge basis="minimum" /> strengths (statistical design minima), while woods, pure elements and literature alloys carry <BasisBadge basis="typical" /> or <BasisBadge basis="measured" /> values. A minimum is lower than a typical value of the same material, so a mixed ranking is biased against the handbook metals. Compare like with like, or read the gap as a lower bound.</div>
+  return <div className="text-[11.5px] text-[var(--dim)] leading-relaxed"><b style={{ color: 'var(--text)' }}>Mind the basis.</b> Handbook metals carry <BasisBadge basis="minimum" /> strengths (statistical design minima), while woods, pure elements, literature alloys and polymers carry <BasisBadge basis="typical" /> or <BasisBadge basis="measured" /> values, and ceramics carry <BasisBadge basis="evaluated" /> values, the oxides for a fully dense body. A minimum is lower than a typical value of the same material, so a mixed ranking is biased against the handbook metals. Compare like with like, or read the gap as a lower bound.</div>
+}
+// shown by the designer and the case studies: how an index treats the brittle families (ceramics)
+export function BrittleNote({ usesSigma, nBrittle, nRanked }) {
+  if (!nBrittle || (!usesSigma && !nRanked)) return null
+  return <div className="text-[11.5px] text-[var(--dim)] leading-relaxed" role="note"><b style={{ color: 'var(--text)' }}>Ceramics and glasses are brittle.</b> {usesSigma
+    ? <>This index contains σ, a yield strength. A ceramic or glass has none: its flexural strength (modulus of rupture) and compressive strength are separate properties and are not put in σ's place, so the {nBrittle} ceramics and glasses are listed as not assessable, not ranked against metal yield.</>
+    : <>This index uses stiffness only, so {nRanked} ceramics and glasses are ranked. It says nothing about fracture: such a part fails from flaws, its strength in tension or bending scatters and is far below its compressive strength. Look at flexural strength and K<sub>Ic</sub> on the material card before trusting a rank.</>}</div>
 }
 // shown wherever CO2 or cumulative energy demand is plotted or ranked
 export function LcaNote({ n, of }) {
@@ -38,7 +45,7 @@ function csv(name, header, rows) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 // several handbook tables share a name (one table per product form, temper group or page): the table number or tested condition tells them apart
-const subTag = m => (m.id.startsWith('mil:') ? `Table ${m.id.slice(4)}` : m.kind === 'fracture record' ? m.cond?.[0] : null)
+const subTag = m => (m.id.startsWith('mil:') ? `Table ${m.id.slice(4)}` : m.kind === 'fracture record' ? m.cond?.[0] : m.sub || null)
 const FamDot = ({ id, size = 12 }) => { const { theme } = useApp(); return <svg width={size} height={size} className="shrink-0" aria-hidden="true"><Marker shape={FAM[id].shape} x={size / 2} y={size / 2} r={size * 0.3} fill={famColor(id, theme)} stroke="none" /></svg> }
 
 // ---- everything known about one material, with basis, source and locator per value, and links into the phase pages
@@ -60,7 +67,7 @@ export function MaterialCard({ m, data, onClose }) {
         <FamDot id={m.family} size={16} />
         <div className="min-w-0">
           <div className="font-semibold text-[14px] leading-tight break-words">{m.name}</div>
-          <div className="text-[11.5px] text-[var(--dim)]">{FAM[m.family].label}{m.cond?.length ? ` · ${m.cond.join(', ')}` : ''}{m.kind === 'fracture record' ? ' · fracture-toughness record' : ''}{m.kind === 'literature' ? ' · one published measurement' : ''}</div>
+          <div className="text-[11.5px] text-[var(--dim)]">{FAM[m.family].label}{m.cond?.length ? ` · ${m.cond.join(', ')}` : ''}{m.kind === 'fracture record' ? ' · fracture-toughness record' : ''}{m.kind === 'literature' ? ' · one published measurement' : ''}{m.kind === 'evaluation' ? ' · evaluated trend values' : ''}{m.kind === 'study' ? ' · measured in one published study' : ''}{m.kind === 'reference material' ? ' · reference material' : ''}</div>
         </div>
         {onClose && <button className="ml-auto tab !p-1.5" onClick={onClose} aria-label="Close"><X size={14} /></button>}
       </div>
@@ -86,6 +93,7 @@ export function MaterialCard({ m, data, onClose }) {
           </tbody>
         </table>
       </div>
+      {FAM[m.family].brittle && <div className="text-[11px] text-[var(--dim)] leading-snug flex gap-1.5"><Info size={12} className="mt-0.5 shrink-0" /><span><b style={{ color: 'var(--text)' }}>Brittle material: no yield strength.</b> Its flexural strength (modulus of rupture) and compressive strength are listed as their own properties and are not used as σ. Indices that contain σ report it as not assessable; indices built on stiffness rank it.</span></div>}
       {m.flags?.map((f, i) => <div key={i} className="text-[11px] text-amber-500 flex gap-1.5"><AlertTriangle size={12} className="mt-0.5 shrink-0" />{f}</div>)}
       {m.doi && <a className="link text-[11.5px] inline-flex items-center gap-1" href={`https://doi.org/${m.doi}`} target="_blank" rel="noreferrer"><ExternalLink size={11} /> original paper (doi:{m.doi})</a>}
       {isAlloy && (pr.length > 1 || m.base) && (
@@ -182,7 +190,8 @@ export function EngLayer({ seg }) {
       </div>
       <div className="card p-4 text-[11.5px] text-[var(--dim)] leading-relaxed flex flex-col gap-1.5">
         <div><b style={{ color: 'var(--text)' }}>What is here.</b> {data.meta.families.map(f => `${f.label} ${f.n}`).join(' · ')}. Sources: {Object.values(data.meta.sources).map(s => s.cite.split(',').slice(0, 2).join(',')).join('; ')}. Licences, files and verifier are on the Data page.</div>
-        <div><b style={{ color: 'var(--text)' }}>What is not.</b> Ceramics, polymers, foams and composites are absent: no open, redistributable source of their mechanical properties has passed the licence check yet. Thermal conductivity and K<sub>Ic</sub> exist for a minority of materials; a material without a property is left off that chart, never guessed.</div>
+        <div><b style={{ color: 'var(--text)' }}>Ceramics, glasses and polymers.</b> The {data.meta.n_ceramic} ceramics are NIST evaluations: oxide ceramics with density and elastic moduli of the fully dense body only, and titanium diboride with flexural and compressive strength and K<sub>Ic</sub> as well. The {data.meta.n_glass} glasses are soda-lime-silicate float glasses measured by the US Army Research Laboratory. A ceramic or glass has no yield strength: its flexural strength (modulus of rupture) and compressive strength are separate chart axes and enter no index. The {data.meta.n_polymer} polymers are single measured grades from three open-access studies and one NIST reference material, each on its own specimens (stated on the card), not generic values for the polymer type; none has a CO₂ value, because Nuss and Eckelman cover metals only.</div>
+        <div><b style={{ color: 'var(--text)' }}>What is not.</b> Carbide and nitride ceramics, other glasses, elastomers, foams and composites are absent, and so are strengths of the oxide ceramics: no open, redistributable and machine-readable source has passed the licence check yet (candidates and reasons: docs/DATA_LICENCES_design.md). Thermal conductivity and K<sub>Ic</sub> exist for a minority of materials; a material without a property is left off that chart, never guessed.</div>
         <div><button className="link" onClick={() => navigate('designer')}>Open the component designer</button> to rank these materials for a tie, beam, panel, shaft, column, pressure vessel or spring.</div>
       </div>
       <Disclaimer />
@@ -291,7 +300,7 @@ export function ComponentDesigner() {
           <div className="stat lg:max-w-[340px]">
             <div className="text-[11px] text-[var(--dim)]">Maximise the index</div>
             <div className="text-[22px] font-extrabold tracking-tight mono leading-tight mt-0.5">M = {indexText(idx.e)}</div>
-            <div className="text-[10.5px] text-[var(--dim)] mt-1 leading-snug">{PROP_SYMBOL.rho} density, E Young's modulus, G shear modulus, σ yield strength (woods: crushing strength along the grain), K_Ic fracture toughness{obj === 'co2' && !idx.noMass ? ', CO₂ per kg of material made (primary production where the source gives it, otherwise supply mix, marked; mass × CO₂ per kg is minimised)' : ''}. Index as tabulated in {INDEX_SOURCE}, Table {idx.table}{obj === 'co2' && !idx.noMass ? ', with ρ replaced by ρ × CO₂ as that appendix prescribes' : ''}; derivation in docs/DESIGN_INDICES.md of the repository.</div>
+            <div className="text-[10.5px] text-[var(--dim)] mt-1 leading-snug">{PROP_SYMBOL.rho} density, E Young's modulus, G shear modulus, σ yield strength (woods: crushing strength along the grain; ceramics and glasses have none and are not ranked by an index that contains σ), K_Ic fracture toughness{obj === 'co2' && !idx.noMass ? ', CO₂ per kg of material made (primary production where the source gives it, otherwise supply mix, marked; mass × CO₂ per kg is minimised)' : ''}. Index as tabulated in {INDEX_SOURCE}, Table {idx.table}{obj === 'co2' && !idx.noMass ? ', with ρ replaced by ρ × CO₂ as that appendix prescribes' : ''}; derivation in docs/DESIGN_INDICES.md of the repository.</div>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[12px] border-t border-[var(--border)] pt-2.5">
@@ -341,6 +350,7 @@ export function ComponentDesigner() {
           {!ranked.length && <div className="text-sm text-[var(--dim)] py-8 text-center">No material is assessable with these limits and families.</div>}
           {ranked.length > nShow && <button className="link text-[12px] self-start" onClick={() => setNShow(n => n + 50)}>show {Math.min(50, ranked.length - nShow)} more of {ranked.length - nShow}</button>}
           {idx.e.co2 != null && <LcaNote n={ranked.filter(r => isMix(r.m.props.co2)).length} of={ranked.length} />}
+          <BrittleNote usesSigma={idx.e.sy != null} nBrittle={data.materials.filter(m => FAM[m.family].brittle && !hidden.has(m.family)).length} nRanked={ranked.filter(r => FAM[r.m.family].brittle).length} />
           <BiasNote />
         </div>
 

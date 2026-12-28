@@ -54,6 +54,31 @@ along the grain). m is mass, ρ density, L length, A section area.
 | Spring, energy per unit mass | σ²/(Eρ) | A3, SPRINGS: "maximum stored elastic energy per unit mass; no failure" | no | verified, derived |
 | Any mass index, CO₂ objective | ρ replaced by ρ·CO₂ | appendix introduction: "To minimize energy content or CO2 burden, replace ρ by H_p ρ or by CO2 ρ" | no | verified |
 
+## Brittle materials: how each index treats ceramics and glasses (added 2026-12-28)
+
+A ceramic or a glass has no yield strength. What the sources report is a flexural strength (modulus of rupture, a tensile
+failure stress in bending that depends on specimen size and surface finish) and a compressive strength, which is
+several times larger. Neither is comparable with the tensile yield strength of a metal, and [B] itself changes the
+meaning of σ_f by class (yield strength for metals, modulus of rupture for ceramics). The site does not follow [B]
+in that: σ in every index is the property `sy` only, and ceramics are stored without it. Their strengths are the
+separate properties `mor` (flexural strength) and `sc` (compressive strength), which can be plotted on the Materials
+chart but enter no index.
+
+| Index | Ceramics and glasses (family `ceramic`, flag `brittle` in `src/lib/design.js`) |
+|---|---|
+| E/ρ, E^1/2/ρ, E^1/3/ρ, G^1/2/ρ (tie, beam, panel, shaft and column, stiffness) and their CO₂ forms | ranked like any material; the designer adds a note that the ranking says nothing about brittle fracture. G of the oxide ceramics is an estimate from E and B, labelled as such; the flexure strength of the float glasses is equibiaxial (ring-on-ring) |
+| σ/ρ, σ^2/3/ρ, σ^1/2/ρ (tie, beam, panel, shaft, column crushing, pressure vessel, strength) | not assessable (no σ); listed under "not assessable", never ranked, never passed |
+| σ²/E, σ²/(Eρ) (springs) | not assessable (no σ) |
+| K_Ic/σ, K_Ic²/σ (pressure vessel, yield or leak before break) | not assessable: "yield before break" has no meaning without a yield strength, even where K_Ic is known |
+| hard limit "σ ≥" of the designer | a ceramic has no σ, so with this limit set it is not assessable, not failed |
+
+The designer shows this as a note whenever an index contains σ and the data hold brittle materials, and the material
+card of every ceramic repeats it. Woods keep their earlier convention (σ = crushing strength along the grain, stated
+on every such value). Polymers are not flagged brittle: where the source reports a tensile yield stress it is stored as `sy` (basis
+measured) and the polymer is ranked by σ-based indices; an epoxy, PMMA or polystyrene specimen that broke before
+yielding has only a tensile strength (`uts`), which is not used as σ either, so it is not assessable there. The
+polymers of one source have no density and are not assessable by any mass index; no polymer has a CO₂ value.
+
 Two printing slips in [B], noted so nobody "corrects" the site to match them: the constraint line of the Table A2
 rows for the tie, the panel and the pressurised cylinder repeats the Table A1 wording ("stiffness ... specified",
 "elastic distortion"); the indices in those rows are the strength-limited ones, as the table title and the

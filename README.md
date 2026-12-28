@@ -32,7 +32,8 @@ Live: https://akhtar07.github.io/compass-explorer/
   other learners and the descriptor-correction ladder.
 - **Classification map**, **Descriptors**, **Upload**.
 - **Design** (engineering-materials selection, first-pass screening only):
-  - *Materials chart* (`#/ashby`): log-log property chart of the engineering materials in `engmat.json` (points,
+  - *Materials chart* (`#/ashby`): log-log property chart of the engineering materials in `engmat.json` (metals, woods,
+    pure elements, 20 technical ceramics from NIST evaluations, 3 float glasses, 25 measured polymer grades; points,
     range bars and ellipses, family envelopes, a draggable index line with a pass count), plus the three earlier
     layers at `#/ashby?l=compounds|systems|elements`.
   - *Component designer* (`#/designer?c=beam&k=stiffness&o=mass&m=<id>`): tie, beam, panel, shaft, column, pressure
@@ -40,7 +41,8 @@ Live: https://akhtar07.github.io/compass-explorer/
     no price source has passed the licence gate). Materials are ranked by the Ashby performance index evaluated at
     both ends of every property range; overlapping intervals tie; a material lacking a needed property is "not
     assessable", never passed. Schematic 3D view (`three`, loaded only here; static SVG without WebGL or under
-    `prefers-reduced-motion`) and an illustrative textbook sizing.
+    `prefers-reduced-motion`) and an illustrative textbook sizing. Ceramics and glasses carry no yield strength: flexural and
+    compressive strength are separate properties, so an index that contains σ lists them as not assessable.
   - *Case studies* (`#/cases`): six presets that open the designer.
   Logic: `src/lib/design.js`; licence evidence and palette check: `docs/DATA_LICENCES_design.md`;
   performance indices, their source and derivations: `docs/DESIGN_INDICES.md`.

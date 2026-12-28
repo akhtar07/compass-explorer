@@ -81,7 +81,7 @@ for m in mil:
     for p in map(int, re.search(r'PDF p\. ([\d/]+)', m['props']['sy']['loc']).group(1).split('/')): need |= {p, p + 1}
 kpages = set()
 for m in J['materials']:
-    k = m['props'].get('kic')
+    k = m['props'].get('kic') if m['src'] == 'mil' else None          # the handbook's K_Ic tables; other sources are checked in their own sections
     if k: kpages |= set(map(int, re.search(r'PDF p\. ([\d/]+)', k['loc']).group(1).split('/')))
 B = pages_bbox(ROOT / J['meta']['sources']['mil']['file'], need | kpages | {p + d for p in kpages for d in (-1, 1)})
 def page_rows(words):
@@ -180,7 +180,7 @@ if DEBUG == 'kic':
     for p_, v_ in KROW.items(): [print(p_, x_[0][:110], x_[1]) for x_ in v_]
 n_k = 0
 for m in J['materials']:
-    k = m['props'].get('kic')
+    k = m['props'].get('kic') if m['src'] == 'mil' else None
     if not k: continue
     head, cites = k['loc'].split(': ', 1)
     pages = list(map(int, re.search(r'PDF p\. ([\d/]+)', head).group(1).split('/')))
@@ -402,6 +402,233 @@ if any(m['family'] == 'wood' for m in J['materials']):
         chk(m['id'], 'rho', 'page', int(re.search(r'PDF p\. (\d+)', pr['rho']['loc']).group(1)), pg)
         n_w += 1
 
+# ---------------------------------------------------------------- technical ceramics: the two J. Res. NIST evaluations (word boxes)
+n_ox = n_tb = 0
+def done_props(mid, seen):
+    extra = set(M[mid]['props']) - seen
+    if extra: bad.append(f'{mid}: properties not re-derived {sorted(extra)}')
+def page_of(loc): return int(re.search(r'PDF p\. (\d+)', loc).group(1))
+ox = [m for m in J['materials'] if m['id'].startswith('ox:')]
+if ox:
+    OB = pages_bbox(ROOT / J['meta']['sources']['nistox']['file'])
+    isn = lambda t: re.fullmatch(r'\d+(\.\d+)?', t) is not None
+    want = {}
+    for pg, words in OB.items():
+        hs = sorted(w[3] - w[1] for w in words); med = hs[len(hs) // 2]
+        # superscript footnote letters sit between two printed lines and would pull a line apart: leave them out before grouping
+        for r in rows_of([w for w in words if not ((w[3] - w[1]) < 0.8 * med and re.fullmatch(r'[a-o](,[a-o])*', w[4]))]):
+            ws = r['w']; toks = [w[4] for w in ws]
+            if toks.count('to') != 2 or len(toks) < 13: continue
+            i1 = toks.index('to')                      # "<T lo> to <T hi>  <phi lo> to <phi hi>  E0 a n B0 b m"
+            tail = toks[i1 + 2:]
+            if len(tail) != 9 or tail[1] != 'to': continue
+            head = ws[:i1 - 1]                         # formula pieces, Mr, rho_theo
+            if len(head) < 3 or not isn(head[-1][4]) or not isn(head[-2][4]): continue            # doped HfO2 / ZrO2 rows: "See ... n/a"
+            # formula: subscripts are separate small words; a footnote letter is glued to the last subscript and raises its box
+            f = ''
+            for w in head[:-2]:
+                t = w[4]
+                if (w[3] - w[1]) > 1.25 * med and re.fullmatch(r'\d+(\.\d+)?[a-o](,[a-o])*', t): t = re.match(r'[\d.]+', t).group(0)
+                f += t
+            want[f] = dict(pg=pg, rho=float(head[-1][4]), E0=tail[3], a=tail[4], n=tail[5], B0=tail[6])
+    got = {m['id'][3:]: m for m in ox}
+    exp = {f for f, d in want.items() if '{' not in d['E0']}
+    if set(got) != exp: bad.append(f'oxide rows differ: only in file {sorted(set(got) - exp)}, only in raw {sorted(exp - set(got))}')
+    for f in set(got) & exp:
+        m, d = got[f], want[f]; pr = m['props']
+        chk(m['id'], 'rho', 'v', pr['rho']['v'], d['rho'], 1e-12); chk(m['id'], 'E', 'v', pr['E']['v'], float(d['E0']), 1e-12)
+        chk(m['id'], 'E', 'fit_a', pr['E']['fit_a'], float(d['a']), 1e-12); chk(m['id'], 'E', 'fit_n', pr['E']['fit_n'], float(d['n']), 1e-12)
+        chk(m['id'], 'rho', 'page', page_of(pr['rho']['loc']), d['pg']); chk(m['id'], 'E', 'page', page_of(pr['E']['loc']), d['pg'])
+        if '{' in d['B0']:
+            if 'G' in pr: bad.append(f"{m['id']} G: derived although B0 is an approximate (braced) value")
+        else:
+            e0, b0 = float(d['E0']), float(d['B0'])
+            chk(m['id'], 'G', 'v', pr.get('G', {}).get('v'), 3.0 * b0 * e0 / (9.0 * b0 - e0))
+            if pr.get('G', {}).get('basis') != 'estimate': bad.append(f"{m['id']} G: a derived value must be labelled estimate")
+        if set(pr) - {'rho', 'E', 'G'}: bad.append(f"{m['id']}: unexpected property {sorted(set(pr) - {'rho', 'E', 'G'})}")
+        if m['family'] != 'ceramic' or 'sy' in pr: bad.append(f"{m['id']}: family / yield strength on a ceramic")
+        n_ox += 1
+tb = M.get('cer:TiB2')
+if tb:
+    TBB = pages_bbox(ROOT / J['meta']['sources']['nisttib2']['file'])
+    LAB = dict(rho=('Density', 1.0), E=('Elasticmodulus', 1.0), G=('Shearmodulus', 1.0), mor=('Flexuralstrength', 1.0), sc=('Compressivestrength', 1000.0), kic=('Fracturetoughness', 1.0), kappa=('Thermalconductivity', 1.0))
+    for pg, words in TBB.items():
+        rs = rows_of(words)
+        hdr = next((r for r in rs if r['w'][0][4] == 'Property' and any(w[4] == '500' for w in r['w'])), None)
+        if hdr is None: continue
+        x20 = next((w[0] + w[2]) / 2 for w in hdr['w'] if w[4] == '20'); x500 = next((w[0] + w[2]) / 2 for w in hdr['w'] if w[4] == '500')
+        for key, (lab, k) in LAB.items():
+            r = next(r for r in rs if r['y0'] > hdr['y0'] and compact(r['w']).startswith(lab))
+            # the value printed under the "20" column head: the number whose centre is nearest to it, and nearer than to the "500" head
+            c = [w for w in r['w'] if re.fullmatch(r'\d+(\.\d+)?', w[4]) and abs((w[0] + w[2]) / 2 - x20) < abs((w[0] + w[2]) / 2 - x500) and abs((w[0] + w[2]) / 2 - x20) < 30]
+            if len(c) != 1: bad.append(f'cer:TiB2 {key}: {len(c)} candidates under the 20 °C column'); continue
+            v = float(c[0][4]); p = tb['props'].get(key, {})
+            chk('cer:TiB2', key, 'v', p.get('v'), v * k, 1e-9); chk('cer:TiB2', key, 'page', page_of(p.get('loc', 'PDF p. 0')), pg)
+            if k != 1.0: chk('cer:TiB2', key, 'orig', p.get('orig', {}).get('v'), v, 1e-12)
+            last = r['w'][-1][4]
+            chk('cer:TiB2', key, 'ur_pct', p.get('ur_pct'), float(last) if re.fullmatch(r'\d+(\.\d+)?', last) else None)
+        cap = compact([w for r in rs if r['y1'] < hdr['y0'] and r['y0'] > hdr['y0'] - 60 for w in r['w']])
+        if DEBUG == 'tib2': print(cap)
+        cm = re.search(r'massfractionofTiB2?\D(\d+)%,\D*=\((\d\.\d)\D(\d\.\d)\)g/cm3andg=\((\d)\D(\d)\)', cap)
+        want_c = f'polycrystalline, mass fraction TiB2 ≥ {cm.group(1)} %, density ({cm.group(2)} ± {cm.group(3)}) g/cm³, mean grain size ({cm.group(4)} ± {cm.group(5)}) µm' if cm else None
+        chk('cer:TiB2', 'cond', '0', tb['cond'][0], want_c)
+        if set(tb['props']) != set(LAB) or 'sy' in tb['props'] or tb['family'] != 'ceramic': bad.append('cer:TiB2: property set / family')
+        n_tb += 1
+    if n_tb != 1: bad.append('cer:TiB2: Table 1 not found exactly once')
+
+# ---------------------------------------------------------------- float glasses, ARL-TR-8187 Table 1 (word boxes; columns by position under the glass names)
+n_gl = 0
+if any(i.startswith('glass:') for i in M):
+    GB = pages_bbox(ROOT / J['meta']['sources']['arlglass']['file'])
+    if not any(compact(r['w']) == 'Approvedforpublicrelease;distributionisunlimited.' for r in rows_of(GB[1])): bad.append('arlglass: distribution statement not on the cover')
+    alltxt = ' '.join(w[4] for p in sorted(GB) for r in rows_of(GB[p]) for w in r['w'])
+    if 'strength values of 249 ± 58 MPa for air' not in alltxt: bad.append('arlglass: the MPa sentence that settles the unit of the strength rows was not found')
+    for pg, words in GB.items():
+        rs = rows_of(words)
+        hd = next((r for r in rs if r['w'][0][4] == 'Property' and len(r['w']) == 4), None)
+        if hd is None: continue
+        cx = {w[4]: (w[0] + w[2]) / 2 for w in hd['w'][1:]}
+        def cells(r):
+            out = {n: [] for n in cx}
+            for w in r['w']:
+                t = w[4].strip('()')
+                if (w[0] + w[2]) / 2 < min(cx.values()) - 50: continue          # the label column (its "3" of g/cm3 is not a value)
+                if re.fullmatch(r'\d+(\.\d+)?', t): out[min(cx, key=lambda n: abs(cx[n] - (w[0] + w[2]) / 2))].append(float(t))
+            return out
+        body = [r for r in rs if r['y0'] > hd['y0']]
+        find = lambda lab, start=0: next(i for i, r in enumerate(body) if i >= start and compact(r['w']).startswith(lab))
+        iq = find('EquibiaxialStrength')
+        if '(GPa)' not in compact(body[iq]['w']): bad.append('arlglass: strength heading')
+        R = dict(rho=cells(body[find('Density')]), G=cells(body[find('Shearmodulus')]), E=cells(body[find('Young')]), tin=cells(body[find('Tin', iq)]), air=cells(body[find('Air', iq)]), kic=cells(body[find('SEPBK')]))
+        for nm in cx:
+            mid = 'glass:' + nm
+            if mid not in M: bad.append(f'{mid}: not in the file'); continue
+            pr = M[mid]['props']
+            for k in ('rho', 'E', 'G', 'kic'):
+                v = R[k][nm]
+                if len(v) != (3 if k == 'kic' else 2): bad.append(f'{mid} {k}: cell not read'); continue
+                chk(mid, k, 'v', pr[k].get('v'), v[0], 1e-12); chk(mid, k, 'err', pr[k].get('err'), v[1], 1e-12); chk(mid, k, 'page', page_of(pr[k]['loc']), pg)
+                if k == 'kic': chk(mid, k, 'n', pr[k].get('n'), int(v[2]))
+            t, a = R['tin'][nm], R['air'][nm]
+            if len(t) != 3 or len(a) != 3: bad.append(f'{mid} mor: cells not read'); continue
+            chk(mid, 'mor', 'lo', pr['mor'].get('lo'), min(t[0], a[0]), 1e-12); chk(mid, 'mor', 'hi', pr['mor'].get('hi'), max(t[0], a[0]), 1e-12)
+            for side, v in (('tin', t), ('air', a)):
+                chk(mid, 'mor', side, [pr['mor'][side]['v'], pr['mor'][side]['sd'], pr['mor'][side]['n']], [v[0], v[1], int(v[2])])
+                if f'{v[0]:g} ± {v[1]:g} MPa (n = {int(v[2])})' not in pr['mor']['note']: bad.append(f'{mid} mor: note does not carry the {side}-side value')
+            done_props(mid, {'rho', 'E', 'G', 'kic', 'mor'})
+            if M[mid]['family'] != 'ceramic' or not M[mid]['name'].endswith(nm): bad.append(f'{mid}: family / name')
+            n_gl += 1
+    if n_gl != sum(i.startswith('glass:') for i in M): bad.append('glass: material set differs')
+
+# ---------------------------------------------------------------- polymers: JATS XML read with ElementTree (the builder uses regular expressions)
+n_pol = 0
+def et_tables(key):
+    root = ET.parse(ROOT / J['meta']['sources'][key]['file']).getroot()
+    txt = lambda e: ' '.join(''.join(e.itertext()).split())
+    out = {}
+    for tw in root.iter('table-wrap'):
+        out[txt(tw.find('label'))] = dict(rows=[[txt(c) for c in tr if c.tag in ('td', 'th')] for tr in tw.iter('tr')], cap=txt(tw.find('caption')) if tw.find('caption') is not None else '')
+    lic = ' '.join(txt(e) for e in root.iter('license'))
+    if 'creativecommons.org/licenses/by/4.0' not in lic and 'Creative Commons Attribution (CC BY) license' not in lic: bad.append(f'{key}: no CC BY licence statement in the file')
+    return out, ' '.join(txt(e) for e in root.iter('p'))
+def split_pm(t):
+    """'3.53 ± 0.08' -> (3.53, 0.08); '54' -> (54.0, None); anything else (including '~0.08', '-', 'n.m.') -> None"""
+    a = t.split('±')
+    try: return (float(a[0]), float(a[1]) if len(a) == 2 else None) if len(a) <= 2 else None
+    except ValueError: return None
+def chk_meas(mid, key, got, val, k=1.0, src=None):
+    if got is None: bad.append(f'{mid} {key}: missing in file'); return
+    chk(mid, key, 'v', got.get('v'), val[0] * k); chk(mid, key, 'err', got.get('err'), val[1] * k if val[1] is not None else None)
+    if k != 1.0: chk(mid, key, 'orig', got.get('orig', {}).get('v'), val[0], 1e-12)
+    if got.get('basis') != 'measured' or got.get('src') != src: bad.append(f'{mid} {key}: basis / src')
+if any(i.startswith('polcern:') for i in M):
+    T, body = et_tables('polcern')
+    t1, t2 = T['Table 1']['rows'], T['Table 2']['rows']
+    col = {h: i for i, h in enumerate(t1[0])}
+    rt = {}; block = None
+    for r in t2[1:]:
+        ne = [c for c in r if c]
+        if len(ne) == 1: block = ne[0]; continue
+        if block == 'RT': rt[''.join(r[0].split())] = r
+    exp = set()
+    for r in t1[2:]:
+        key = ''.join(r[0].split()); mid = 'polcern:' + key
+        vals = {k: split_pm(r[col[h]]) for k, h in (('rho', 'ρ (g/cm3)'), ('E', 'E (GPa)'), ('sy', 'σy (MPa)'), ('uts', 'σM (MPa)'))}
+        vals = {k: v for k, v in vals.items() if v}
+        q = rt.get(key)
+        if q and split_pm(q[2]) and '#' not in q[-1]: vals['kic'] = split_pm(q[2])
+        if len(vals) < 2:
+            if mid in M: bad.append(f'{mid}: fewer than two values in the source')
+            continue
+        exp.add(mid)
+        if mid not in M: bad.append(f'{mid}: in the source, not in the file'); continue
+        for k, v in vals.items(): chk_meas(mid, k, M[mid]['props'].get(k), v, src='polcern')
+        done_props(mid, set(vals))
+        plate = 'extruded' if r[0] in ('PMMA', 'PC') else 'vacuum-impregnated casting'
+        if plate not in M[mid]['cond'][1]: bad.append(f'{mid}: plate type')
+        fl = M[mid].get('flags', [])
+        s1, s2 = split_pm(r[col['σy (MPa)']]), split_pm(q[1]) if q else None
+        if bool(s1 and s2 and s1[0] != s2[0]) != bool(fl): bad.append(f'{mid}: yield-stress flag')
+        n_pol += 1
+    if exp != {i for i in M if i.startswith('polcern:')}: bad.append('polcern: material set differs')
+    if 'PMMA) and polycarbonate (PC) samples were cut out of the 4 mm-thick extruded plates' not in body or 'do not fulfil plane-strain conditions' not in T['Table 2']['cap'] or '23 °C' not in T['Table 1']['cap']: bad.append('polcern: conditions not found in the text')
+if any(i.startswith('polscr:') for i in M):
+    T, body = et_tables('polscr'); t1 = T['Table 1']['rows']
+    if t1[0] != ['Thermoplastic', 'Young’s Modulus in MPa', 'Yield Stress in MPa']: bad.append('polscr: Table 1 header')
+    par = lambda t: (float(t.split('(')[0]), float(t.split('(')[1].rstrip(') '))) if '(' in t else None
+    exp = set()
+    for r in t1[1:]:
+        mid = 'polscr:' + r[0]; exp.add(mid)
+        if mid not in M: bad.append(f'{mid}: not in the file'); continue
+        seen = set()
+        for k, c, f in (('E', 1, 0.001), ('sy', 2, 1.0)):
+            v = par(r[c])
+            if v: chk_meas(mid, k, M[mid]['props'].get(k), v, f, src='polscr'); seen.add(k)
+        done_props(mid, seen)
+        tr = M[mid]['name'][len(r[0]) + 2:-1]                       # trade name in the material name must stand next to the abbreviation in the text
+        if f'{tr} ({r[0]})' not in body and not (r[0] == 'PS' and f'and {tr}.' in body): bad.append(f'{mid}: trade name {tr!r} not found in the text')
+        n_pol += 1
+    if exp != {i for i in M if i.startswith('polscr:')}: bad.append('polscr: material set differs')
+if any(i.startswith('polth:') for i in M):
+    T, body = et_tables('polth'); t3, t7, t8, t1 = T['Table 3']['rows'], T['Table 7']['rows'], T['Table 8']['rows'], T['Table 1']['rows']
+    if t3[0][2] != 'Density, ρ, kg/m3' or t7[1][6] != 'Experiment' or not t7[0][3].startswith('Thermal Conductivity'): bad.append('polth: table headers')
+    lam = {r[0]: r for r in t7[2:] if len(r) == 10}
+    # second route for the same numbers: the summary Table 8 of the article lists density and conductivity again, one column per polymer
+    s8 = {r[0]: dict(zip(t8[0][1:], r[1:])) for r in t8[1:]}
+    exp = set()
+    for r in t3[1:]:
+        mid = 'polth:' + r[0]; exp.add(mid)
+        if mid not in M: bad.append(f'{mid}: not in the file'); continue
+        d, k = split_pm(r[2]), split_pm(lam[r[0]][7])
+        chk_meas(mid, 'rho', M[mid]['props'].get('rho'), d, 0.001, src='polth'); chk_meas(mid, 'kappa', M[mid]['props'].get('kappa'), k, src='polth')
+        chk(mid, 'rho', 'Table 8', float(s8['Density, ρ, kg/m3'][r[0]]), d[0], 1e-12); chk(mid, 'kappa', 'Table 8', float(s8['Thermal conductivity, λ, W/m∙K'][r[0]]), k[0], 1e-12)
+        done_props(mid, {'rho', 'kappa'})
+        ref = split_pm(lam[r[0]][8])
+        if bool(ref and abs(k[0] - ref[0]) > 0.25 * ref[0]) != bool(M[mid].get('flags')): bad.append(f'{mid}: reference-value flag')
+        g = next(x for x in t1[1:] if x[0] == r[0])
+        if (g[3] == 'n/s') != ('grade not stated' in M[mid]['cond'][0]) or (g[3] != 'n/s' and g[3] not in M[mid]['cond'][0]): bad.append(f'{mid}: grade')
+        n_pol += 1
+    if exp != {i for i in M if i.startswith('polth:')}: bad.append('polth: material set differs')
+    if 'room temperature (28–30 °C)' not in body: bad.append('polth: measurement temperature not found')
+if 'rm8456:UHMWPE' in M:
+    RB = pages_bbox(ROOT / J['meta']['sources']['rm8456']['file']); mid = 'rm8456:UHMWPE'; seen = set()
+    for pg, words in RB.items():
+        rs = rows_of(words)
+        if not any(compact(r['w']).startswith('Table1.ReferenceValues') for r in rs): continue
+        for k, lab, f in (('E', 'Young’sModulus', 0.001), ('sy', 'YieldStrength', 1.0), ('uts', 'UltimateTensileStrength', 1.0)):
+            r = next(r for r in rs if compact(r['w']).startswith(lab) and r['w'][-1][4].lower() == 'mpa')
+            nums = [float(w[4]) for w in r['w'] if re.fullmatch(r'\d+(\.\d+)?', w[4])]
+            if len(nums) != 3 or abs(nums[2] - 2 * nums[1]) > 1e-9: bad.append(f'{mid} {k}: row not mean / u_c / U = 2 u_c'); continue
+            chk_meas(mid, k, M[mid]['props'].get(k), (nums[0], nums[2]), f, src='rm8456'); chk(mid, k, 'page', page_of(M[mid]['props'][k]['loc']), pg); seen.add(k)
+    done_props(mid, seen)
+    if seen != {'E', 'sy', 'uts'}: bad.append(f'{mid}: Table 1 rows not all found')
+    n_pol += 1
+for m in J['materials']:
+    if m['family'] == 'polymer' and (m['id'].split(':')[0] not in ('polcern', 'polscr', 'polth', 'rm8456') or m['src'] != m['id'].split(':')[0]): bad.append(f"{m['id']}: polymer from an unknown source")
+    if m['family'] == 'ceramic' and ('sy' in m['props'] or 'uts' in m['props']): bad.append(f"{m['id']}: a brittle material must not carry a yield or tensile strength")
+    if m['family'] in ('ceramic', 'polymer') and any(k in m['props'] for k in ('co2', 'ced')): bad.append(f"{m['id']}: CO2 / CED without a source")
+if J['meta'].get('brittle', {}).get('families') != ['ceramic']: bad.append('meta.brittle')
+
 # ---------------------------------------------------------------- structure
 BASIS = set(J['meta']['basis'])
 for m in J['materials']:
@@ -420,13 +647,13 @@ for m in J['materials']:
     want_f = {'7.2': 'be', '7.3': 'cu', '7.4': 'ni'}.get(sec[:3]) if sec[0] == '7' else SEC_FAM.get(sec[0])
     if m['family'] != want_f: bad.append(f"{m['id']} family {m['family']} != {want_f}")
     if (m['family'] == 'be') != ('Beryllium' in m['name'] and 'Copper' not in m['name']): bad.append(f"{m['id']} beryllium family / name")
-if {f['id'] for f in J['meta']['families']} - {'steel', 'al', 'ti', 'ni', 'mg', 'cu', 'be', 'wood', 'element'}: bad.append('unknown family id')
+if {f['id'] for f in J['meta']['families']} - {'steel', 'al', 'ti', 'ni', 'mg', 'cu', 'be', 'wood', 'element', 'ceramic', 'polymer'}: bad.append('unknown family id')
 cnt = collections.Counter(m['family'] for m in J['materials'])
 if {f['id']: f['n'] for f in J['meta']['families']} != dict(cnt): bad.append('family counts')
-if J['meta']['n'] != len(J['materials']) or n_mil + sum(1 for i in M if i.startswith('milk:')) + n_ti + n_w + n_el != len(M): bad.append('material count: some material was not re-derived')
+if J['meta']['n'] != len(J['materials']) or n_mil + sum(1 for i in M if i.startswith('milk:')) + n_ti + n_w + n_el + n_ox + n_tb + n_gl + n_pol != len(M): bad.append('material count: some material was not re-derived')
 
 res = dict(status='FAIL' if bad else 'PASS', mismatches=len(bad), values=sum(checked.values()), materials=len(M),
-           by_source=dict(mil_tables=n_mil, mil_kic=n_k, tilit=n_ti, wood=n_w, element=n_el), date=datetime.date.today().isoformat())
+           by_source=dict(mil_tables=n_mil, mil_kic=n_k, tilit=n_ti, wood=n_w, element=n_el, oxide_ceramics=n_ox, tib2=n_tb, glasses=n_gl, polymers=n_pol), date=datetime.date.today().isoformat())
 json.dump(res, open(ROOT / 'public/data/engmat_verify.json', 'w'), indent=1)
 print(f"engmat.json: {len(M)} materials, {res['values']} comparisons against the raw files", res['by_source'])
 if bad: print('FAIL', len(bad)); [print("  ", b) for b in bad[:400]]; sys.exit(1)

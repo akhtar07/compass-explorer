@@ -1,10 +1,12 @@
 // Shared logic of the Design pages: families, property ranges, Ashby performance indices, ranking and sizing.
 // No number about a material is typed in here: values come from public/data/engmat.json (scripts/build_engmat.py).
 
-// ---- material families: categorical slots in a fixed order (validated in both themes with the dataviz palette validator,
-// adjacent pairs; see docs/DATA_LICENCES_design.md). A further family (ceramics, polymers, ...) is one more row here plus one
-// row in FAMILIES of scripts/build_engmat.py (scripts/verify_engmat.py lists the ids it accepts). Colour is never the only cue: each family also has its own marker shape and
-// a text label on its envelope. These are separate from the four phase-class colours (lib/util.js CLASS_COLOR).
+// ---- material families: categorical slots in a fixed order (validated in both themes with the dataviz palette validator;
+// see docs/DATA_LICENCES_design.md). A further family is one more row here plus one row in FAMILIES of scripts/build_engmat.py
+// (scripts/verify_engmat.py lists the ids it accepts). Eleven slots is the end of the palette: the two added for ceramics and
+// polymers were the only two hues found that clear the validator's floors against every other slot in both themes, so any further
+// class must be grouped into an existing family, not given a new hue. Colour is never the only cue: each family also has its own
+// marker shape and a text label on its envelope. These are separate from the four phase-class colours (lib/util.js CLASS_COLOR).
 export const FAMILIES = [
   { id: 'steel', label: 'Steels', light: '#257de0', dark: '#338ced', shape: 'square' },
   { id: 'al', label: 'Aluminium alloys', light: '#f47230', dark: '#e76624', shape: 'circle' },
@@ -15,12 +17,14 @@ export const FAMILIES = [
   { id: 'be', label: 'Beryllium', light: '#7c376f', dark: '#8c467e', shape: 'star' },
   { id: 'wood', label: 'Woods (along grain)', light: '#6a4ce2', dark: '#9887ef', shape: 'hex' },
   { id: 'element', label: 'Pure elements', light: '#ec4647', dark: '#eb6263', shape: 'cross' },
+  { id: 'ceramic', label: 'Ceramics and glasses', light: '#884a03', dark: '#945617', shape: 'pentagon', brittle: true },
+  { id: 'polymer', label: 'Polymers', light: '#024e9a', dark: '#195daa', shape: 'bowtie' },
 ]
 export const FAM = Object.fromEntries(FAMILIES.map(f => [f.id, f]))
 export const famColor = (id, theme) => (FAM[id] ? FAM[id][theme === 'light' ? 'light' : 'dark'] : '#888')
 
-export const BASIS_LABEL = { minimum: 'minimum', typical: 'typical', range: 'range', measured: 'measured', estimate: 'estimate', DFT: 'DFT' }
-export const BASIS_COLOR = { minimum: '#0ea5e9', typical: '#8b5cf6', range: '#f59e0b', measured: '#10b981', estimate: '#ef4444', DFT: '#14b8a6' }
+export const BASIS_LABEL = { minimum: 'minimum', typical: 'typical', range: 'range', measured: 'measured', evaluated: 'evaluated', estimate: 'estimate', DFT: 'DFT' }
+export const BASIS_COLOR = { minimum: '#0ea5e9', typical: '#8b5cf6', range: '#f59e0b', measured: '#10b981', evaluated: '#6366f1', estimate: '#ef4444', DFT: '#14b8a6' }
 
 // ---- a property as an interval
 export const lo = p => (p == null ? null : p.lo ?? p.v)
@@ -38,14 +42,17 @@ export function fmtNum(v) {
 }
 export const fmtProp = p => (p == null ? '–' : lo(p) === hi(p) ? fmtNum(lo(p)) : `${fmtNum(lo(p))}–${fmtNum(hi(p))}`)
 
-export const PROP_SYMBOL = { rho: 'ρ', E: 'E', G: 'G', sy: 'σ', uts: 'σ_u', kic: 'K_Ic', kappa: 'λ', co2: 'CO₂', ced: 'CED', mor: 'MOR' }
-export const AXIS_ORDER = ['rho', 'E', 'sy', 'uts', 'kic', 'G', 'kappa', 'co2', 'ced', 'mor']
+export const PROP_SYMBOL = { rho: 'ρ', E: 'E', G: 'G', sy: 'σ', uts: 'σ_u', kic: 'K_Ic', kappa: 'λ', co2: 'CO₂', ced: 'CED', mor: 'σ_fl', sc: 'σ_c' }
+export const AXIS_ORDER = ['rho', 'E', 'sy', 'uts', 'mor', 'sc', 'kic', 'G', 'kappa', 'co2', 'ced']
 
 // ---- Ashby performance indices: M = Π property^exponent, to be maximised.
 // Every exponent and load case below was read first-hand in M. F. Ashby, "Material and Process Selection Charts" (CES EduPack
 // Resource Booklet 2, Granta Design, January 2010), Appendix: material indices; `t` names the table (A1 stiffness-limited,
 // A2 strength-limited, A3 springs, A5 damage-tolerant design). Row by row, with a derivation of each: docs/DESIGN_INDICES.md.
 // σ is the failure strength σ_f of the tables, taken here as the yield strength (woods: crushing strength along the grain).
+// Brittle families (ceramics) have no yield strength in engmat.json: their flexural strength (modulus of rupture, `mor`) and
+// compressive strength (`sc`) are separate properties and are never substituted for σ. Every index that contains σ therefore
+// reports them as "not assessable" (missing σ), and the designer says so; stiffness indices rank them like any other material.
 export const COMPONENTS = [
   { id: 'tie', label: 'Tie', what: 'Rod in tension; length fixed, section area free',
     cons: { stiffness: { e: { E: 1, rho: -1 }, t: 'A1' }, strength: { e: { sy: 1, rho: -1 }, t: 'A2' } } },

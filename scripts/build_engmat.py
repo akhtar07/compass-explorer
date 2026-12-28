@@ -31,11 +31,18 @@ PIN = {   # file -> (sha256, where it came from)
     'zenodo_ti/dax-ti-static.csv': ('', 'https://zenodo.org/api/records/5727737/files/dax-ti-static.csv/content'),
     'wood_handbook/chapter_05_fpl_gtr282.pdf': ('724c99666ad364c4bd13022b5b1db09bb391166eace37bd920fee1f8d2d23204',
                                                 'https://www.fpl.fs.usda.gov/documnts/fplgtr/fplgtr282/chapter_05_fpl_gtr282.pdf (fetched from web.archive.org snapshot 20240213203805)'),
+    'nist_jres/jres109_497_munro_oxides.pdf': ('f58943ef8497dd04bd2d62f64213c8dadb66609dbdc6e4a1f54ab260cfe66ab7', 'https://nvlpubs.nist.gov/nistpubs/jres/109/5/j95mun.pdf'),
+    'nist_jres/jres105_709_munro_tib2.pdf': ('ad7f2932b71c70a5eecd298bca192bde8678d4c2dfaedbadfdf83259608b62c1', 'https://nvlpubs.nist.gov/nistpubs/jres/105/5/j55mun.pdf'),
+    'pmc_polymers/PMC11085349.xml': ('dffd19d2015c9fd82d055ef4ff80840dee921b429b4f9f978cdc0f477f6766dd', 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=11085349&retmode=xml'),
+    'pmc_polymers/PMC8912691.xml': ('b97840a72ea3caf8f412a4761e90ae6ec4bb979f2e504cb9fc2df54aa2b9fe2e', 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=8912691&retmode=xml'),
+    'pmc_polymers/PMC13861945.xml': ('6fa1989d237a257f3d0e0f7583222030840a9fe2806443dbd3bcc09a28b384d5', 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=13861945&retmode=xml'),
+    'nist_rm8456/RM8456_report_of_investigation.pdf': ('edbc80ec03b7f0371971920e033c4e00ffbd3b514c3b06ee21ae612aa2334b44', 'https://tsapps.nist.gov/srmext/certificates/archives/8456.pdf'),
+    'arl_tr_8187/ARL-TR-8187.pdf': ('6bf51c4163f02fa36e9805e5885c24b5a6aece36f618f8767729822e56622f9e', 'https://apps.dtic.mil/sti/tr/pdf/AD1041517.pdf (fetched from web.archive.org snapshot 20250202095349)'),
     'nuss_eckelman/pone.0101298.s001': ('0aca52620929bf0d71f888fc7ab21d63d6a8a6604ed1050dd193dced4a11cec4',
                                         'https://journals.plos.org/plosone/article/file?type=supplementary&id=10.1371/journal.pone.0101298.s001'),
 }
 PIN['zenodo_ti/dax-ti-static.csv'] = ('a8d0c541349444a78fdacb5c3abf616383905281bbd7f166777a03dea3cc7110', PIN['zenodo_ti/dax-ti-static.csv'][1])
-INCLUDE_WOOD = True          # one switch per gated family, so a licence decision can drop a family without other edits
+INCLUDE_WOOD = True; INCLUDE_CERAMICS = True; INCLUDE_POLYMERS = True          # one switch per gated family, so a licence decision can drop a family without other edits
 KSI, LBIN3, KSIIN = 6.894757, 27.679905, 1.0988435   # ksi->MPa (10^3 ksi->GPa), lb/in^3->g/cm^3, ksi*in^0.5->MPa*m^0.5
 
 def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -368,6 +375,209 @@ if INCLUDE_WOOD:
 assert len({m['id'] for m in mats}) == len(mats), [k for k, v in collections.Counter(m['id'] for m in mats).items() if v > 1]
 assert all(('Beryllium' in m['name'] and 'Copper' not in m['name']) == (m['family'] == 'be') for m in mats if m['src'] == 'mil'), 'beryllium family'
 
+# ------------------------------------------------------------------ technical ceramics: two NIST evaluations (J. Res. NIST, public domain)
+# Brittle materials get NO yield strength (sy): flexural strength goes to `mor`, compressive strength to `sc`, so that no index
+# built on sy silently compares a modulus of rupture with a metal yield strength.
+n_cer = 0
+if INCLUDE_CERAMICS:
+    # (1) Munro 2004, Table 1: zero-porosity fit parameters of E(T, phi) = E0 (1 - aT)(1 - phi)^n and B(T, phi) = B0 (1 - bT)(1 - phi)^m
+    OXF = 'nist_jres/jres109_497_munro_oxides.pdf'
+    for pi, pg in enumerate(pdftext(OXF).split('\f')):
+        if 'Table 1. Parameter values' not in pg: continue
+        on = False
+        for l in pg.split('\n'):
+            if l.startswith('Material '): on = True; continue
+            t = l.split()
+            if not on or len(t) < 15 or not re.fullmatch(r'[A-Z][A-Za-z0-9.(),]*', t[0]) or t[-11] != 'to' or t[-8] != 'to': continue
+            formula = re.sub(r'(?<=\d)[a-o](?:,[a-o])*$', '', t[0])           # footnote marks glued to the formula: Al6Si2O13a, TiO2c
+            rho, E0, a, n, B0 = t[2], t[-6], t[-5], t[-4], t[-3]
+            if not re.fullmatch(r'\d+(\.\d+)?', rho): dropped['oxide_no_density'].append(formula); continue            # doped HfO2 / ZrO2: "n/a"
+            if '{' in E0: dropped['oxide_E0_approximate'].append(formula); continue                                     # braces = additional approximations
+            loc = f'Table 1, PDF p. {pi + 1} (printed p. {497 + pi}), row {formula}'
+            Tr = f'{t[-12]} to {t[-10]} °C'.replace('–', '-')
+            props = dict(
+                rho=P(float(rho), float(rho), 'evaluated', 'nistox', loc, note='theoretical density of the unstressed single crystal at room temperature: a fully dense body; sintered parts are less dense'),
+                E=P(float(E0), float(E0), 'evaluated', 'nistox', loc, fit_a=float(a), fit_n=float(n),
+                    note=f'fit parameter E0 of E(T, φ) = E0 (1 − aT)(1 − φ)^n: polycrystalline, zero porosity φ, T = 0 °C; a = {a} × 10⁻⁴ /°C, n = {n}; fitted over {Tr} and porosity {t[-9]} to {t[-7]}; '
+                         'the source estimates a relative expanded uncertainty of 5 % for the computed modulus'))
+            if '{' not in B0:
+                e0, b0 = float(E0), float(B0)
+                props['G'] = dict(v=r4(3 * b0 * e0 / (9 * b0 - e0)), basis='estimate', src='nistox', loc=loc,
+                                  how=f'G = 3 B E / (9 B − E) (Eq. 8 of the source, isotropic polycrystal) with the fit parameters E0 = {E0} GPa and B0 = {B0} GPa (zero porosity, 0 °C)')
+            mats.append(dict(id='ox:' + formula, name=formula, family='ceramic', src='nistox', cond=['polycrystalline, fully dense (zero-porosity fit)', '0 °C'], props=props, kind='evaluation')); n_cer += 1
+    assert n_cer >= 15, n_cer
+    # (2) Munro 2000, Table 1: trend values for polycrystalline TiB2; the 20 °C column
+    TBF = 'nist_jres/jres105_709_munro_tib2.pdf'
+    TB = pdftext(TBF).split('\f')
+    tb_name = re.search(r'Material Properties of (Titanium Diboride)', TB[0]).group(1)
+    TROW = dict(rho=('Density', 1, None), E=('Elastic modulus', 1, None), G=('Shear modulus', 1, None), mor=('Flexural strength', 1, None), sc=('Compressive strength', 1000.0, 'GPa'),
+                kic=('Fracture toughness', 1, None), kappa=('Thermal conductivity', 1, None))
+    TNOTE = dict(rho='footnote d of the table: single-crystal value', mor='flexural strength', sc='compressive strength')
+    for pi, pg in enumerate(TB):
+        if 'Table 1. Mutually consistent' not in pg: continue
+        L = pg.split('\n')
+        hdr = next(l for l in L if l.startswith('Property '))
+        c20 = hdr.index(' 20 ') + 1
+        spec = joinl([l.strip() for l in L[L.index(next(l for l in L if 'Table 1. Mutually consistent' in l)):][:2]])
+        cm = re.search(r'mass fraction of TiB2 \S (\d+) %, \S+ = \((\d\.\d)\S(\d\.\d)\) g/cm3 and g = \((\d)\S(\d)\)', spec); assert cm, spec     # the caption's ≥, ± and µ are private-use glyphs in the PDF
+        tb_cond = f'polycrystalline, mass fraction TiB2 ≥ {cm.group(1)} %, density ({cm.group(2)} ± {cm.group(3)}) g/cm³, mean grain size ({cm.group(4)} ± {cm.group(5)}) µm'
+        props = {}
+        for key, (lab, k, unit) in TROW.items():
+            l = next(l for l in L if l.startswith(lab + ' ') and '(' in l)
+            m = re.search(r'\S+', l[c20 - 3:]); assert m and abs(m.start() - 3) <= 3 and re.fullmatch(r'\d+(\.\d+)?', m.group(0)), (lab, l)
+            ur = l.split()[-1]
+            v = float(m.group(0))
+            props[key] = P(v, v, 'evaluated', 'nisttib2', f'Table 1, PDF p. {pi + 1} (printed p. {709 + pi}), row "{lab}", 20 °C column', k, unit,
+                           ur_pct=float(ur) if re.fullmatch(r'\d+(\.\d+)?', ur) else None, note=TNOTE.get(key))
+        mats.append(dict(id='cer:TiB2', name=f'{tb_name} (TiB2)', family='ceramic', src='nisttib2', cond=[tb_cond, '20 °C'],
+                         props=props, kind='evaluation')); n_cer += 1
+
+# ------------------------------------------------------------------ polymers: three CC BY articles (JATS XML from PubMed Central) + NIST RM 8456
+# One record per material and source: the specimens differ between sources (grade, moulding, plate), so values are never merged
+# across sources.  Only the authors' own measured columns are read; reference / literature columns of the same tables are not.
+import html as _html
+def jats_tables(f):
+    """{'Table 1': (rows, caption, foot)}; rows = list of cell-text lists.  Regular expressions on the raw XML (the verifier uses ElementTree)."""
+    x = (RAW / f).read_text(encoding='utf8'); out = {}
+    cell = lambda c: re.sub(r'\s+', ' ', _html.unescape(re.sub(r'<[^>]+>', '', c))).strip()
+    for tw in re.findall(r'<table-wrap[ >].*?</table-wrap>', x, flags=re.S):
+        lab = cell(re.search(r'<label>(.*?)</label>', tw, flags=re.S).group(1))
+        cap = re.search(r'<caption>(.*?)</caption>', tw, flags=re.S); foot = re.search(r'<table-wrap-foot>(.*?)</table-wrap-foot>', tw, flags=re.S)
+        rows = [[cell(c) for c in re.findall(r'<t[dh][ >].*?</t[dh]>|<t[dh]/>', tr, flags=re.S)] for tr in re.findall(r'<tr[ >].*?</tr>', tw, flags=re.S)]
+        out[lab] = (rows, cell(cap.group(1)) if cap else '', cell(foot.group(1)) if foot else '')
+    return out, x
+PM = re.compile(r'(\d+(?:\.\d+)?)(?: ± (\d+(?:\.\d+)?))?')          # "3.53 ± 0.08" or "54"
+def pm(sv):
+    m = PM.fullmatch(sv)
+    return (float(m.group(1)), float(m.group(2)) if m.group(2) else None) if m else None
+def PE_(val, src, loc, k=1.0, unit=None, **kw):
+    """measured value with its ± as err (same unit as the value served)"""
+    d = P(val[0], val[0], 'measured', src, loc, k, unit, **kw)
+    if val[1] is not None: d['err'] = r4(val[1] * k)
+    return d
+n_pol = 0
+if INCLUDE_POLYMERS:
+    # ---- (1) Gaarud et al., Polymers 16, 1287 (2024): epoxy systems, PMMA, PC; Table 1 (23 °C) and Table 2 (K_Q at RT)
+    F1 = 'pmc_polymers/PMC11085349.xml'
+    T, X = jats_tables(F1)
+    r1, cap1, _ = T['Table 1']; r2, cap2, _ = T['Table 2']
+    assert r1[0][:6] == ['Material', 'ρ (g/cm3)', 'HB (MPa)', 'E (GPa)', 'σy (MPa)', 'σM (MPa)'], r1[0]
+    assert r2[0][:3] == ['Material', 'σy, σM (MPa)', 'KQ (MPa√m)'] and '23 °C' in cap1 and 'do not fulfil plane-strain conditions' in cap2
+    kq = {}; blk = None
+    for r in r2[1:]:
+        if len([c for c in r if c]) == 1: blk = [c for c in r if c][0]; continue
+        if blk == 'RT': kq[r[0].replace(' ', '')] = r
+    for r in r1[2:]:
+        nm = r[0]; key = nm.replace(' ', '')
+        loc = f'Table 1, row "{nm}"'
+        approx = [h for h, c in zip(r1[0][1:6], r[1:6]) if c.startswith('~')]
+        props = {}
+        for k_, col, kw in (('rho', 1, {}), ('E', 3, {}), ('sy', 4, dict(note='yield stress, ISO 527 tensile test')), ('uts', 5, dict(note='ultimate tensile stress σM, ISO 527'))):
+            v = pm(r[col])
+            if v: props[k_] = PE_(v, 'polcern', loc, **kw)
+        flags = []
+        if key in kq:
+            q = kq[key]; v = pm(q[2]); valid = '#' not in q[-1]
+            if v and valid: props['kic'] = PE_(v, 'polcern', f'Table 2, room-temperature block, row "{q[0]}"', note='K_Q of ISO 13586 (SENB, razor-sharpened notch); the source states that the plane-strain size criterion is fulfilled for this material, so K_Q is a valid K_Ic')
+            elif v: dropped['polymer_KQ_not_plane_strain'].append(nm)
+            s2 = pm(q[1]); s1 = pm(r[4])
+            if s1 and s2 and s1[0] != s2[0]: flags.append(f'Yield stress: Table 1 of the source gives {r[4]} MPa (used here), its Table 2 gives {q[1]} MPa for the same material.')
+        if approx: dropped['polymer_value_approximate'].append(f"{nm}: {', '.join(approx)}")
+        if len(props) < 2: dropped['polymer_too_few_values'].append(nm); continue
+        thermo = nm in ('PMMA', 'PC')
+        m = dict(id='polcern:' + key, name=nm if thermo or nm == 'Polyurethane' else f'{nm} epoxy system', family='polymer', src='polcern', sub='extruded 4 mm plate' if thermo else 'cast 4 mm plate',
+                 cond=['23 °C', '4 mm plate, ' + ('extruded' if thermo else 'vacuum-impregnated casting'), 'density ISO 1183-1, tensile ISO 527'], props=props, kind='study', doi='10.3390/polym16091287')
+        if flags: m['flags'] = flags
+        mats.append(m); n_pol += 1
+    # the two rules typed in above, checked against the article text: which rows are thermoplastic plate, and the standards behind [35], [37]
+    assert 'Poly (methyl methacrylate) (PMMA) and polycarbonate (PC) samples were cut out of the 4 mm-thick extruded plates' in re.sub(r'<[^>]+>', '', X)
+    assert re.search(r'4 mm-thick plates were produced at the CERN polymer laboratory by vacuum impregnation', re.sub(r'<[^>]+>', '', X))
+    # ---- (2) Germann et al., Polymers 14, 1016 (2022): injection-moulded ISO 527-2 type 1A bars; Table 1
+    F2 = 'pmc_polymers/PMC8912691.xml'
+    T, X = jats_tables(F2); r1, cap1, _ = T['Table 1']; XT = re.sub(r'\s+', ' ', _html.unescape(re.sub(r'<[^>]+>', '', X)))
+    assert r1[0] == ['Thermoplastic', 'Young’s Modulus in MPa', 'Yield Stress in MPa'] and 'ISO 527' in cap1 and 'standard error of the mean' in cap1
+    tn = re.search(r'The specific trade names are (.*?)\. The materials do not contain any additional fillers or colorants', XT).group(1)
+    TRADE = {a: g.strip() for g, a in re.findall(r'([A-Z][^(),]*?) \((PE|PMMA|POM|PP)\)', tn)}
+    m_ps = re.search(r'and (Styrolution® PS \S+)$', tn)
+    if m_ps: TRADE['PS'] = m_ps.group(1)
+    assert 'tensile test specimens of type 1A according to ISO 527-2' in XT and 'the traverse velocity is 1 mm/min for determining Young’s modulus and 50 mm/min' in XT
+    SE = re.compile(r'(\d+(?:\.\d+)?) \((\d+(?:\.\d+)?)\)')
+    for r in r1[1:]:
+        nm = r[0]; loc = f'Table 1, row "{nm}"'; props = {}
+        for k_, col, k, unit, note in (('E', 1, 1e-3, 'MPa', 'ISO 527, 1 mm/min; ± is the standard error of the mean of 5 specimens'), ('sy', 2, 1.0, None, 'yield stress, ISO 527, 50 mm/min; ± is the standard error of the mean of 5 specimens')):
+            mm = SE.fullmatch(r[col])
+            if mm: props[k_] = PE_((float(mm.group(1)), float(mm.group(2))), 'polscr', loc, k, unit, note=note)
+        mats.append(dict(id='polscr:' + nm, name=f'{nm} ({TRADE[nm]})', family='polymer', src='polscr', sub='injection-moulded bar', cond=['(23 ± 2) °C, 50 % r.h. (ISO 291)', 'injection-moulded ISO 527-2 type 1A bar', 'no fillers or colorants'],
+                         props=props, kind='study', doi='10.3390/polym14051016')); n_pol += 1
+    # ---- (3) Danilov et al., Polymers 18, 2972 (2026): commercial rods; Table 3 density, Table 7 laser-flash thermal conductivity ("Experiment" columns only)
+    F3 = 'pmc_polymers/PMC13861945.xml'
+    T, X = jats_tables(F3); XT = re.sub(r'\s+', ' ', _html.unescape(re.sub(r'<[^>]+>', '', X)))
+    t1, t3, t7 = T['Table 1'][0], T['Table 3'][0], T['Table 7'][0]
+    assert t1[0] == ['Sample', 'Structure', 'Molar Mass, g/mol', 'Commercial Grade', 'Fillers', 'Producer'] and t3[0] == ['Sample', 'Ref. Density, ρ0, kg/m3', 'Density, ρ, kg/m3']
+    assert t7[0][3] == 'Thermal Conductivity, λ, W/m∙K' and t7[1][6:8] == ['Experiment', 'Ref.'], (t7[0], t7[1])
+    assert 'Measurements were carried out at room temperature (28–30 °C)' in XT and 'For each polymer, density was determined using a single specimen' in XT
+    G = {r[0]: r for r in t1[1:]}; D = {r[0]: r for r in t3[1:]}; K = {r[0]: r for r in t7[2:] if len(r) == 10}
+    for nm in D:
+        g = G[nm]; props = {}; flags = []
+        v = pm(D[nm][2])
+        if v: props['rho'] = PE_(v, 'polth', f'Table 3, row "{nm}", measured column', 1e-3, 'kg/m^3', note='mass and displaced water volume of a single specimen at 26 °C; ± is the repeatability of three readings')
+        if nm in K:
+            v = pm(K[nm][7])
+            if v:
+                props['kappa'] = PE_(v, 'polth', f'Table 7, row "{nm}", thermal conductivity, Experiment column', note='laser flash analysis (thermal diffusivity × specific heat × density), 28–30 °C, in air')
+                ref = pm(K[nm][8])
+                if ref and abs(v[0] - ref[0]) / ref[0] > 0.25: flags.append(f"Thermal conductivity: the measured value differs by {round(100 * (v[0] - ref[0]) / ref[0]):+d} % from the literature value the source itself quotes beside it ({K[nm][8]} W/m·K).")
+        grade = 'grade not stated by the supplier' if g[3] == 'n/s' else f'grade {g[3]}'
+        fill = {'no': 'no fillers', 'n/s': 'fillers not stated'}.get(g[4], 'contains undisclosed additives')
+        m = dict(id='polth:' + nm, name=nm, family='polymer', src='polth', sub='commercial rod', cond=[f'commercial semi-finished rod, {grade}, {fill}', re.sub(r',\s*', ', ', g[5]), 'density at 26 °C, thermal conductivity at 28–30 °C'], props=props, kind='study', doi='10.3390/polym18232972')
+        if flags: m['flags'] = flags
+        mats.append(m); n_pol += 1
+    # ---- (4) NIST Reference Material 8456, UHMWPE: Table 1 reference values (the density in Table 2 is manufacturer information and is not used)
+    F4 = 'nist_rm8456/RM8456_report_of_investigation.pdf'
+    RT_ = pdftext(F4); props = {}
+    assert 'Type IV tensile specimens' in RT_ and 'Crosshead speed set at 50 mm/min' in RT_ and 'Ultra High Molecular Weight Polyethylene' in RT_
+    for pi, pg in enumerate(RT_.split('\f')):
+        if 'Table 1. Reference Values and Uncertainties' not in pg: continue
+        for k_, lab, k, unit in (('E', 'Young’s Modulus', 1e-3, 'MPa'), ('sy', 'Yield Strength', 1.0, None), ('uts', 'Ultimate Tensile Strength', 1.0, None)):
+            mm = re.search(r'^\s*' + lab + r'\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+M[Pp]a\s*$', pg, flags=re.M)
+            props[k_] = PE_((float(mm.group(1)), float(mm.group(3))), 'rm8456', f'Table 1, PDF p. {pi + 1}, row "{lab}"', k, unit,
+                            note='NIST reference value (not certified): mean over 11 bars; ± is the expanded uncertainty U = 2 u_c' + ('; zero-slope yield point of the load-deflection curve' if k_ == 'sy' else ''))
+    assert len(props) == 3
+    mats.append(dict(id='rm8456:UHMWPE', name='UHMWPE (NIST RM 8456)', family='polymer', src='rm8456', sub='machined from extruded bar', cond=['ASTM D 638-96 Type IV specimens, 3.25 mm thick, machined from extruded bar', '50 mm/min', 'test temperature not stated in the report'],
+                     props=props, kind='reference material')); n_pol += 1
+
+# ------------------------------------------------------------------ glasses (in the ceramic family): ARL-TR-8187, three soda-lime-silicate float glasses, Table 1
+n_glass = 0
+GLF = 'arl_tr_8187/ARL-TR-8187.pdf'
+if INCLUDE_CERAMICS:
+    GT = pdftext(GLF); GFLAT = re.sub(r'\s+', ' ', GT)
+    assert 'Approved for public release; distribution is unlimited.' in GT.split('\f')[0] and 'ARL-TR-8187' in GT.split('\f')[0]
+    # the strength rows are headed "(GPa)" in the table; the report's own text states float-glass strengths of this size in MPa, so the heading is a misprint
+    assert 'lower than the previously reported strength values of 249 ± 58 MPa for air and 143 ± 31 MPa for tin' in GFLAT
+    assert 'Ring-on- ring equibiaxial flexure testing' in GFLAT and 'fracture toughness was determined in a dry nitrogen environment' in GFLAT and 'Resonant ultrasound spectroscopy' in GFLAT
+    V3 = r'\s+(\d+(?:\.\d+)?) ± (\d+(?:\.\d+)?)(?: \((\d+)\))?' * 3 + r'\s*$'
+    for pi, pg in enumerate(GT.split('\f')):
+        if not re.search(r'^\s*Table 1\s+Properties of SLS glasses', pg, flags=re.M) or 'Density (g/cm3)' not in pg: continue      # the list of tables names it too
+        L = pg.split('\n'); names = next(l for l in L if l.strip().startswith('Property')).split()[1:]; assert len(names) == 3, names
+        def grow(pat, after=None):
+            i0 = next(i for i, l in enumerate(L) if after in l) if after else 0
+            m = next(m for m in (re.match(r'^\s*' + pat + V3, l) for l in L[i0:]) if m)
+            g = m.groups(); return [(float(g[3 * j]), float(g[3 * j + 1]), int(g[3 * j + 2]) if g[3 * j + 2] else None) for j in range(3)]
+        rho, G_, E_ = grow(r'Density \(g/cm3\)'), grow(r'Shear modulus \(GPa\)'), grow(r"Young's modulus \(GPa\)")
+        tin, air, kic = grow('Tin', 'Equibiaxial Strength'), grow('Air', 'Equibiaxial Strength'), grow(r'SEPB KIc \(MPa√m\) b')
+        for j, nm in enumerate(names):
+            loc = f'Table 1, PDF p. {pi + 1}, column {nm}'
+            lo, hi = sorted((tin[j][0], air[j][0]))
+            props = dict(rho=PE_(rho[j][:2], 'arlglass', loc + ', row "Density"', note='mass and dimensions of at least 30 plates; ± is one standard deviation'),
+                         E=PE_(E_[j][:2], 'arlglass', loc + ', row "Young\'s modulus"', note='resonant ultrasound spectroscopy, at least 30 plates'),
+                         G=PE_(G_[j][:2], 'arlglass', loc + ', row "Shear modulus"', note='resonant ultrasound spectroscopy, at least 30 plates'),
+                         mor=P(lo, hi, 'measured', 'arlglass', loc + ', rows "Equibiaxial Strength", Tin and Air', tin=dict(v=tin[j][0], sd=tin[j][1], n=tin[j][2]), air=dict(v=air[j][0], sd=air[j][1], n=air[j][2]),
+                               note=f'equibiaxial (ring-on-ring, ASTM C1499) flexure strength of as-received plates, about 25 °C: mean of the tin side {tin[j][0]:g} ± {tin[j][1]:g} MPa (n = {tin[j][2]}) and of the air side {air[j][0]:g} ± {air[j][1]:g} MPa (n = {air[j][2]}); '
+                                    'the scatter is large and depends on surface flaws. The table heads these rows "GPa"; the text of the report gives such strengths in MPa, so MPa is used'),
+                         kic=PE_(kic[j][:2], 'arlglass', loc + ', row "SEPB KIc"', n=kic[j][2], note='single-edge precracked beam, ASTM C1421, in dry nitrogen'))
+            mats.append(dict(id='glass:' + nm, name=f'Soda-lime-silicate float glass, {nm}', family='ceramic', src='arlglass', sub='float glass', cond=['6.5 mm low-iron float glass plate, as received', 'about 25 °C'], props=props, kind='study')); n_glass += 1
+    assert n_glass == 3
+
 # ------------------------------------------------------------------ pure elements (this site's element table) with Nuss & Eckelman
 for el, a in AE.items():
     if a.get('rho') is None: continue
@@ -387,10 +597,11 @@ for el, a in AE.items():
 
 # ------------------------------------------------------------------ write
 FAMILIES = [('steel', 'Steels'), ('al', 'Aluminium alloys'), ('ti', 'Titanium alloys'), ('ni', 'Ni / Co alloys'), ('mg', 'Magnesium alloys'),
-            ('cu', 'Copper alloys'), ('be', 'Beryllium'), ('wood', 'Woods (along grain)'), ('element', 'Pure elements')]
+            ('cu', 'Copper alloys'), ('be', 'Beryllium'), ('wood', 'Woods (along grain)'), ('element', 'Pure elements'),
+            ('ceramic', 'Ceramics and glasses'), ('polymer', 'Polymers')]
 AXES = dict(rho=('Density', 'g/cm³'), E=("Young's modulus", 'GPa'), G=('Shear modulus', 'GPa'), sy=('Yield strength', 'MPa'), uts=('Tensile strength', 'MPa'),
             kic=('Fracture toughness K_Ic', 'MPa·m^0.5'), kappa=('Thermal conductivity', 'W/m·K'), co2=('CO₂ footprint (primary production; supply mix marked)', 'kg CO₂e/kg'),
-            ced=('Cumulative energy demand (primary production; supply mix marked)', 'MJ/kg'), mor=('Modulus of rupture', 'MPa'))
+            ced=('Cumulative energy demand (primary production; supply mix marked)', 'MJ/kg'), mor=('Flexural strength (modulus of rupture)', 'MPa'), sc=('Compressive strength', 'MPa'))
 for m in mats:
     if m.get('comp'): m['principal'] = [e for e, w in sorted(m['comp'].items(), key=lambda t: -t[1])[:4] if w >= 0.01]
 cnt = collections.Counter(m['family'] for m in mats)
@@ -398,7 +609,7 @@ meta = dict(
     built=datetime.date.today().isoformat(),
     note='First-pass screening data, not design allowables. basis says what kind of number each value is; do not mix them blindly.',
     basis=dict(minimum='A-, B- or S-basis minimum design allowable (MIL-HDBK-5J, 2003, superseded by MMPDS)', typical='typical or average value as tabulated by the source',
-               range='lowest to highest value reported by the source', measured='one published measurement', estimate='computed here from other sourced values; see "how"',
+               range='lowest to highest value reported by the source', measured='one published measurement', evaluated='evaluated trend value or fitted parameter from a critical evaluation of published data (NIST); see the note of each value', estimate='computed here from other sourced values; see "how"',
                DFT='computed by density-functional theory (none in this file)'),
     axes={k: dict(label=a, unit=u, n=sum(k in m['props'] for m in mats)) for k, (a, u) in AXES.items()},
     lca=dict(primary='primary production: every element of the composition rests on primary production in Table S38 (the row labelled with the bare element symbol, or a TOTAL row that combines primary routes only)',
@@ -406,7 +617,10 @@ meta = dict(
                         'Not directly comparable with primary-production values. An alloy estimated from a base metal or a composition inherits the rows of its elements.'),
     n_lca=dict(collections.Counter(m['props']['co2']['lca'] for m in mats if 'co2' in m['props'])),
     families=[dict(id=f, label=l, n=cnt.get(f, 0)) for f, l in FAMILIES if cnt.get(f)],
-    families_absent=['ceramics', 'polymers', 'foams', 'composites'],      # no open source has passed the licence gate; a new family = one FAMILIES row + its materials
+    families_absent=['carbide and nitride ceramics', 'glasses other than soda-lime-silicate float glass', 'elastomers', 'foams', 'composites'],      # no open, machine-readable source has passed the licence gate for these
+    brittle=dict(families=['ceramic'], rule='Brittle families carry no yield strength (sy). Flexural strength (modulus of rupture) is the property mor, compressive strength the property sc; neither enters a performance index. '
+                 'An index that contains sy lists these materials as not assessable.'),
+    n_ceramic=n_cer, n_glass=n_glass, n_polymer=n_pol,
     n=len(mats), n_by_source=dict(collections.Counter(m['src'] for m in mats)),
     n_kic=sum('kic' in m['props'] for m in mats), n_kic_rows=len(KREC), n_kic_al_tables=n_al,
     dropped={k: dict(n=len(v), items=v) for k, v in dropped.items()},
@@ -426,6 +640,27 @@ meta = dict(
         nuss=dict(cite='P. Nuss, M. J. Eckelman, Life cycle assessment of metals: a scientific synthesis, PLoS ONE 9(7), e101298 (2014), Table S38', licence='CC BY 4.0',
                   url='https://doi.org/10.1371/journal.pone.0101298', file='raw/design/nuss_eckelman/pone.0101298.s001', sha256=PIN['nuss_eckelman/pone.0101298.s001'][0],
                   note='cradle-to-gate, 2008 production; the row labelled with the bare element symbol (primary production) where one exists, else the supply-weighted TOTAL row, which is primary production when all its routes are primary and a supply mix when they include secondary routes or the element has no route rows; every value says which (lca: primary | supply_mix)'),
+        nistox=dict(cite='Munro 2004 (J. Res. NIST 109: 497), R. G. Munro, Analytical representations of elastic moduli data with simultaneous dependence on temperature and porosity, Journal of Research of the National Institute of Standards and Technology 109, 497-503 (2004), Table 1',
+                    licence='U.S. Government work, public domain in the United States (Journal of Research of NIST)', url='https://doi.org/10.6028/jres.109.036', file='raw/design/' + OXF, sha256=PIN[OXF][0],
+                    note='zero-porosity, 0 °C fit parameters for polycrystalline oxide ceramics (fitted to the data compiled in NISTIR 6853); density is the theoretical single-crystal density; shear modulus is derived here from E0 and B0 and labelled estimate; rows with approximate (braced) E0 or without a density are left out'),
+        nisttib2=dict(cite='Munro 2000 (J. Res. NIST 105: 709), R. G. Munro, Material properties of titanium diboride, Journal of Research of the National Institute of Standards and Technology 105, 709-720 (2000), Table 1',
+                      licence='U.S. Government work, public domain in the United States (Journal of Research of NIST)', url='https://doi.org/10.6028/jres.105.057', file='raw/design/' + TBF, sha256=PIN[TBF][0],
+                      note='evaluated trend values at 20 °C for one specification of polycrystalline TiB2; ur_pct is the relative standard uncertainty printed in the table'),
+        arlglass=dict(cite='ARL-TR-8187 (Cachiaras et al. 2017), A. Cachiaras, L. Gilde, J. J. Swab, P. J. Patel, G. D. Quinn, Soda-lime-silicate float glass: a property comparison, US Army Research Laboratory technical report ARL-TR-8187 (October 2017), Table 1',
+                      licence='U.S. Army Research Laboratory report; "Approved for public release; distribution is unlimited."', url=PIN[GLF][1], file='raw/design/' + GLF, sha256=PIN[GLF][0],
+                      note='three low-iron float glasses measured side by side; flexure strength is equibiaxial (ring-on-ring) on as-received surfaces, tin and air side served as a range; the strength rows are headed GPa in the table and are read as MPa (see the value note)'),
+        polcern=dict(cite='Gaarud et al. 2024 (Polymers 16: 1287), A. Gaarud, C. Scheuerlein, D. M. Parragh, S. Clement, J. Bertsch, C. Urscheler, R. Piccin, F. Ravotti, G. Pezzullo, R. Lach, Fracture toughness, radiation hardness, and processibility of polymers for superconducting magnets, Polymers 16, 1287 (2024), Tables 1 and 2',
+                     licence='CC BY 4.0', url='https://doi.org/10.3390/polym16091287', file='raw/design/' + F1, sha256=PIN[F1][0],
+                     note='measured at 23 °C on 4 mm plates; epoxy systems are named as in the source; K_Q is served as K_Ic only where the source states that the plane-strain criterion is met; values printed with "~" are left out'),
+        polscr=dict(cite='Germann et al. 2022 (Polymers 14: 1016), J. Germann, T. Bensing, M. Moneke, Correlation between scratch behavior and tensile properties in injection molded and extruded polymers, Polymers 14, 1016 (2022), Table 1',
+                    licence='CC BY 4.0', url='https://doi.org/10.3390/polym14051016', file='raw/design/' + F2, sha256=PIN[F2][0],
+                    note='ISO 527 tensile tests on injection-moulded type 1A bars of five named grades; no density in the source, so these materials are absent from every chart and index that needs density'),
+        polth=dict(cite='Danilov et al. 2026 (Polymers 18: 2972), V. Danilov, V. Vesnin, V. Telekh, A. Skriabin, D. Kondratovich, M. Gembar, Commercial technical polymers: relations between structure and thermal properties, Polymers 18, 2972 (2026), Tables 1, 3 and 7',
+                   licence='CC BY 4.0', url='https://doi.org/10.3390/polym18232972', file='raw/design/' + F3, sha256=PIN[F3][0],
+                   note='commercial rods, several of unstated grade; density of a single specimen; laser-flash thermal conductivity; only the "Experiment" columns are read, a value more than 25 % away from the literature value printed beside it is flagged'),
+        rm8456=dict(cite='NIST RM 8456 (Report of Investigation), National Institute of Standards and Technology, Report of Investigation, Reference Material 8456, Ultra High Molecular Weight Polyethylene (12 June 2012), Table 1',
+                    licence='U.S. Government document issued by NIST; no copyright notice (testing was done by a guest researcher at NIST: see docs/DATA_LICENCES_design.md)', url=PIN[F4][1], file='raw/design/' + F4, sha256=PIN[F4][0],
+                    note='reference (not certified) values with expanded uncertainties; the density printed in its Table 2 is manufacturer information and is not used'),
         elem=dict(cite='COMPASS Explorer ashby_elements.json (pymatgen periodic-table compilation)', licence='pymatgen is MIT-licensed; see the Data page', url='./data/ashby_elements.json',
                   file='public/data/ashby_elements.json', sha256=sha(AE_FILE), note='sha256 is of the file as read at build time (it is rebuilt with the site); atomic masses from pymatgen')),
     nuss_rows={e: dict(form=n['form'], kind=n['kind'], row=n['row'], label=n['label']) for e, n in NUSS.items()},

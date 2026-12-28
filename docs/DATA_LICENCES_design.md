@@ -3,7 +3,7 @@
 Checked first-hand on 2026-12-28. A source is used only if its own licence or terms text, read from the source
 itself, allows redistribution. Quoted lines are verbatim. Raw files live in `raw/design/<source>/`; PDFs and
 captured licence pages are not committed (see `.gitignore`), their sha256 is listed here and
-`scripts/fetch_design_raw.sh` re-downloads the two PDFs the builder reads.
+`scripts/fetch_design_raw.sh` re-downloads the PDFs the builder reads.
 
 ## Verdicts
 
@@ -19,11 +19,42 @@ captured licence pages are not committed (see `.gitignore`), their sha256 is lis
 | USGS Mineral Commodity Summaries | NOT USED | The USGS copyright page returned HTTP 202 with an empty body on every attempt; the terms were not confirmed first-hand. Consequence: the cost objective is shown disabled. |
 | MatWeb, MakeItFrom, Granta / EduPack, ICE database, Cambridge Materials Data Book | NEVER USED | Proprietary or not redistributable; not opened for data. |
 
+## Ceramics, glasses and polymers (gate of 2026-12-28, second pass)
+
+Same rule as above; every quoted line was read in the file or page named. "Born-digital" matters because no OCR
+tool is available: an image scan cannot be read by a builder and re-read by a verifier.
+
+| Source | Verdict | Evidence |
+|---|---|---|
+| R. G. Munro, "Analytical representations of elastic moduli data with simultaneous dependence on temperature and porosity", J. Res. NIST 109, 497-503 (2004), Table 1 | USED (19 oxide ceramics: density, E, estimated G) | PubMed Central page of the article (https://pmc.ncbi.nlm.nih.gov/articles/PMC4849566/): "The Journal of Research of the National Institute of Standards and Technology is a publication of the U.S. Government. The papers are in the public domain and are not subject to copyright in the United States." NIST's journal page (https://www.nist.gov/nist-research-library/journal-research-nist/about-journal): "Papers published in the Journal of Research of NIST are not subject to copyright in the U.S." File: https://nvlpubs.nist.gov/nistpubs/jres/109/5/j95mun.pdf (born-digital). |
+| R. G. Munro, "Material properties of titanium diboride", J. Res. NIST 105, 709-720 (2000), Table 1 | USED (TiB2: density, E, G, flexural and compressive strength, K_Ic, thermal conductivity) | Same statement on https://pmc.ncbi.nlm.nih.gov/articles/PMC4872694/. File: https://nvlpubs.nist.gov/nistpubs/jres/105/5/j55mun.pdf (born-digital). |
+| A. Cachiaras, L. Gilde, J. J. Swab, P. J. Patel, G. D. Quinn, "Soda-lime-silicate float glass: a property comparison", US Army Research Laboratory, ARL-TR-8187 (October 2017), Table 1 | USED, WITH A CAVEAT (3 float glasses) | Cover page and every page footer: "Approved for public release; distribution is unlimited." Caveat: the acknowledgments say one author was a high-school capstone student and one an ORISE research participant at ARL, so not every author is a federal employee; the report is an ARL technical report released without restriction, the same basis on which MIL-HDBK-5J is used. apps.dtic.mil refused automated requests on the day, so the PDF is the web.archive.org snapshot 20250202095349 of https://apps.dtic.mil/sti/tr/pdf/AD1041517.pdf. The strength rows of Table 1 are headed "GPa"; the text of the report gives such strengths in MPa ("249 ± 58 MPa for air and 143 ± 31 MPa for tin"), so they are read as MPa and each value says so. `INCLUDE_CERAMICS = False` drops ceramics and glasses together. |
+| A. Gaarud et al., "Fracture toughness, radiation hardness, and processibility of polymers for superconducting magnets", Polymers 16, 1287 (2024), doi:10.3390/polym16091287, Tables 1 and 2 | USED (7 epoxy systems, PMMA, PC) | `<license>` element of the PubMed Central JATS file (`raw/design/pmc_polymers/PMC11085349.xml`): "Licensee MDPI, Basel, Switzerland. This article is an open access article distributed under the terms and conditions of the Creative Commons Attribution (CC BY) license (https://creativecommons.org/licenses/by/4.0/)." The authors' own measurements (CERN polymer laboratory and Polymer Service GmbH Merseburg). |
+| J. Germann, T. Bensing, M. Moneke, "Correlation between scratch behavior and tensile properties in injection molded and extruded polymers", Polymers 14, 1016 (2022), doi:10.3390/polym14051016, Table 1 | USED (PE, PMMA, POM, PP, PS; no density) | Same CC BY 4.0 statement in `PMC8912691.xml`. Own ISO 527 tests on named grades. |
+| V. Danilov et al., "Commercial technical polymers: relations between structure and thermal properties", Polymers 18, 2972 (2026), doi:10.3390/polym18232972, Tables 1, 3, 7 | USED (10 polymers: density, thermal conductivity) | `<license>` element of `PMC13861945.xml`: "This article is an open access article distributed under the terms and conditions of the Creative Commons Attribution (CC BY) license." with the link https://creativecommons.org/licenses/by/4.0/. Only the "Experiment" columns are read; the "Ref." columns hold literature values and are not served. Several rods are of unstated grade (stated on each record); a measured conductivity more than 25 % from the literature value printed beside it carries a flag (LDPE). |
+| NIST, Report of Investigation, Reference Material 8456, Ultra High Molecular Weight Polyethylene (12 June 2012), Table 1 | USED, WITH A CAVEAT (UHMWPE: E, yield and tensile strength) | A NIST-issued document signed by two NIST division chiefs, with no copyright notice. https://www.nist.gov/open/license: "Data/works created by NIST employees that are not covered by the Standard Reference Data Act are subject to 17 U.S.C. §105 and generally are not subject to copyright protection within the United States." A Reference Material report is not Standard Reference Data. Caveat: the report says "Testing services were provided by F.C. Eichmiller of the American Dental Association Health Foundation Paffenbarger Research Center located in the NIST Polymers Division", under the direction of J. A. Tesk of NIST. The density in its Table 2 was "provided by R.K. Wilhelm of Poly Hi Solidur, Inc." (manufacturer information) and is NOT used. The owner should confirm; removing the block marked (4) in the polymer section of the builder drops it. |
+| NIST Structural Ceramics Database, SRD 30 (srdata.nist.gov/CeramicDataPortal), incl. its property summaries for sintered alumina and sintered SiC | NOT USED (copyright) | Page footer of https://srdata.nist.gov/CeramicDataPortal/Pds: "All contents © 2026 by the U. S. Department of Commerce on behalf of the United States of America. All rights reserved." It is Standard Reference Data (15 U.S.C. 290e). This is the richest single source for alumina and SiC; using it needs a licence or written permission from NIST SRD (data@nist.gov). |
+| NISTIR 6853 (Munro 2002, elastic moduli of oxide ceramics) and NISTIR 6153 (Munro, Freiman, Baker 1998, fracture toughness of brittle materials); J. Res. NIST 97, 579 (1992) | LICENCE PASSES, NOT INGESTED | NIST reports (17 U.S.C. 105), but the files at nvlpubs.nist.gov are Internet Archive image scans whose text layer is unusable (rotated tables read as noise). They need OCR and a second, independent reading. |
+| MIL-HDBK-755 (Plastic material properties for engineering design, 1991) and MIL-HDBK-700A (Plastics) | LICENCE PASSES, NOT INGESTED | Cover of MIL-HDBK-755 (read from the page image): "DISTRIBUTION STATEMENT A. Approved for public release; distribution is unlimited." Both everyspec.com files are image scans without a text layer, and MIL-HDBK-755 is mostly about test methods, not a table of properties. |
+| NASA/TM-2003-212224 (Choi et al., two silicon nitrides, Table I); NASA/TM-2015-218847 (glass K_Ic table); NASA TMs by J. A. Salem on AlON (TM-2017-219165), sapphire (TM-2006-214023) and fused silica | NOT INGESTED (licence unclear or partial data) | NTRS marks them "public use permitted", but the first two have contractor first authors or reproduce a table from a copyrighted journal paper, so they are not plainly works of federal employees. The Salem reports (sole author, NASA Glenn) are federal works but give K_Ic and slow-crack-growth data without density or strength in one table. Candidates for a later pass. |
+| Swab, Tice, Wereszczak, Kraft, J. Am. Ceram. Soc. 98, 607 (2015), accepted manuscript OSTI 1286775 (K_Ic of 11 commercial ceramics) | NOT USED (licence not confirmed) | No licence or distribution statement in the file; published in a copyrighted journal; one author is a DOE contractor. The best open-looking K_Ic table for alumina, SiC, Si3N4, B4C found. |
+| ORNL/TM-2009/234 and Wereszczak and Anderson (OSTI 1185520) | NOT USED | DOE contractor works (UT-Battelle): "The United States Government retains ... a nonexclusive, paid-up, irrevocable, worldwide license", which is a licence to the Government, not to the public. |
+| Posen et al., Environ. Res. Lett. 12, 034024 (2017), Table 1 (cradle-to-gate GHG of HDPE, LDPE, LLDPE, PP, PET, PS, PVC) | LICENCE PASSES, NOT INGESTED | Page 1: "Original content from this work may be used under the terms of the Creative Commons Attribution 3.0 licence." Modelled US averages for a resin type, not for the measured grades served here, and no served polymer has both a matching resin type and the density and modulus a CO2 index needs. So polymers, ceramics and glasses carry NO CO2 or CED value (Nuss and Eckelman cover metals only), and the site says so. |
+| Kim et al., ANL/ESIA-24/3 (Argonne, 2024), plastics life-cycle datasets | NOT USED | DOE contractor report; no public-domain or CC statement. |
+| Other CC BY articles checked for polymers (Polymers 18, 1658; Materials 15, 6453; Pharmaceuticals 18, 1869) | NOT USED | Licence fine; one prints an implausible strength (184 MPa for polypropylene), one does not name the polymer types or the test standard, one reports true stress only. |
+| Wikipedia and other CC BY-SA sources | NOT OPENED | Left to the owner's decision. It was not the only option for either class, so nothing was stopped. |
+
 ## Omitted, and the owner's decisions of 2026-12-28
 
-- Ceramics, polymers, foams, composites: omitted for now (no open, redistributable source of mechanical properties
-  has passed the gate). The Materials chart says so under "What is not". The owner intends to add them later; see
-  "Adding a family later" below.
+- Ceramics, glasses and polymers were added on 2026-12-28 (table above). Still omitted: carbide and nitride
+  ceramics, strengths of the oxide ceramics, glasses other than soda-lime-silicate float glass, elastomers, foams
+  and composites; and CO2 / CED for every non-metal. The Materials chart says so under "What is not".
+- Brittle strength: a ceramic or glass carries no `sy`. Flexural strength is `mor`, compressive strength `sc`; no
+  index uses them (see `docs/DESIGN_INDICES.md`, "Brittle materials"). The verifier fails if a material of the
+  `ceramic` family carries `sy` or `uts`, or if a ceramic or polymer carries a CO2 value.
+- New basis `evaluated`: a trend value or fit parameter from a NIST critical evaluation (not one measurement, not a
+  handbook typical value). The oxide values are for the fully dense body at 0 °C; real sintered parts are porous
+  and less stiff, which each value's note states.
 - CO2 and cumulative energy demand use primary production from Nuss and Eckelman, Table S38. Each element falls in one
   of four row classes (`meta.nuss_rows[el].kind`): `metal`, a row labelled with the bare element symbol (primary
   production); `routes_primary`, production split by route or dataset with primary routes only, so the TOTAL row is a
@@ -55,6 +86,13 @@ a8d0c541349444a78fdacb5c3abf616383905281bbd7f166777a03dea3cc7110  zenodo_ti/dax-
 7068c697d699c9472866bbcfab789608298955493c9a25e4f264fbc118bf634a  zenodo_ti/table1-static.md
 0aca52620929bf0d71f888fc7ab21d63d6a8a6604ed1050dd193dced4a11cec4  nuss_eckelman/pone.0101298.s001
 6aab31f31acdc80f7c379fb8057901e7171de3e3d1a06ae959ad9c07aeb351df  fan_hea/fan_hea_toughness_v3.xlsx        (not in git, not ingested)
+f58943ef8497dd04bd2d62f64213c8dadb66609dbdc6e4a1f54ab260cfe66ab7  nist_jres/jres109_497_munro_oxides.pdf     (not in git)
+ad7f2932b71c70a5eecd298bca192bde8678d4c2dfaedbadfdf83259608b62c1  nist_jres/jres105_709_munro_tib2.pdf       (not in git)
+6bf51c4163f02fa36e9805e5885c24b5a6aece36f618f8767729822e56622f9e  arl_tr_8187/ARL-TR-8187.pdf                (not in git)
+edbc80ec03b7f0371971920e033c4e00ffbd3b514c3b06ee21ae612aa2334b44  nist_rm8456/RM8456_report_of_investigation.pdf (not in git)
+dffd19d2015c9fd82d055ef4ff80840dee921b429b4f9f978cdc0f477f6766dd  pmc_polymers/PMC11085349.xml
+b97840a72ea3caf8f412a4761e90ae6ec4bb979f2e504cb9fc2df54aa2b9fe2e  pmc_polymers/PMC8912691.xml
+6fa1989d237a257f3d0e0f7583222030840a9fe2806443dbd3bcc09a28b384d5  pmc_polymers/PMC13861945.xml
 ```
 
 ## Software added
@@ -89,10 +127,41 @@ Because of the contrast warnings and because nine hues cannot all be told apart 
 its own marker shape, a text label on its envelope, and the table below the chart. The four phase-class colours
 are not reused.
 
-## Adding a family later (ceramics, polymers, foams, composites)
+### The two slots added for ceramics and polymers (2026-12-28)
+
+Ceramics and glasses share one family and one slot, brown, light `#884a03` / dark `#945617`, marker pentagon;
+polymers take navy, light `#024e9a` / dark `#195daa`, marker bow-tie. Both were found by a search over OKLCH hue,
+chroma and lightness for colours that clear the validator's floors against EVERY other slot in both themes (the
+test used for beryllium), with lightness and chroma inside the validator's band. Worst pair of each new slot against
+the other ten (OKLab ΔE × 100, normal vision / colour-vision-deficient; floors 15 and 6, target 8):
+
+| slot | light | dark |
+|---|---|---|
+| brown (ceramics and glasses) | 15.7 (vs plum) / 6.9 (vs green) | 15.6 (vs plum) / 10.8 (vs orange) |
+| navy (polymers) | 16.0 (vs violet) / 7.5 (vs plum) | 15.8 (vs blue) / 7.4 (vs plum) |
+
+So both pass the normal-vision floor everywhere; three of the four colour-vision-deficient figures sit in the
+validator's 6 to 8 warning band, which it allows only with a second encoding. That is present: own marker shape,
+envelope label, table. The last three slots of the legend (red, brown, navy) together pass `--pairs all` in both themes. The
+eleven-slot palette in legend order passes the adjacent-pair checks in both themes (worst adjacent pair light
+10.3 CVD / 18.7 normal, dark 10.1 / 18.8); contrast warnings as before, plus brown 2.96:1 and navy 2.62:1 on the
+dark surface.
+
+Two things the run also shows, unchanged from the nine-slot palette on main and not caused by this change: with
+the current validator version the yellow slot is just outside the lightness band in both themes (light `#f2a600`
+L 0.779 against 0.77; dark `#d28e05` 0.698 against 0.67) and so is dark violet `#9887ef` (0.683); and the whole
+palette fails `--pairs all` (worst pairs orange/green and orange/red), as stated above for nine. They are left as
+they are; fixing them means re-stepping live colours.
+
+A search for a twelfth hue found none that clears the floors against all eleven. Glasses were therefore grouped with
+ceramics rather than given a hue, and any further class must be grouped the same way.
+
+## Adding a family later (foams, composites, elastomers)
 
 A family is an id on each material plus one row in three lists: `FAMILIES` in `scripts/build_engmat.py`,
 `FAMILIES` in `src/lib/design.js` (label, colour per theme, marker), and the accepted ids in
 `scripts/verify_engmat.py`. Charts, legend, designer and tables read the family list; nothing else is keyed to
-the present nine. A tenth colour should not be generated: past nine, group families or reuse a hue with a
-different marker and say so here.
+the present eleven. A twelfth colour should not be generated (none passes): group the new class into an existing
+family, as glasses are grouped with ceramics, or reuse a hue with a different marker and say so here.
+A new source also needs its file pinned in `PIN`, an entry in `meta.sources`, a section in the verifier that
+re-derives every value by another parsing route, and a row in the table of verdicts above.

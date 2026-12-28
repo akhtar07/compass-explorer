@@ -36,6 +36,8 @@ export function Marker({ shape, x, y, r, fill, stroke, hollow, sw = 1 }) {
     case 'hex': return <path d={`M${x - r} ${y - 0.6 * r}L${x} ${y - 1.2 * r}L${x + r} ${y - 0.6 * r}L${x + r} ${y + 0.6 * r}L${x} ${y + 1.2 * r}L${x - r} ${y + 0.6 * r}Z`} {...p} />
     case 'plus': return <path d={`M${x - 1.2 * r} ${y}H${x + 1.2 * r}M${x} ${y - 1.2 * r}V${y + 1.2 * r}`} stroke={fill} strokeWidth={2.2} fill="none" />
     case 'star': return <path d={`M${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => { const q = i % 2 ? 0.62 * r : 1.5 * r, t = Math.PI * i / 5; return `${(x + q * Math.sin(t)).toFixed(2)} ${(y - q * Math.cos(t)).toFixed(2)}` }).join('L')}Z`} {...p} />
+    case 'pentagon': return <path d={`M${[0, 1, 2, 3, 4].map(i => { const t = 2 * Math.PI * i / 5; return `${(x + 1.3 * r * Math.sin(t)).toFixed(2)} ${(y - 1.3 * r * Math.cos(t)).toFixed(2)}` }).join('L')}Z`} {...p} />
+    case 'bowtie': return <path d={`M${x - 1.25 * r} ${y - 1.05 * r}L${x + 1.25 * r} ${y + 1.05 * r}L${x + 1.25 * r} ${y - 1.05 * r}L${x - 1.25 * r} ${y + 1.05 * r}Z`} {...p} />
     case 'cross': return <path d={`M${x - r} ${y - r}L${x + r} ${y + r}M${x - r} ${y + r}L${x + r} ${y - r}`} stroke={fill} strokeWidth={2} fill="none" />
     default: return <circle cx={x} cy={y} r={r} {...p} />
   }

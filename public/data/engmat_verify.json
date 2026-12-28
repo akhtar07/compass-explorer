@@ -1,14 +1,18 @@
 {
  "status": "PASS",
  "mismatches": 0,
- "values": 13397,
- "materials": 666,
+ "values": 13782,
+ "materials": 714,
  "by_source": {
   "mil_tables": 190,
   "mil_kic": 26,
   "tilit": 286,
   "wood": 111,
-  "element": 67
+  "element": 67,
+  "oxide_ceramics": 19,
+  "tib2": 1,
+  "glasses": 3,
+  "polymers": 25
  },
  "date": "2026-12-28"
 }
