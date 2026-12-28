@@ -14,7 +14,7 @@ export const KIND = {
   x: { label: 'structure change', color: '#94a3b8', text: 'single-phase at every composition, but the structure changes along it with no resolved two-phase field' },
   m: { label: 'molten', color: '#64748b', text: 'no solid terminal phase at this temperature' },
 }
-export const EDGE = { ...Object.fromEntries(Object.entries(KIND).map(([k, v]) => [k, v.label])), floor: 'bottom of the grid (298 K)', top: 'top of the grid', ph: 'the base changes phase', m: 'the base end melts', x: 'unresolved structure change' }
+export const EDGE = { ...Object.fromEntries(Object.entries(KIND).map(([k, v]) => [k, v.label])), floor: 'bottom of the grid (298 K)', top: 'top of the grid', ph: 'phase change of the base', m: 'melting of the base end', x: 'unresolved structure change' }
 export const PTYPE = { ord: 'ordered phase', int: 'intermediate phase', sol: 'solid solution', liq: 'liquid', same: 'same phase' }
 
 export function expand(seg, n) {

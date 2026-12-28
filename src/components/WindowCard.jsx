@@ -61,7 +61,6 @@ export default function WindowCard({ pair }) {
     const cs = []; for (let i = i0; i <= i1; i++) if (v.kd[i] === 'c') cs.push(i)
     if (cs.length) datasets.push({ label: KIND.c.label, data: [{ x: cmaxAxis * 100, y: v.T[cs[0]], k: 'c', ph: v.ph[cs[0]] }, { x: cmaxAxis * 100, y: v.T[cs[cs.length - 1]], k: 'c', ph: v.ph[cs[0]] }], showLine: true, borderColor: KIND.c.color, backgroundColor: KIND.c.color, pointRadius: 2.5, borderWidth: 5 })
   })
-  const seen = new Set()
   const marks = {
     id: 'marks', afterDatasetsDraw(chart) {
       const { ctx, chartArea: a, scales: { x: sx, y: sy } } = chart
@@ -81,7 +80,7 @@ export default function WindowCard({ pair }) {
       y: { title: { display: true, text: 'T (K)', color: ct.dim }, grid: { color: ct.grid }, ticks: { color: ct.dim } },
     },
     plugins: {
-      legend: { labels: { color: ct.dim, boxWidth: 14, filter: i => { if (seen.has(i.text)) return false; seen.add(i.text); return true } } },
+      legend: { labels: { color: ct.dim, boxWidth: 14, filter: (i, d) => d.datasets.findIndex(x => x.label === i.text) === i.datasetIndex } },
       tooltip: { callbacks: { label: c => (c.raw.k === 'c' ? `${c.raw.ph}: continuous solid solution at ${c.raw.y.toFixed(0)} K` : `${c.raw.ph} ${KIND[c.raw.k].label}: ${c.raw.x.toFixed(2)} at.% ${X} at ${c.raw.y.toFixed(0)} K${c.raw.pt && c.raw.k !== 'l' ? `, against ${c.raw.pt}` : ''}`) } },
     },
   }
@@ -123,7 +122,7 @@ export default function WindowCard({ pair }) {
               iv.map((a, i) => (
                 <div key={i}>{tK(a[0])} to {tK(a[1])}: <b className="mono">{(a[1] - a[0]).toFixed(0)} K</b> wide, from the {EDGE[a[2]] || a[2]} to the {EDGE[a[3]] || a[3]}
                   {SK.includes(a[2]) && a[2] !== 'l' && a[3] === 'l' && <>: a <b>solution-treatment window</b>{narrow(a) && <span className="text-amber-500"> (narrow: under two grid steps, 36 K)</span>}</>}.</div>))}
-            {Tliq != null && <div className="text-[var(--dim)]">First liquid at this composition in the grid: {tK(Tliq)} (isotherm step 17.8 K){top && top[3] === 'm' && Tliq > top[1] + 18 ? `; above ${top[1].toFixed(0)} K the ${sym} end is molten and the solid field continues from the ${X} side (see the diagram)` : ''}.</div>}
+            {Tliq != null && <div className="text-[var(--dim)]">First liquid in the grid at the nearest grid column ({pct(v.side === 'A' ? grid.x[col] : 1 - grid.x[col])} at.% {X}): {tK(Tliq)} (isotherm step 17.8 K){top && top[3] === 'm' && Tliq > top[1] + 18 ? `; above ${top[1].toFixed(0)} K the ${sym} end is molten and the solid field continues from the ${X} side (see the diagram)` : ''}.</div>}
           </div>
           <div><div className="text-[11px] font-semibold mb-0.5">Terminal phases of {sym} with {X}</div>
             {phaseLines(v.w, pct, X).map((t, i) => <div key={i} className="text-[11.5px]">{t}.</div>)}</div>
