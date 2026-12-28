@@ -25,13 +25,13 @@ const DIFF = k => k.split(' - ').map(setLabel).join(' − ')
 
 function SectionHead({ icon: Icon, title, sub, right }) {
   return (
-    <div className="flex items-start gap-2 mb-3">
+    <div className="flex flex-wrap sm:flex-nowrap items-start gap-2 mb-3">
       <span className="w-7 h-7 rounded-lg chip-grad flex items-center justify-center shrink-0 mt-0.5"><Icon size={15} className="text-[var(--accent)]" /></span>
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <div className="text-[11px] uppercase tracking-[.08em] font-semibold text-[var(--dim)]">{title}</div>
         {sub && <div className="text-[12px] text-[var(--dim)] leading-relaxed mt-0.5 max-w-3xl">{sub}</div>}
       </div>
-      {right && <div className="ml-auto shrink-0">{right}</div>}
+      {right && <div className="ml-auto sm:shrink-0 max-w-full">{right}</div>}
     </div>
   )
 }

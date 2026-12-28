@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Boxes, Download, X, ArrowRight } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { CLASS_COLOR, CLASS_LABEL } from '../lib/util'
@@ -18,9 +18,12 @@ const inLayer = (s, l) => l === 'all' ? true : l === 'meas' ? !!(s.m_rows || s.g
 
 export default function AlloySpace() {
   const A = useAlloySpace()
-  const { elements, pairIndex, navigate } = useApp()
+  const { elements, pairIndex, navigate, route } = useApp()
   const [ords, setOrds] = useState(new Set([3, 4, 5, 6]))
-  const [pick, setPick] = useState([])
+  const pickOf = e => (e || '').split(',').filter(x => elements[x])
+  const [pick, setPick] = useState(() => pickOf(route.params.e))   // #/space?e=Co,Cr,Ni
+  useEffect(() => { navigate('space', { e: pick.join(',') }, true) }, [pick])
+  useEffect(() => { const q = pickOf(route.params.e); if (q.join(',') !== pick.join(',')) setPick(q) }, [route.params.e])
   const [mode, setMode] = useState('contains')
   const [layer, setLayer] = useState('meas')
   const [ph, setPh] = useState('')

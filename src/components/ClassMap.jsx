@@ -1,9 +1,9 @@
-import React, { useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Scatter } from 'react-chartjs-2'
 import { Chart as ChartJS, LinearScale, PointElement, Tooltip, Legend } from 'chart.js'
-import { ScatterChart, Crosshair, X } from 'lucide-react'
+import { ScatterChart, Crosshair, X, Link2, Check } from 'lucide-react'
 import { CLASSES, CLASS_COLOR, CLASS_LABEL, viridis } from '../lib/util'
-import { useApp, useChartTheme } from '../lib/app'
+import { useApp, useChartTheme, shareUrl } from '../lib/app'
 ChartJS.register(LinearScale, PointElement, Tooltip, Legend)
 
 export const D_SHORT = {
@@ -16,13 +16,31 @@ const PRIORITY = ['intermetallic', 'immiscible', 'partial', 'isomorphous']
 const dlabel = d => `${d} · ${D_SHORT[d]}`
 
 export default function ClassMap({ pairs, dft }) {
-  const { openPair, theme } = useApp()
+  const { openPair, theme, route, navigate } = useApp()
   const ct = useChartTheme()
-  const [xD, setXD] = useState('D2')
-  const [yD, setYD] = useState('D7')
-  const [colorBy, setColorBy] = useState('class') // 'class' | 'stable'
-  const [hl, setHl] = useState('')
+  // the view is its own address: #/map?x=D2&y=D7&c=stable&hl=Ti
+  const P = route.params
+  const okD = (d, def) => (DOPTS.includes(d) ? d : def)
+  const [xD, setXD] = useState(() => okD(P.x, 'D2'))
+  const [yD, setYD] = useState(() => okD(P.y, 'D7'))
+  const [colorBy, setColorBy] = useState(P.c === 'stable' ? 'stable' : 'class') // 'class' | 'stable'
+  const [hl, setHl] = useState(P.hl || '')
   const [hidden, setHidden] = useState(() => new Set())
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    const id = setTimeout(() => navigate('map', { x: xD === 'D2' ? '' : xD, y: yD === 'D7' ? '' : yD, c: colorBy === 'stable' ? 'stable' : '', hl: hl.trim() }, true), 250)
+    return () => clearTimeout(id)
+  }, [xD, yD, colorBy, hl, navigate])
+  const copyLink = () => navigator.clipboard?.writeText(shareUrl()).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })
+
+  // hover card (HTML, replaces the canvas tooltip): labels, out-of-fold probabilities, diagram thumbnail
+  const [tip, setTip] = useState(null)
+  const external = useCallback(({ chart, tooltip }) => {
+    if (!tooltip || tooltip.opacity === 0) { setTip(t => (t ? null : t)); return }
+    const raw = tooltip.dataPoints?.[0]?.raw
+    if (!raw?.pair) return
+    setTip(t => (t && t.raw === raw ? t : { raw, x: tooltip.caretX, y: tooltip.caretY, w: chart.width, h: chart.height }))
+  }, [])
 
   const maxStable = useMemo(() =>
     Math.max(1, ...pairs.map(p => dft?.[p.pair]?.n_stable || 0)), [pairs, dft])
@@ -84,23 +102,9 @@ export default function ClassMap({ pairs, dft }) {
     },
     plugins: {
       legend: { display: false },
-      tooltip: {
-        backgroundColor: ct.panel, titleColor: ct.ink, bodyColor: ct.dim, borderColor: ct.grid, borderWidth: 1,
-        titleFont: { family: ct.font, weight: '600' }, bodyFont: { family: ct.font },
-        callbacks: {
-          title: items => items[0]?.raw?.label || '',
-          label: ctx => {
-            const r = ctx.raw
-            const lines = [`${xD} = ${r.x.toFixed(3)}   ${yD} = ${r.y.toFixed(3)}`]
-            if (r.pair) lines.push(`CALPHAD label: ${r.pair.truth.map(c => CLASS_LABEL[c]).join(' + ')}`)
-            if (r.n != null) lines.push(`${r.n} DFT-stable compound${r.n === 1 ? '' : 's'}`)
-            lines.push('click to open')
-            return lines
-          },
-        },
-      },
+      tooltip: { enabled: false, external },
     },
-  }), [xD, yD, ct, openPair])
+  }), [xD, yD, ct, openPair, external])
 
   return (
     <div className="flex flex-col gap-4">
@@ -123,6 +127,7 @@ export default function ClassMap({ pairs, dft }) {
               {hl && <button onClick={() => setHl('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--dim)] hover:text-[var(--text)]"><X size={13} /></button>}
             </div>
           </div>
+          <button onClick={copyLink} className="pill hover:border-[var(--border-strong)] mb-1" title="Copy a link to this exact view (axes, colouring, highlight)">{copied ? <Check size={12} /> : <Link2 size={12} />} {copied ? 'Copied' : 'Link'}</button>
           <div className="text-xs text-[var(--dim)] ml-auto max-w-sm leading-relaxed">
             {colorBy === 'class'
               ? 'Coloured by dominant CALPHAD label (inter > immis > partial > iso). Click a legend entry to hide a class; click any point for its full page.'
@@ -148,8 +153,11 @@ export default function ClassMap({ pairs, dft }) {
           {total < pairs.length && <> · <span className="mono">{pairs.length - total}</span> lack a value (Am systems have no descriptors; legacy D9–D12 need LOBSTER data for both elements)</>}
         </div>
       </div>
-      <div className="card glow p-4" style={{ height: 560 }}>
-        <Scatter key={theme + colorBy} data={{ datasets }} options={options} />
+      <div className="card glow p-2 sm:p-4" style={{ height: 'min(560px, 78vh)', minHeight: 360 }}>
+        <div className="relative w-full h-full" onMouseLeave={() => setTip(null)}>
+          <Scatter key={theme + colorBy} data={{ datasets }} options={options} aria-label={`Scatter of ${shown} systems: ${dlabel(xD)} against ${dlabel(yD)}`} role="img" />
+          {tip && <HoverCard tip={tip} xD={xD} yD={yD} n={dft?.[tip.raw.pair.pair]?.n_stable} />}
+        </div>
       </div>
     </div>
   )
@@ -162,6 +170,41 @@ function Sel({ label, value, onChange }) {
       <select className="sel" value={value} onChange={e => onChange(e.target.value)}>
         {DOPTS.map(d => <option key={d} value={d}>{dlabel(d)}</option>)}
       </select>
+    </div>
+  )
+}
+
+function HoverCard({ tip, xD, yD, n }) {
+  const p = tip.raw.pair
+  const W = 250
+  const left = tip.x > tip.w / 2 ? Math.max(0, tip.x - W - 14) : Math.min(tip.w - W, tip.x + 14)
+  const top = Math.max(0, Math.min(tip.h - 250, tip.y - 60))
+  return (
+    <div className="hovercard" style={{ left, top, width: W }} aria-hidden="true">
+      <div className="flex gap-2.5">
+        <img src={`./phase/${p.phase_img}`} alt="" className="w-[62px] h-[62px] object-contain bg-white rounded shrink-0" />
+        <div className="min-w-0">
+          <div className="font-bold text-[14px] leading-tight">{p.A}–{p.B}</div>
+          <div className="flex flex-wrap gap-1 mt-1">
+            {p.truth.length ? p.truth.map(c => <span key={c} className="badge" style={{ background: CLASS_COLOR[c] + '26', color: 'var(--text)' }}><span className="w-1.5 h-1.5 rounded-full" style={{ background: CLASS_COLOR[c] }} />{CLASS_LABEL[c]}</span>)
+              : <span className="text-[10.5px] text-[var(--dim)]">no label</span>}
+          </div>
+          <div className="mono text-[10.5px] text-[var(--dim)] mt-1">{xD} {tip.raw.x.toFixed(3)} · {yD} {tip.raw.y.toFixed(3)}</div>
+        </div>
+      </div>
+      {p.prob ? (
+        <div className="mt-2">
+          <div className="text-[10px] text-[var(--dim)] mb-1">out-of-fold probability (MAGPIE + hull) · bold = CALPHAD label</div>
+          {CLASSES.map(c => (
+            <div key={c} className="flex items-center gap-1.5 text-[10.5px] leading-[1.5]">
+              <span className="w-[74px] shrink-0 truncate" style={{ fontWeight: p.truth.includes(c) ? 600 : 400 }}>{CLASS_LABEL[c].split(' ')[0]}</span>
+              <span className="flex-1 h-1.5 rounded-full bg-[var(--cell)] overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${p.prob[c] * 100}%`, background: CLASS_COLOR[c] }} /></span>
+              <span className="mono w-7 text-right">{p.prob[c].toFixed(2)}</span>
+            </div>
+          ))}
+        </div>
+      ) : <div className="text-[10.5px] text-[var(--dim)] mt-2">outside the learning set: no prediction</div>}
+      <div className="text-[10.5px] text-[var(--dim)] mt-1.5">{n != null ? `${n} DFT-stable compound${n === 1 ? '' : 's'} · ` : ''}click the point to open</div>
     </div>
   )
 }

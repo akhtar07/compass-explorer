@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Scatter } from 'react-chartjs-2'
 import { Chart as ChartJS, LinearScale, PointElement, Tooltip } from 'chart.js'
 import { FlaskConical, Download, X, Plus } from 'lucide-react'
@@ -28,6 +28,7 @@ const solColor = v => (v == null ? null : viridis(solT(v)))
 export default function AlloyDesign() {
   const f0 = useApp().route.params.f
   const [mode, setMode] = useState(f0 ? 'matrix' : 'map')
+  useEffect(() => { if (f0) setMode('matrix') }, [f0])
   return (
     <div className="flex flex-col gap-4">
       <div className="card p-4 flex flex-wrap items-center gap-3">

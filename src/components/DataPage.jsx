@@ -50,8 +50,8 @@ function Stamp({ name, label }) {
   const v = useApp().useLazy(name)
   if (!v) return null
   return (
-    <div className="flex items-center gap-2 text-[12px]">
-      <ShieldCheck size={14} style={{ color: v.status === 'PASS' ? '#22c55e' : '#ef4444' }} />
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px]">
+      <ShieldCheck size={14} className="shrink-0" style={{ color: v.status === 'PASS' ? '#22c55e' : '#ef4444' }} />
       <b>{label}</b><span className="mono">{v.status}</span><span className="text-[var(--dim)]">{v.mismatches} mismatches · {v.date}</span>
     </div>
   )
@@ -96,7 +96,7 @@ export default function DataPage() {
           </tbody>
         </table>
       </div>
-      <div className="card p-4">
+      <div className="card p-4 overflow-x-auto">
         <div className="text-xs font-semibold mb-2">Sources and their terms</div>
         <table className="w-full text-[12px]"><tbody>{Object.values(SRC).map(([n, l, u]) => (
           <tr key={n} className="border-t border-[var(--border)]"><td className="py-1.5 pr-3">{n}</td><td className="py-1.5 pr-3">{l}</td>

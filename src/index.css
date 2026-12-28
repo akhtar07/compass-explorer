@@ -208,3 +208,53 @@ input[type=range] { accent-color: var(--accent); }
   border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color .12s ease, border-color .12s ease; }
 .subnav > button:hover { color: var(--text); }
 .subnav > button.on { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+
+/* ---- 2026-12 polish: overview, hover card, shortcuts, accessibility ---- */
+/* keyboard focus is always visible, on any surface (the soft ring alone vanished on coloured cells) */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: none; border-radius: 8px; }
+input:focus-visible, select:focus-visible, .palette input:focus-visible { outline: none; }
+.skip-link { position: fixed; left: 12px; top: -60px; z-index: 80; padding: 8px 14px; border-radius: 10px; background: var(--panel); border: 1px solid var(--accent); color: var(--text); font-size: 13px; transition: top .15s ease; }
+.skip-link:focus { top: 10px; }
+
+/* page change: one short fade, no layout shift */
+@keyframes routeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.route-in { animation: routeIn .22s ease both; }
+
+/* element atlas (landing): 18 equal columns that shrink with the screen, never scroll sideways */
+.atlas-grid { display: grid; grid-template-columns: repeat(18, minmax(0, 1fr)); gap: 3px; }
+.atlas-cell { aspect-ratio: 1 / 1; min-width: 0; display: flex; align-items: center; justify-content: center; border-radius: 5px; font-size: 11.5px; font-weight: 600;
+  color: var(--text); line-height: 1; padding: 0; transition: transform .12s ease, box-shadow .12s ease; }
+.atlas-cell.off { color: var(--faint); font-weight: 400; cursor: default; opacity: .55; }
+.atlas-cell:not(.off):hover, .atlas-cell.on { transform: scale(1.14); z-index: 3; box-shadow: 0 0 0 2px var(--text), 0 6px 16px rgba(0,0,0,.3); }
+@media (max-width: 640px) { .atlas-grid { gap: 2px; } .atlas-cell { font-size: 8px; border-radius: 3px; letter-spacing: -.02em; } }
+@media (max-width: 350px) { .atlas-cell { font-size: 7px; } }
+
+/* guided entry cards */
+.entry { transition: transform .14s ease, box-shadow .14s ease, border-color .14s ease; }
+.entry:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); box-shadow: var(--shadow); }
+.entry .arrow { transition: transform .14s ease, color .14s ease; }
+.entry:hover .arrow { transform: translateX(3px); color: var(--accent); }
+
+/* chart hover card (HTML tooltip over a canvas) */
+.hovercard { position: absolute; z-index: 10; pointer-events: none; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 12px; padding: 10px;
+  box-shadow: var(--shadow-lg); animation: pop .12s ease both; }
+
+/* quick jump */
+.palette .row.off { opacity: .55; cursor: default; }
+.palette .row.off:hover { background: transparent; }
+button.kbd { cursor: pointer; }
+button.kbd:hover { color: var(--text); border-color: var(--accent); }
+@media (max-width: 640px) { .palette-bg { padding-top: 6vh; } .palette .row { flex-wrap: wrap; row-gap: 2px; } }
+
+.toast { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 70; padding: 7px 14px; border-radius: 9999px; font-size: 12.5px;
+  background: var(--panel3); border: 1px solid var(--border-strong); box-shadow: var(--shadow); white-space: nowrap; }
+.toast.pop { animation: fadeUp .18s ease both; }
+.to-top { position: fixed; right: 16px; bottom: 16px; z-index: 25; width: 38px; height: 38px; border-radius: 9999px; display: flex; align-items: center; justify-content: center; color: var(--dim); }
+.to-top:hover { color: var(--text); }
+/* a segmented control wider than its container scrolls sideways inside itself instead of widening the page */
+.seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.seg::-webkit-scrollbar { display: none; }
+.seg > button { white-space: nowrap; flex-shrink: 0; }
+.seg.flex-wrap > button { flex-shrink: 1; }
+/* phones: a grid cell may shrink below its widest child (tables, charts), which then wraps or scrolls inside it */
+@media (max-width: 480px) { .grid > * { min-width: 0; } }

@@ -1,33 +1,35 @@
-import React, { useEffect, useState } from 'react'
-import { FlaskConical, Boxes, Triangle, Database, Grid3x3, BookOpen, ScatterChart, UploadCloud, Compass, Sun, Moon, Search, LineChart, BarChart3, Github, ArrowLeft, Pin, GitCompare, X, Link2, Check } from 'lucide-react'
-import { AppProvider, useApp } from './lib/app'
-import PeriodicTable from './components/PeriodicTable'
-import Descriptors from './components/Descriptors'
-import ClassMap from './components/ClassMap'
-import Upload from './components/Upload'
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { FlaskConical, Boxes, Triangle, Database, Grid3x3, BookOpen, ScatterChart, UploadCloud, Compass, Sun, Moon, Search, LineChart, BarChart3, Github, ArrowLeft, ChevronLeft, ChevronRight, ArrowUp, Pin, GitCompare, X, Link2, Check, Shuffle, Keyboard } from 'lucide-react'
+import { AppProvider, useApp, shareUrl } from './lib/app'
 import Selector from './components/Selector'
-import AshbyChart from './components/AshbyChart'
-import Benchmark from './components/Benchmark'
-import PairDetail from './components/PairDetail'
-import CompareView from './components/CompareView'
 import CommandPalette from './components/CommandPalette'
-import AlloyDesign from './components/AlloyDesign'
-import AlloySpace from './components/AlloySpace'
-import PhaseMaps from './components/PhaseMaps'
-import DataPage from './components/DataPage'
+// the landing page (Search) ships in the first chunk; every other page is fetched when first opened
+const PeriodicTable = lazy(() => import('./components/PeriodicTable'))
+const Descriptors = lazy(() => import('./components/Descriptors'))
+const ClassMap = lazy(() => import('./components/ClassMap'))
+const Upload = lazy(() => import('./components/Upload'))
+const AshbyChart = lazy(() => import('./components/AshbyChart'))
+const Benchmark = lazy(() => import('./components/Benchmark'))
+const PairDetail = lazy(() => import('./components/PairDetail'))
+const CompareView = lazy(() => import('./components/CompareView'))
+const AlloyDesign = lazy(() => import('./components/AlloyDesign'))
+const AlloySpace = lazy(() => import('./components/AlloySpace'))
+const PhaseMaps = lazy(() => import('./components/PhaseMaps'))
+const DataPage = lazy(() => import('./components/DataPage'))
 
 // top-level navigation: four groups; each page keeps its own route id, so every old #/<tab> link still works
 export const GROUPS = [
   { id: 'binary', label: 'Binary systems', icon: Search, also: ['pair', 'compare'], tabs: [
-    { id: 'search', label: 'Search', icon: Search }, { id: 'table', label: 'Elements', icon: Grid3x3 }, { id: 'map', label: 'Map', icon: ScatterChart },
-    { id: 'ashby', label: 'Ashby', icon: LineChart }, { id: 'upload', label: 'Upload', icon: UploadCloud }] },
+    { id: 'search', key: 's', label: 'Search', icon: Search }, { id: 'table', key: 'e', label: 'Elements', icon: Grid3x3 }, { id: 'map', key: 'm', label: 'Map', icon: ScatterChart },
+    { id: 'ashby', key: 'a', label: 'Ashby', icon: LineChart }, { id: 'upload', key: 'u', label: 'Upload', icon: UploadCloud }] },
   { id: 'multi', label: 'Multicomponent', icon: FlaskConical, tabs: [
-    { id: 'design', label: 'Alloy Design', icon: FlaskConical }, { id: 'space', label: 'Alloy Space', icon: Boxes }, { id: 'maps', label: 'Phase Maps', icon: Triangle }] },
+    { id: 'design', key: 'd', label: 'Alloy Design', icon: FlaskConical }, { id: 'space', key: 'x', label: 'Alloy Space', icon: Boxes }, { id: 'maps', key: 'p', label: 'Phase Maps', icon: Triangle }] },
   { id: 'model', label: 'Model', icon: BarChart3, tabs: [
-    { id: 'descriptors', label: 'Descriptors', icon: BookOpen }, { id: 'benchmark', label: 'Benchmark', icon: BarChart3 }] },
-  { id: 'data', label: 'Data', icon: Database, tabs: [{ id: 'data', label: 'Data', icon: Database }] },
+    { id: 'descriptors', key: 'c', label: 'Descriptors', icon: BookOpen }, { id: 'benchmark', key: 'b', label: 'Benchmark', icon: BarChart3 }] },
+  { id: 'data', label: 'Data', icon: Database, tabs: [{ id: 'data', key: 't', label: 'Data', icon: Database }] },
 ]
-export const TABS = GROUPS.flatMap(g => g.tabs)            // one list: sub-tab bar and quick-jump palette use the same names
+// one list: sub-tab bar and quick-jump palette use the same names; `key` is the second key of the `g` shortcut
+export const TABS = GROUPS.flatMap(g => g.tabs.map(t => ({ ...t, group: g.tabs.length > 1 ? g.label : undefined })))
 const groupOf = tab => GROUPS.find(g => g.tabs.some(t => t.id === tab) || g.also?.includes(tab))
 const REPO = 'https://github.com/akhtar07/compass-explorer'
 
@@ -39,16 +41,63 @@ function Shell() {
   const app = useApp()
   const { ready, error, route, navigate, theme, toggleTheme, elements, groups, labels, pairs, axes, dft, pairIndex, back, meta } = app
   const [palette, setPalette] = useState(false)
+  const [help, setHelp] = useState(false)
+  const [toast, setToast] = useState('')
+  const say = useCallback(msg => { setToast(msg); clearTimeout(say.t); say.t = setTimeout(() => setToast(''), 1600) }, [])
 
+  const randomPair = useCallback(() => { if (pairs?.length) navigate('pair', pairs[Math.floor(Math.random() * pairs.length)].pair) }, [pairs, navigate])
+  const copyLink = useCallback(() => { navigator.clipboard?.writeText(shareUrl()).then(() => say('Link to this view copied'), () => say('Copy failed: use the address bar')) }, [say])
+  // neighbours of the open system in the alphabetical list (j / k, and the arrows on the system page)
+  const stepPair = useCallback(d => {
+    if (route.tab !== 'pair' || !pairs?.length) return
+    const i = pairs.findIndex(p => p.pair === pairIndex[route.pair]?.pair); if (i < 0) return
+    navigate('pair', pairs[(i + d + pairs.length) % pairs.length].pair)
+  }, [route, pairs, pairIndex, navigate])
+  const actions = useMemo(() => [
+    { id: 'random', label: 'Random system', hint: 'r', icon: Shuffle, run: randomPair },
+    { id: 'theme', label: 'Toggle light / dark', hint: 't', icon: theme === 'light' ? Moon : Sun, run: toggleTheme },
+    { id: 'link', label: 'Copy link to this view', hint: 'y', icon: Link2, run: copyLink },
+    { id: 'help', label: 'Keyboard shortcuts', hint: '?', icon: Keyboard, run: () => setHelp(true) },
+  ], [randomPair, toggleTheme, copyLink, theme])
+
+  // keyboard: Ctrl/⌘-K or / quick jump · ? help · g then a letter = go to a page · [ ] sub-tabs · j k systems · r t y
+  const chord = useRef(0)
   useEffect(() => {
     const onKey = e => {
-      const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(v => !v) }
-      else if (e.key === '/' && !typing) { e.preventDefault(); setPalette(true) }
+      const el = document.activeElement
+      const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(el?.tagName) || el?.isContentEditable
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setHelp(false); setPalette(v => !v); return }
+      if (typing || e.ctrlKey || e.metaKey || e.altKey || palette) return
+      if (help) { if (e.key === 'Escape' || e.key === '?') { e.preventDefault(); setHelp(false) } return }
+      const k = e.key
+      if (performance.now() - chord.current < 1200) {
+        chord.current = 0
+        const t = TABS.find(x => x.key === k.toLowerCase())
+        if (t) { e.preventDefault(); navigate(t.id) }
+        return
+      }
+      if (k === '/') { e.preventDefault(); setPalette(true) }
+      else if (k === '?') { e.preventDefault(); setHelp(true) }
+      else if (k === 'g') chord.current = performance.now()
+      else if (k === 't') toggleTheme()
+      else if (k === 'r') randomPair()
+      else if (k === 'y') copyLink()
+      else if (k === 'j') stepPair(1)
+      else if (k === 'k') stepPair(-1)
+      else if (k === '[' || k === ']') {
+        const g = groupOf(route.tab); if (!g || g.tabs.length < 2) return
+        const i = Math.max(0, g.tabs.findIndex(x => x.id === route.tab))
+        navigate(g.tabs[(i + (k === ']' ? 1 : -1) + g.tabs.length) % g.tabs.length].id)
+      }
     }
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [palette, help, route, navigate, toggleTheme, randomPair, copyLink, stepPair])
   useEffect(() => { window.scrollTo({ top: 0 }) }, [route.tab, route.pair])
+  // the browser tab and history entries name the view
+  useEffect(() => {
+    const t = route.tab === 'pair' ? route.pair?.replace('-', '–') : route.tab === 'compare' ? 'Compare' : TABS.find(x => x.id === route.tab)?.label
+    document.title = t && !(route.tab === 'search' && !route.params.q) ? `${route.tab === 'search' ? `“${route.params.q}”` : t} · COMPASS Explorer` : 'COMPASS Explorer · binary-alloy phase behaviour'
+  }, [route])
 
   const nStable = dft ? Object.values(dft).reduce((s, v) => s + (v.n_stable || 0), 0) : 0
   const nPairs = pairs?.length || 0
@@ -58,20 +107,21 @@ function Shell() {
 
   return (
     <div className="min-h-full flex flex-col">
+      <a href="#main" className="skip-link" onClick={e => { e.preventDefault(); document.getElementById('main')?.focus() }}>Skip to content</a>
       <header className="glass border-b border-[var(--border)] sticky top-0 z-20">
         <div className="max-w-[1400px] mx-auto px-4 md:px-5 py-2.5 flex items-center gap-3">
-          <a href="#/" className="flex items-center gap-2.5 shrink-0" onClick={e => { e.preventDefault(); navigate('search') }}>
+          <a href="#/" aria-label="COMPASS Explorer home" className="flex items-center gap-2.5 shrink-0" onClick={e => { e.preventDefault(); navigate('search') }}>
             <span className="w-9 h-9 rounded-xl chip-grad grad-border flex items-center justify-center"><Compass className="text-[var(--accent)]" size={22} /></span>
             <span>
               <span className="hidden min-[420px]:block font-extrabold text-lg leading-tight grad-text tracking-tight">COMPASS</span>
               <span className="hidden sm:block text-[10.5px] text-[var(--dim)] leading-tight">Alloy phase explorer · {nPairs || '…'} CALPHAD-labelled binary systems</span>
             </span>
           </a>
-          <nav className="ml-auto flex items-center gap-0.5 overflow-x-auto">
+          <nav aria-label="Sections" className="ml-auto flex items-center gap-0.5 overflow-x-auto">
             {GROUPS.map(g => {
               const Icon = g.icon
               return (
-                <button key={g.id} title={g.label} onClick={() => navigate(g.tabs[0].id)} className={`tab ${group?.id === g.id ? 'on' : ''}`}>
+                <button key={g.id} title={g.label} aria-label={g.label} aria-current={group?.id === g.id ? 'page' : undefined} onClick={() => navigate(g.tabs[0].id)} className={`tab ${group?.id === g.id ? 'on' : ''}`}>
                   <Icon size={15} /> <span className="hidden lg:inline">{g.label}</span>
                 </button>
               )
@@ -79,26 +129,28 @@ function Shell() {
           </nav>
           <button onClick={() => setPalette(true)} title="Quick jump (Ctrl K)"
             className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--panel)] text-[var(--dim)] text-xs hover:border-[var(--border-strong)]">
-            <Search size={13} /> <span className="whitespace-nowrap">Jump to…</span> <span className="kbd whitespace-nowrap">Ctrl K</span>
+            <Search size={13} /> <span className="whitespace-nowrap">Jump to anything…</span> <span className="kbd whitespace-nowrap">Ctrl K</span>
           </button>
-          <button onClick={() => setPalette(true)} title="Quick jump" className="tab lg:hidden"><Search size={16} /></button>
-          <a href={REPO} target="_blank" rel="noreferrer" title="Source on GitHub" className="tab !hidden sm:!inline-flex"><Github size={16} /></a>
-          <button onClick={toggleTheme} title="Toggle light / dark mode" className="tab">{theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}</button>
+          <button onClick={() => setPalette(true)} title="Quick jump" aria-label="Quick jump" className="tab lg:hidden"><Search size={16} /></button>
+          <a href={REPO} target="_blank" rel="noreferrer" title="Source on GitHub" aria-label="Source on GitHub" className="tab !hidden sm:!inline-flex"><Github size={16} /></a>
+          <button onClick={toggleTheme} title="Toggle light / dark mode (t)" aria-label="Toggle light / dark mode" className="tab">{theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}</button>
         </div>
       </header>
 
-      <main className="max-w-[1400px] w-full mx-auto px-4 md:px-5 py-5 flex-1">
+      <main id="main" tabIndex={-1} className="max-w-[1400px] w-full mx-auto px-4 md:px-5 py-5 flex-1 outline-none">
         {error ? (
-          <div className="card p-8 text-center text-sm text-[var(--dim)]">Data failed to load: {error}</div>
+          <div role="alert" className="card p-8 text-center text-sm text-[var(--dim)]">Data failed to load: {error}. <button className="link" onClick={() => window.location.reload()}>Reload</button></div>
         ) : !ready ? (
           <Skeleton />
         ) : (
           <>
             {group && group.tabs.length > 1 && (
-              <div className="subnav mb-4" role="tablist">
-                {group.tabs.map(t => { const I = t.icon; return <button key={t.id} role="tab" aria-selected={activeTab === t.id} className={activeTab === t.id ? 'on' : ''} onClick={() => navigate(t.id)}><I size={14} />{t.label}</button> })}
+              <div className="subnav mb-4" role="tablist" aria-label={group.label}>
+                {group.tabs.map(t => { const I = t.icon; return <button key={t.id} role="tab" title={`${t.label} (g then ${t.key})`} aria-selected={activeTab === t.id} className={activeTab === t.id ? 'on' : ''} onClick={() => navigate(t.id)}><I size={14} />{t.label}</button> })}
               </div>
             )}
+            <div key={route.tab} className="route-in">
+            <Suspense fallback={<Skeleton />}>
             {route.tab === 'search' && <Selector pairs={pairs} elements={elements} axes={axes} dft={dft} initialQuery={route.params.q || ''} />}
             {route.tab === 'table' && <PeriodicTable elements={elements} pairs={pairs} groups={groups} labels={labels} dft={dft} />}
             {route.tab === 'descriptors' && <Descriptors pairs={pairs} />}
@@ -111,19 +163,25 @@ function Shell() {
             {route.tab === 'data' && <DataPage />}
             {route.tab === 'upload' && <Upload />}
             {route.tab === 'pair' && (
-              pairObj ? <PairPage pair={pairObj} /> :
+              pairObj ? <PairPage pair={pairObj} step={stepPair} /> :
               <div className="card p-8 text-center text-sm text-[var(--dim)]">No system “{route.pair}” in the {nPairs}-pair set. <button className="link" onClick={() => navigate('search', route.pair)}>Search for it</button></div>
             )}
             {route.tab === 'compare' && <ComparePage />}
             {!['search', 'table', 'descriptors', 'benchmark', 'map', 'ashby', 'upload', 'pair', 'compare', 'design', 'space', 'maps', 'data'].includes(route.tab) && (
-              <div className="card p-8 text-center text-sm text-[var(--dim)]">Unknown page. <button className="link" onClick={() => navigate('search')}>Go home</button></div>
+              <div className="card p-8 text-center text-sm text-[var(--dim)]">Unknown page “{route.tab}”. <button className="link" onClick={() => navigate('search')}>Go home</button> or <button className="link" onClick={() => setPalette(true)}>jump to something</button>.</div>
             )}
+            </Suspense>
+            </div>
           </>
         )}
       </main>
 
       {ready && <PinTray />}
-      <CommandPalette tabs={TABS} open={palette} onClose={() => setPalette(false)} />
+      <CommandPalette tabs={TABS} actions={actions} open={palette} onClose={() => setPalette(false)} />
+      {help && <Shortcuts onClose={() => setHelp(false)} />}
+      <ToTop />
+      <div aria-live="polite" className="sr-only">{toast}</div>
+      {toast && <div className="toast pop">{toast}</div>}
 
       <footer className="max-w-[1400px] w-full mx-auto px-5 py-6 text-[11px] text-[var(--dim)] border-t border-[var(--border)] mt-8 leading-relaxed">
         <span className="grad-text font-semibold">COMPASS</span> · {nPairs} binary systems labelled algorithmically from pycalphad
@@ -131,26 +189,33 @@ function Shell() {
         descriptors {meta?.descriptors || 'COMPASS-9'} · {nStable.toLocaleString()} DFT-stable compounds from Materials Project, OQMD &amp; JARVIS ·
         every prediction is out-of-fold (leave-one-element-out) · {meta?.n_unassessed} unassessed binaries predicted ·
         all numbers generated from the paper's result files{meta?.paper_commit ? ` (paper ${meta.paper_commit}, built ${meta.built})` : ''} ·
-        <a className="link ml-1" href={REPO} target="_blank" rel="noreferrer">source</a> · press <span className="kbd">/</span> to jump anywhere.
+        <a className="link ml-1" href={REPO} target="_blank" rel="noreferrer">source</a> · press <span className="kbd">/</span> to jump anywhere, <button className="kbd" onClick={() => setHelp(true)} aria-label="Keyboard shortcuts">?</button> for shortcuts.
       </footer>
     </div>
   )
 }
 
-function PairPage({ pair }) {
-  const { pairs, dft, back, pinned, togglePin } = useApp()
+function PairPage({ pair, step }) {
+  const { pairs, dft, back, pinned, togglePin, navigate } = useApp()
   const [copied, setCopied] = useState(false)
   const share = () => {
-    navigator.clipboard?.writeText(window.location.href).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })
+    navigator.clipboard?.writeText(shareUrl()).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })
   }
+  const pos = pairs.indexOf(pair)
   const isPinned = pinned.has(pair.pair)
   return (
     <div className="flex flex-col gap-3 fade-up">
       <div className="flex items-center gap-2 flex-wrap">
         <button onClick={back} className="flex items-center gap-2 text-sm text-[var(--dim)] hover:text-[var(--text)]"><ArrowLeft size={16} /> back</button>
         <h1 className="text-2xl font-extrabold tracking-tight ml-2">{pair.A}–{pair.B}</h1>
-        <div className="ml-auto flex items-center gap-2">
-          <button onClick={() => togglePin(pair.pair)} className="pill hover:border-[var(--border-strong)]"
+        <span className="inline-flex items-center gap-0.5 text-[11px] text-[var(--dim)]">
+          <button onClick={() => step(-1)} className="tab !p-1.5" title="Previous system (k)" aria-label="Previous system"><ChevronLeft size={15} /></button>
+          <span className="mono whitespace-nowrap">{pos + 1} / {pairs.length}</span>
+          <button onClick={() => step(1)} className="tab !p-1.5" title="Next system (j)" aria-label="Next system"><ChevronRight size={15} /></button>
+        </span>
+        <div className="ml-auto flex items-center gap-2 flex-wrap">
+          {[pair.A, pair.B].map(e => <button key={e} onClick={() => navigate('table', { a: e })} className="pill hover:border-[var(--border-strong)]" title={`Colour the periodic table by ${e}'s behaviour with every partner`}>all {e}–X</button>)}
+          <button onClick={() => togglePin(pair.pair)} aria-pressed={isPinned} className="pill hover:border-[var(--border-strong)]"
             style={isPinned ? { borderColor: 'var(--accent)', color: 'var(--accent)' } : {}}>
             {isPinned ? <Check size={13} /> : <Pin size={13} />} {isPinned ? 'Pinned' : 'Pin to compare'}
           </button>
@@ -213,10 +278,57 @@ function PinTray() {
 
 function Skeleton() {
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4" role="status" aria-label="Loading">
       <div className="skeleton h-40" />
       <div className="skeleton h-12" />
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton h-32" />)}</div>
     </div>
   )
+}
+
+// keyboard shortcut sheet (?): generated from the same tab list as the navigation
+function Shortcuts({ onClose }) {
+  const ref = useRef(null)
+  useEffect(() => { const prev = document.activeElement; ref.current?.focus(); return () => prev?.focus?.() }, [])
+  const K = ({ children }) => <span className="kbd mono">{children}</span>
+  const rows = [
+    [<><K>/</K> or <K>Ctrl</K> <K>K</K></>, 'Quick jump: page, element, system, ternary, alloy'],
+    [<K>?</K>, 'This sheet'],
+    [<><K>[</K> <K>]</K></>, 'Previous / next sub-tab'],
+    [<><K>j</K> <K>k</K></>, 'Next / previous system (on a system page)'],
+    [<K>r</K>, 'Random system'],
+    [<K>y</K>, 'Copy a link to the current view'],
+    [<K>t</K>, 'Light / dark'],
+  ]
+  return (
+    <div className="palette-bg" onMouseDown={onClose}>
+      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" className="palette pop p-4 sm:p-5 outline-none" onMouseDown={e => e.stopPropagation()}
+        onKeyDown={e => { if (e.key === 'Escape') onClose() }}>
+        <div className="flex items-center gap-2 mb-3"><Keyboard size={16} className="text-[var(--accent)]" /><b>Keyboard shortcuts</b>
+          <button className="kbd ml-auto" onClick={onClose} aria-label="Close">esc</button></div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 text-[12.5px]">
+          <div className="flex flex-col gap-1.5">
+            {rows.map(([k, l], i) => <div key={i} className="flex items-center gap-3"><span className="w-[92px] shrink-0 whitespace-nowrap">{k}</span><span className="text-[var(--dim)]">{l}</span></div>)}
+          </div>
+          <div>
+            <div className="text-[var(--dim)] mb-1.5">Go to a page: <K>g</K> then</div>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+              {TABS.map(t => <div key={t.id} className="flex items-center gap-2"><K>{t.key}</K><span className="text-[var(--dim)] whitespace-nowrap">{t.label}</span></div>)}
+            </div>
+          </div>
+        </div>
+        <div className="text-[11px] text-[var(--faint)] mt-3">Shortcuts are off while you type in a field. Every view has its own address, so the browser's back button and copied links work everywhere.</div>
+      </div>
+    </div>
+  )
+}
+
+function ToTop() {
+  const [show, setShow] = useState(false)
+  useEffect(() => {
+    const on = () => setShow(window.scrollY > 900)
+    window.addEventListener('scroll', on, { passive: true }); return () => window.removeEventListener('scroll', on)
+  }, [])
+  if (!show) return null
+  return <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} title="Back to top" aria-label="Back to top" className="to-top card glow glass fade-up"><ArrowUp size={16} /></button>
 }

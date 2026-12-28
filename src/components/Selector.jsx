@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, X, Atom, FlaskConical, Boxes, Gem, Sparkles, SlidersHorizontal, Pin, Check, Download, Link2, ArrowUpRight, PieChart } from 'lucide-react'
 import { CLASSES, CLASS_COLOR, CLASS_LABEL, dominantClass } from '../lib/util'
-import { useApp } from '../lib/app'
+import { useApp, shareUrl } from '../lib/app'
+import Overview from './Overview'
 
 // ONE-STOP EXPLORER. A single instant-search box understands an element
 // ("La" / "lanthanum"), a pair ("Al-La"), a phase behaviour ("immiscible",
@@ -203,6 +204,7 @@ export default function Selector({ pairs, elements, axes, dft, initialQuery = ''
   const [formsOnly, setFormsOnly] = useState(false)
   const [sort, setSort] = useState('relevance')
   const [copied, setCopied] = useState(false)
+  const [more, setMore] = useState(false)
 
   // keep in sync with the URL (#/search?q=...) and mirror typing back into it (debounced, replace)
   useEffect(() => { setText(t => (t.trim() === initialQuery ? t : initialQuery)) }, [initialQuery])
@@ -272,6 +274,7 @@ export default function Selector({ pairs, elements, axes, dft, initialQuery = ''
   const toggleFacet = c => setFacets(prev => { const n = new Set(prev); n.has(c) ? n.delete(c) : n.add(c); return n })
   const activeClasses = new Set([...facets, ...q.classes])
   const anyFilter = text || facets.size || formsOnly
+  const cap = anyFilter || more ? 90 : 24   // the bare home page leads with the overview; the full list is one click away
 
   const exportCsv = () => {
     const head = ['pair', 'A', 'B', 'truth', 'pred', ...CLASSES.map(c => 'p_' + c), 'n_stable', 'ground_state', 'min_hull']
@@ -289,7 +292,7 @@ export default function Selector({ pairs, elements, axes, dft, initialQuery = ''
   }
   const copyLink = () => {
     const h = text.trim() ? `#/search?q=${encodeURIComponent(text.trim())}` : '#/'
-    const url = `${window.location.origin}${window.location.pathname}${h}`
+    const url = shareUrl(h)
     navigator.clipboard?.writeText(url).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })
   }
 
@@ -306,11 +309,11 @@ export default function Selector({ pairs, elements, axes, dft, initialQuery = ''
         </h2>
         <div className="relative">
           <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
-          <input autoFocus value={text} onChange={e => setText(e.target.value)}
+          <input autoFocus value={text} aria-label="Search systems" enterKeyHint="search" onChange={e => setText(e.target.value)}
             placeholder="Element (La / lanthanum) · pair (Al-La) · behaviour (immiscible, forms compounds) · property (light, stiff, cheap) · formula (AlAg2)"
             className="w-full bg-[var(--input)] border border-[var(--border)] rounded-xl pl-11 pr-10 py-3 text-base focus:outline-none focus:border-[var(--accent)] shadow-sm" />
           {text && (
-            <button onClick={() => setText('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--dim)] hover:text-[var(--text)]">
+            <button onClick={() => setText('')} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--dim)] hover:text-[var(--text)]">
               <X size={16} />
             </button>
           )}
@@ -335,13 +338,16 @@ export default function Selector({ pairs, elements, axes, dft, initialQuery = ''
         </div>
       </div>
 
+      {!anyFilter && <Overview pairs={pairs} elements={elements} dft={dft} />}
+      {!anyFilter && <div className="flex items-center gap-2 text-[10.5px] uppercase tracking-[.12em] text-[var(--dim)] px-1 mt-1"><FlaskConical size={13} className="text-[var(--accent)]" /> Browse all {pairs.length} systems</div>}
+
       {/* facet + sort bar */}
       <div className="card p-3 flex flex-wrap items-center gap-2">
         <span className="flex items-center gap-1.5 text-xs text-[var(--dim)] mr-1"><SlidersHorizontal size={14} /> Phase</span>
         {CLASSES.map(c => {
           const on = activeClasses.has(c)
           return (
-            <button key={c} onClick={() => toggleFacet(c)} className="facet"
+            <button key={c} onClick={() => toggleFacet(c)} aria-pressed={on} className="facet"
               style={on ? { background: CLASS_COLOR[c] + '26', borderColor: CLASS_COLOR[c], color: CLASS_COLOR[c] } : {}}>
               <span className="w-2 h-2 rounded-full" style={{ background: CLASS_COLOR[c] }} />
               {CLASS_LABEL[c]} <span className="opacity-70 mono">{classCounts[c]}</span>
@@ -352,7 +358,7 @@ export default function Selector({ pairs, elements, axes, dft, initialQuery = ''
           style={formsOnly ? { background: 'color-mix(in srgb, var(--accent3) 16%, transparent)', borderColor: 'var(--accent3)', color: 'var(--accent3)' } : {}}>
           <Boxes size={12} /> Forms compounds
         </button>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           {anyFilter && (
             <button onClick={() => { setText(''); setFacets(new Set()); setFormsOnly(false) }}
               className="text-xs text-[var(--dim)] hover:text-[var(--text)] flex items-center gap-1"><X size={13} /> Reset</button>
@@ -401,7 +407,7 @@ export default function Selector({ pairs, elements, axes, dft, initialQuery = ''
 
       {/* results */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-        {results.slice(0, 90).map(({ p, reasons }, i) => {
+        {results.slice(0, cap).map(({ p, reasons }, i) => {
           const d = dft?.[p.pair]
           const dom = dominantClass(p.truth) || 'partial'
           const isPinned = pinned.has(p.pair)
@@ -411,7 +417,7 @@ export default function Selector({ pairs, elements, axes, dft, initialQuery = ''
               className="rcard card p-3 pl-4 flex gap-3 text-left fade-up cursor-pointer group"
               style={{ animationDelay: `${Math.min(i, 12) * 18}ms` }}>
               <span className="stripe" style={{ background: CLASS_COLOR[dom] }} />
-              <button onClick={e => { e.stopPropagation(); togglePin(p.pair) }} title={isPinned ? 'Unpin' : 'Pin to compare'}
+              <button onClick={e => { e.stopPropagation(); togglePin(p.pair) }} title={isPinned ? 'Unpin' : 'Pin to compare'} aria-label={isPinned ? `Unpin ${p.pair}` : `Pin ${p.pair} to compare`} aria-pressed={isPinned}
                 className="absolute top-2 right-2 w-6 h-6 rounded-full flex items-center justify-center transition"
                 style={isPinned ? { background: 'var(--accent)', color: '#0b1020' } : { background: 'var(--panel2)', color: 'var(--dim)' }}>
                 {isPinned ? <Check size={13} /> : <Pin size={12} />}
@@ -436,7 +442,7 @@ export default function Selector({ pairs, elements, axes, dft, initialQuery = ''
         })}
       </div>
 
-      {results.length > 90 && <div className="text-xs text-[var(--dim)] text-center">showing first 90 of {results.length} — refine with the search box or facets above, or export all as CSV</div>}
+      {results.length > cap && <div className="text-xs text-[var(--dim)] text-center">showing first {cap} of {results.length}: refine with the search box or facets above, or export all as CSV{more ? null : <> · <button className="link" onClick={() => setMore(true)}>show more</button></>}</div>}
       {results.length === 0 && (
         <div className="card p-8 text-center text-[var(--dim)] text-sm">
           <Atom className="mx-auto mb-2 opacity-50" /> Nothing matched.

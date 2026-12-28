@@ -8,7 +8,8 @@ export const useApp = () => useContext(AppCtx)
 // ---------------- hash router ----------------
 // Routes:  #/            search (home)      #/search?q=Al-La
 //          #/table  #/map  #/ashby  #/descriptors  #/benchmark  #/upload
-//          #/pair/Ag-Al   #/compare/Ag-Al,Al-Ti   #/space   #/design?f=CoCrFeNi (designer preloaded)
+//          #/pair/Ag-Al   #/compare/Ag-Al,Al-Ti   #/space?e=Co,Cr   #/design?f=CoCrFeNi (designer preloaded)
+//          #/table?a=Ti&b=Al&m=classify   #/map?x=D2&y=D7&c=class&hl=Ti   #/maps?s=Co-Cr-Ni   #/maps?v=rel
 export function parseHash(h) {
   const s = (h || '').replace(/^#\/?/, '')
   const [pathPart, query = ''] = s.split('?')
@@ -24,7 +25,11 @@ export function toHash(tab, extra) {
   if (tab === 'compare') return `#/compare/${extra.map(encodeURIComponent).join(',')}`
   if (tab === 'search') return extra ? `#/search?q=${encodeURIComponent(extra)}` : '#/'
   if (tab === 'design' && extra) return `#/design?f=${encodeURIComponent(extra)}`
-  if (tab === 'maps' && extra?.s) return `#/maps?s=${encodeURIComponent(extra.s)}`
+  // any other page: a plain object becomes the query string (#/table?a=Ti&b=Al, #/map?x=D2&y=D7, #/maps?s=Co-Cr-Ni)
+  if (extra && typeof extra === 'object' && !Array.isArray(extra)) {
+    const q = Object.entries(extra).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
+    return q ? `#/${tab}?${q}` : `#/${tab}`
+  }
   return `#/${tab}`
 }
 
@@ -83,6 +88,8 @@ export function AppProvider({ children }) {
     })
   }, [])
   const useLazy = name => { useEffect(() => { load(name) }, [name]); const v = lazy[name]; return v === 'loading' ? null : v || null }
+  // same, but the file is fetched only once `when` is true (quick jump: ternary / multi-element indexes)
+  const useLazyIf = (name, when) => { useEffect(() => { if (when) load(name) }, [name, when]); const v = lazy[name]; return v === 'loading' ? null : v || null }
 
   // pins (global, persisted)
   const [pinned, setPinned] = useState(() => { try { return new Set(JSON.parse(localStorage.getItem('pins') || '[]')) } catch { return new Set() } })
@@ -97,7 +104,7 @@ export function AppProvider({ children }) {
     theme, setTheme, toggleTheme: () => setTheme(t => t === 'light' ? 'dark' : 'light'),
     route, navigate, openPair, back,
     ...(core || {}), ready: !!core, error: err, pairIndex,
-    useLazy, pinned, togglePin, unpin, clearPins,
+    useLazy, useLazyIf, pinned, togglePin, unpin, clearPins,
   }), [theme, route, navigate, openPair, back, core, err, pairIndex, lazy, pinned, togglePin, unpin, clearPins])
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>
 }
@@ -132,3 +139,6 @@ export function usePhaseGrid(pair) {
   return g
 }
 export const useBenchmark = () => useApp().useLazy('benchmark')
+
+// absolute, shareable URL of the current view (or of a given hash)
+export const shareUrl = hash => `${window.location.origin}${window.location.pathname}${hash ?? window.location.hash}`

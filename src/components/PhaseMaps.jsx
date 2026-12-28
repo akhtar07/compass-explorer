@@ -195,6 +195,8 @@ function Ternary({ I, V, sys0 }) {
   const rec = I.sys[sys]
   const g = useTern(rec?.ok ? sys : null)
   useEffect(() => { navigate('maps', { s: sys }, true) }, [sys])
+  // a link followed while this view is open (quick jump, another page) changes the system too
+  useEffect(() => { const q = (sys0 || '').split('-'); if (q.length === 3 && new Set(q).size === 3 && q.every(e => els.includes(e)) && [...q].sort().join('-') !== sys) setSel(q) }, [sys0])
   const fromText = t => { const m = t.match(/[A-Z][a-z]?/g); if (m && m.length === 3 && new Set(m).size === 3) setSel(m) }
   const edges = [[0, 1], [0, 2], [1, 2]].map(([a, b]) => [...[sel[a], sel[b]]].sort().join('-'))
   return (
@@ -265,7 +267,7 @@ function Population({ P }) {
   const C4 = [['single SS', 'single solid solution', sl[0]], ['multi SS', 'two or more solid solutions', sl[1]], ['compound', 'compound present', sl[2]], ['liquid', 'liquid present', sl[3]], ['no result', 'no converged result', '#9ca3af']]
   const Ts = [['T_s', 'just below the first liquid'], ['900K', 'at 627 °C']]
   return <div className="flex flex-wrap gap-6 items-start text-[11.5px]">
-    {Ts.map(([k, l]) => <div key={k} className="flex flex-col gap-1 min-w-[300px]">
+    {Ts.map(([k, l]) => <div key={k} className="flex flex-col gap-1 min-w-[min(300px,100%)]">
       <div className="text-[var(--dim)]">equiatomic alloys {l}</div>
       {Object.entries(P.shares[k]).map(([n, sh]) => <div key={n} className="flex items-center gap-2"><span className="mono w-24 whitespace-nowrap">{n} elements</span>
         <div className="flex h-3 flex-1 rounded-sm overflow-hidden gap-[2px]">{C4.filter(([c]) => sh[c]).map(([c, cl, col]) => <span key={c} title={`${cl}: ${Math.round(100 * sh[c])}%`} style={{ flex: sh[c], background: col }} />)}</div>
@@ -276,15 +278,17 @@ function Population({ P }) {
   </div>
 }
 
-function Multi({ M, V }) {
+function Multi({ M, V, sys0 }) {
   const { theme, navigate } = useApp()
   const dark = theme !== 'light'
   const [ns, setNs] = useState(new Set([4, 5, 6]))
   const [pick, setPick] = useState([])
   const [tiers, setTiers] = useState(new Set(['A', 'B', 'C']))
   const [sort, setSort] = useState('ss')
-  const [sel, setSel] = useState(null)
+  const [sel, setSel] = useState(() => (sys0 && M.sys[sys0] ? sys0 : null))
   const [lim, setLim] = useState(60)
+  useEffect(() => { navigate('maps', { v: 'multi', s: sel }, true) }, [sel])
+  useEffect(() => { if (sys0 && M.sys[sys0] && sys0 !== sel) setSel(sys0) }, [sys0])
   const rows = useMemo(() => Object.entries(M.sys).map(([k, r0]) => { const r = r0.ok ? { ...r0, k: unrle(r0.k) } : r0; return { key: k, E: k.split('-'), ...r, ...(r.ok ? scanStats(r, M) : {}) } }), [M])
   const vis = rows.filter(r => ns.has(r.E.length) && tiers.has(r.tier) && pick.every(e => r.E.includes(e)))
   const ok = vis.filter(r => r.ok)
@@ -325,23 +329,23 @@ function Multi({ M, V }) {
         {M.meta.palette.map(e => <button key={e} className={`pill !py-0 !px-1.5 mono text-[11px] ${pick.includes(e) ? 'ring-1 ring-[var(--accent)]' : ''}`} onClick={() => setPick(pick.includes(e) ? pick.filter(x => x !== e) : [...pick, e])}>{e}</button>)}
       </div>
       <div className="flex flex-wrap gap-4 items-start">
-        <div className="flex-1 min-w-[520px] flex flex-col gap-2">
+        <div className="flex-1 min-w-[min(520px,100%)] flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <div className="text-sm font-semibold">{ok.length.toLocaleString()} systems <span className="text-[11px] font-normal text-[var(--dim)]">({(vis.length - ok.length).toLocaleString()} more fail the edge check)</span></div>
             <div className="seg text-[11px]">{[['ss', 'widest solid-solution window'], ['sol', 'highest first liquid'], ['im', 'fewest compound temperatures'], ['name', 'name']].map(([k, l]) => <button key={k} className={sort === k ? 'on' : ''} onClick={() => setSort(k)}>{l}</button>)}</div>
             <button className="pill ml-auto text-[11px]" onClick={exportCSV}><Download size={12} /> CSV ({vis.length})</button>
           </div>
-          <table className="w-full text-[11.5px]" data-testid="multi-table">
+          <div className="overflow-x-auto"><table className="w-full text-[11.5px]" data-testid="multi-table">
             <thead className="text-[var(--dim)]"><tr><th className="text-left font-normal">alloy</th><th className="text-left font-normal">tier</th><th className="text-left font-normal pl-2">single solid solution</th><th className="text-right font-normal">first liquid</th><th className="text-left font-normal pl-3">phases at 1027 °C</th></tr></thead>
             <tbody>{ok.slice(0, lim).map(r => <tr key={r.key} onClick={() => setSel(r.key)} className={`border-t border-[var(--border)] cursor-pointer hover:bg-[var(--panel2)] ${sel === r.key ? 'bg-[var(--panel2)]' : ''}`}>
               <td className="py-1 mono font-semibold">{r.E.join('')}</td><td className="mono">{r.tier}</td>
               <td className="pl-2 mono">{r.ss ? <>{r.ssPh} {r.ss[0] === M.meta.T[0] ? '≤ ' : ''}{Math.round(r.ss[0] - 273.15)}–{Math.round(r.ss[1] - 273.15)} °C{r.ssSplit ? <span title="single solid solution also at temperatures outside this window (interrupted by other phases)"> +</span> : null}</> : <span className="text-[var(--faint)]">none</span>}</td>
               <td className="mono text-right" title={r.sol && r.sol < 900 ? 'liquid below 627 °C: the extrapolated liquid of strongly bonding systems (Ni, Zr, Hf, Al, Cu) is probably over-stabilised here; real alloys form ternary compounds or glasses' : ''}>{r.sol ? `${Math.round(r.sol - 273.15)} °C` : '> 2327 °C'}{r.sol && r.sol < 900 && <span className="text-[var(--warn,#d97706)]"> ⚠</span>}</td>
               <td className="pl-3 text-[11px]">{r.at1300 ? short(r.at1300) : <span className="text-[var(--faint)]">no result</span>}</td></tr>)}</tbody>
-          </table>
+          </table></div>
           {ok.length > lim && <button className="pill self-start" onClick={() => setLim(lim + 200)}>show 200 more</button>}
         </div>
-        <div className="w-[460px] flex flex-col gap-2">
+        <div className="w-[460px] max-w-full flex flex-col gap-2">
           {cur ? <>
             <div className="text-sm font-semibold mono">equiatomic {cur.E.join('')}</div>
             <TierBadge t={cur.tier} V={V} />
@@ -373,12 +377,12 @@ function Liquidus({ V }) {
     ...ns.map(n => ({ label: n >= 6 ? '6+ elements' : `${n} elements`, data: rows.filter(r => Math.min(r.n, 6) === n).map(r => ({ x: r.meas, y: r.calc, r })), backgroundColor: NRAMP[dark ? 'dark' : 'light'][n - 2], pointStyle: NSHAPE[n - 2][0], pointRotation: NSHAPE[n - 2][1], borderColor: dark ? '#0b1020' : '#ffffff', borderWidth: 1, pointRadius: 4, pointHoverRadius: 7 })) ] }
   const fmtK = v => `${Math.round(v[0])} K (${Math.round(v[1])}–${Math.round(v[2])})`
   return <div className="flex flex-wrap gap-4 items-start">
-    <div style={{ width: 420, height: 380 }}><Scatter data={data} options={{ animation: false, maintainAspectRatio: false,
+    <div style={{ width: 'min(420px, 100%)', height: 380 }}><Scatter data={data} options={{ animation: false, maintainAspectRatio: false,
       scales: { x: { min: lo, max: hi, title: { display: true, text: 'measured liquidus (K)', color: ink }, ticks: { color: ink }, grid: { color: dark ? '#1f2740' : '#eef0f4' } },
         y: { min: lo, max: hi, title: { display: true, text: 'binary-only CALPHAD liquidus (K)', color: ink }, ticks: { color: ink }, grid: { color: dark ? '#1f2740' : '#eef0f4' } } },
       plugins: { legend: { position: 'bottom', labels: { color: ink, boxWidth: 10, usePointStyle: true, font: { size: 10.5 } } },
         tooltip: { callbacks: { label: c => c.raw.r ? `${c.raw.r.sys}: measured ${Math.round(c.raw.r.meas)} K, calculated ${Math.round(c.raw.r.calc)} K${c.raw.r.flag ? ' (dataset flags Tg or Tx ≥ Tl)' : ''}` : '' } } } }} /></div>
-    <div className="flex-1 min-w-[280px] text-[12px] leading-relaxed">
+    <div className="flex-1 min-w-[min(280px,100%)] text-[12px] leading-relaxed">
       <b>Liquidus against measured metallic glasses.</b> The glass datasets (Afflerbach et al. 2022, Morgan et al. 2021) report measured liquidus temperatures. For {a.n} compositions of 3 to {Math.max(...rows.map(r => r.n))} elements in {a.n_systems} systems (protocol fixed before computing), the calculated liquidus is off by <b>{fmtK(a.mae)}</b> on average (mean absolute error), {a.bias[1] > 0 || a.bias[2] < 0 ? 'with a mean bias of' : 'with no significant bias'} ({fmtK(a.bias)}) and rank correlation {a.rho[0].toFixed(2)}. A melting-point average of the elements is off by {fmtK(a.rom_mae)}. By number of elements (post hoc): {Object.entries(L.primary.by_n).filter(([n, v]) => v.mae && +n >= 3).map(([n, v]) => `${n}: ${Math.round(v.mae[0])} K`).join(', ')}. Binary alloys ({b.n}, where the result is the assessed file itself): {fmtK(b.mae)}.
       <div className="text-[11px] text-[var(--dim)] mt-1">Post hoc: {L.outliers_high.n} compositions are calculated more than {L.outliers_high.threshold_K} K too high: {L.outliers_high.n_with_Cu} of them contain Cu and {L.outliers_high.n_with_Nb_Si_Hf} contain Nb, Si or Hf (against {Math.round(100 * L.outliers_high.share_Cu_all)}% and {Math.round(100 * L.outliers_high.share_Nb_Si_Hf_all)}% of all compositions). Calculated too high means the extrapolated solids are too stable relative to the liquid. {L.missing['gate failed'] || 0} systems fail the edge check and are not scored.</div>
     </div>
@@ -427,7 +431,11 @@ function Reliability({ V, I, M }) {
 export default function PhaseMaps() {
   const { useLazy, route } = useApp()
   const I = useLazy('ternindex'), M = useLazy('multieq'), V = useLazy('mcvalid')
+  const { navigate } = useApp()
   const [view, setView] = useState(route.params.v || 'tern')
+  // the view is part of the link (#/maps?v=rel); the ternary and multi views add their own system
+  useEffect(() => { setView(route.params.v || 'tern') }, [route.params.v])
+  useEffect(() => { if (view === 'rel') navigate('maps', { v: 'rel' }, true) }, [view])
   if (!I || !M || !V) return <div className="card p-4"><div className="skeleton h-40" /></div>
   return (
     <div className="flex flex-col gap-4">
@@ -440,7 +448,7 @@ export default function PhaseMaps() {
       </div>
       <div className="card p-4">
         {view === 'tern' && <Ternary I={I} V={V} sys0={route.params.s} />}
-        {view === 'multi' && <Multi M={M} V={V} />}
+        {view === 'multi' && <Multi M={M} V={V} sys0={route.params.s} />}
         {view === 'rel' && <Reliability V={V} I={I} M={M} />}
       </div>
     </div>

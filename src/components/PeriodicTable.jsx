@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Grid3x3, ArrowUpRight, RotateCcw, Atom } from 'lucide-react'
 import { viridis, textOn, prettyProp, fmt, CLASSES, CLASS_COLOR, CLASS_LABEL,
          sgToStructure, STRUCT_COLOR, STRUCT_ORDER, setLabel } from '../lib/util'
@@ -6,8 +6,12 @@ import { useApp, useBenchmark, useUnassessed } from '../lib/app'
 import PairDetail from './PairDetail'
 
 export default function PeriodicTable({ elements, pairs, groups, labels, dft }) {
-  const { openPair } = useApp()
-  const [mode, setMode] = useState('classify')   // 'classify' | 'heatmap' | 'accuracy'
+  const { openPair, route, navigate } = useApp()
+  // the view is its own address: #/table?a=Ti&b=Al (element, partner) and #/table?m=accuracy | heatmap
+  const P = route.params
+  const okMode = m => (['classify', 'heatmap', 'accuracy'].includes(m) ? m : 'classify')
+  const okEl = x => (x && elements[x] ? x : null)
+  const [mode, setMode] = useState(() => okMode(P.m))   // 'classify' | 'heatmap' | 'accuracy'
   const [prop, setProp] = useState('MAGPIE_MeltingT')
   const [accSet, setAccSet] = useState('MAGPIE+hull')
   const bench = useBenchmark()
@@ -15,8 +19,15 @@ export default function PeriodicTable({ elements, pairs, groups, labels, dft }) 
   const accMap = bench?.per_element?.[accSet] || {}
   const getUn = (a, b) => un?.pairs?.[`${a}-${b}`] || un?.pairs?.[`${b}-${a}`] || null
   const unKey = (a, b) => un?.pairs?.[`${a}-${b}`] ? `${a}-${b}` : `${b}-${a}`
-  const [selA, setSelA] = useState(null)
-  const [selB, setSelB] = useState(null)
+  const [selA, setSelA] = useState(() => okEl(P.a))
+  const [selB, setSelB] = useState(() => (okEl(P.a) ? okEl(P.b) : null))
+  useEffect(() => { navigate('table', { m: mode === 'classify' ? '' : mode, a: selA, b: mode === 'classify' ? selB : '' }, true) }, [mode, selA, selB, navigate])
+  useEffect(() => {      // a link followed while the table is open
+    if (okMode(P.m) !== mode) setMode(okMode(P.m))
+    if (okEl(P.a) !== selA) setSelA(okEl(P.a))
+    const b = okEl(P.a) ? okEl(P.b) : null
+    if (b !== selB && okMode(P.m) === 'classify') setSelB(b)
+  }, [P.m, P.a, P.b])
   const [hover, setHover] = useState(null)
 
   const cells = useMemo(() => Object.values(elements), [elements])
@@ -113,7 +124,7 @@ export default function PeriodicTable({ elements, pairs, groups, labels, dft }) 
             </>
           ) : mode === 'heatmap' ? (
             <>
-              <select className="sel min-w-[240px]" value={prop} onChange={e => setProp(e.target.value)}>
+              <select className="sel min-w-[min(240px,100%)]" value={prop} onChange={e => setProp(e.target.value)}>
                 {Object.entries(groups).map(([g, arr]) => (
                   <optgroup key={g} label={g}>
                     {arr.map(p => <option key={p} value={p}>{prettyProp(p, labels)}</option>)}
@@ -164,6 +175,10 @@ export default function PeriodicTable({ elements, pairs, groups, labels, dft }) 
                 <div key={e.symbol} className="elem-cell rounded-md p-1 select-none text-center"
                   style={{ gridColumn: e.col, gridRow: e.row, background: st.bg,
                            outline: st.ring ? '2px solid var(--text)' : st.dashed ? '1px dashed var(--dim)' : 'none', outlineOffset: st.dashed ? -1 : 0 }}
+                  role="button" tabIndex={0} aria-pressed={e.symbol === selA || e.symbol === selB}
+                  aria-label={`${e.name || e.symbol}${mode === 'classify' && selA && getPair(selA, e.symbol) ? `, ${selA}-${e.symbol}: ${getPair(selA, e.symbol).truth.join(', ')}` : ''}`}
+                  onKeyDown={ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); clickCell(e.symbol) } }}
+                  onFocus={() => setHover(e.symbol)} onBlur={() => setHover(null)}
                   onMouseEnter={() => setHover(e.symbol)} onMouseLeave={() => setHover(null)}
                   onClick={() => clickCell(e.symbol)}
                   title={`${e.symbol}${struct ? ' · ' + struct : ''}${mode === 'classify' && selA && getPair(selA, e.symbol) ? ` · ${selA}-${e.symbol}: ${getPair(selA, e.symbol).truth.join(', ') || '—'}` : ''}`}>
