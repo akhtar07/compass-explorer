@@ -329,7 +329,7 @@ for m in J['materials']:
         chk_lca(m, nc)
     elif 'co2' in m['props']:
         b = m.get('base'); sec = m['id'][4:]
-        allowed = (m['family'] in ('al', 'mg') and b == {'al': 'Al', 'mg': 'Mg'}[m['family']]) or (sec.startswith(('2.2', '2.3')) and b == 'Fe') or (m['family'] == 'cu' and b == 'Be' and 'Beryllium' in m['name'] and 'Copper' not in m['name'])
+        allowed = (m['family'] in ('al', 'mg') and b == {'al': 'Al', 'mg': 'Mg'}[m['family']]) or (sec.startswith(('2.2', '2.3')) and b == 'Fe') or (m['family'] == 'be' and b == 'Be' and sec.startswith('7.2'))
         if not allowed: bad.append(f"{m['id']} co2: base-metal estimate not allowed for this table")
         else: chk_lca(m, {b: 1.0})
     else: chk_lca(m, None)
@@ -392,6 +392,15 @@ for m in J['materials']:
         if k not in J['meta']['axes']: bad.append(f"{m['id']} {k}: unknown axis")
 for k, a in J['meta']['axes'].items():
     if a['n'] != sum(k in m['props'] for m in J['materials']): bad.append(f'axis count {k}')
+# family of every handbook material from its table number (chapter 2 steels, 3 Al, 4 Mg, 5 Ti, 6 heat-resistant Ni/Co, 7.2 Be, 7.3 Cu, 7.4 Co-base)
+SEC_FAM = {'2': 'steel', '3': 'al', '4': 'mg', '5': 'ti', '6': 'ni'}
+for m in J['materials']:
+    if not m['id'].startswith('mil:'): continue
+    sec = m['id'][4:]
+    want_f = {'7.2': 'be', '7.3': 'cu', '7.4': 'ni'}.get(sec[:3]) if sec[0] == '7' else SEC_FAM.get(sec[0])
+    if m['family'] != want_f: bad.append(f"{m['id']} family {m['family']} != {want_f}")
+    if (m['family'] == 'be') != ('Beryllium' in m['name'] and 'Copper' not in m['name']): bad.append(f"{m['id']} beryllium family / name")
+if {f['id'] for f in J['meta']['families']} - {'steel', 'al', 'ti', 'ni', 'mg', 'cu', 'be', 'wood', 'element'}: bad.append('unknown family id')
 cnt = collections.Counter(m['family'] for m in J['materials'])
 if {f['id']: f['n'] for f in J['meta']['families']} != dict(cnt): bad.append('family counts')
 if J['meta']['n'] != len(J['materials']) or n_mil + sum(1 for i in M if i.startswith('milk:')) + n_ti + n_w + n_el != len(M): bad.append('material count: some material was not re-derived')

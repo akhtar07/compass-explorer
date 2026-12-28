@@ -114,8 +114,8 @@ def clean_temper(t):
     for w in WORDS:
         if re.search(w + r'[a-z]$', t): t = t[:-1]                 # "tempereda" -> "tempered"
     return t
-FAM = [('2.', 'steel'), ('3.', 'al'), ('4.', 'mg'), ('5.', 'ti'), ('6.', 'ni'), ('7.2', 'cu'), ('7.3', 'cu'), ('7.4', 'ni')]
-BASE = {'al': 'Al', 'mg': 'Mg', 'ti': 'Ti'}
+FAM = [('2.', 'steel'), ('3.', 'al'), ('4.', 'mg'), ('5.', 'ti'), ('6.', 'ni'), ('7.2', 'be'), ('7.3', 'cu'), ('7.4', 'ni')]   # 7.2 beryllium, 7.3 copper alloys, 7.4 Co-base (MP35N, MP159)
+BASE = {'al': 'Al', 'mg': 'Mg', 'ti': 'Ti', 'be': 'Be'}
 starts = [i for i, (_, l) in enumerate(LINES) if TIT.match(l) and 'Design Mechanical and Physical Properties' in l]
 allt = [i for i, (_, l) in enumerate(LINES) if ANYT.match(l)]
 blocks = collections.OrderedDict()
@@ -165,6 +165,8 @@ for key, segs in blocks.items():
     if not ok: dropped['mil_table_not_parsed'].append(key + (' (missing ' + ','.join(miss) + ')' if miss else ' (range check)')); continue
     fam = next(f for p, f in FAM if key.startswith(p))
     name = re.sub(r'^Design Mechanical and Physical Properties of\s*', '', d['title'])
+    # the specification row under the title is sometimes extracted on the title lines: cut the name at the first specification or dot leader
+    name = re.split(r'\s+(?=(?:AMS\b|AMS-|ASTM\b|MIL-|QQ-|WW-|Alloy \. \.))', name)[0].strip(' ,;&')
     name = re.sub(r'\s*[—-]+\s*(Continued|Concluded)$', '', name)
     loc = f"Table {key}, PDF p. {'/'.join(map(str, d['pages']))}"
     cond = list(dict.fromkeys(d['temper']))
@@ -179,8 +181,8 @@ for key, segs in blocks.items():
     comp = name_comp(name) or ({'Ti': 1.0} if fam == 'ti' and 'Commercially Pure' in name else None)
     how = None
     if comp: m['comp'] = comp; how = 'nominal wt.% from the alloy name, Ti balance'
-    elif fam in ('al', 'mg') or key.startswith(('2.2', '2.3')) or 'Beryllium' in name and fam == 'cu' and 'Copper' not in name:
-        b = BASE.get(fam) or ('Be' if fam == 'cu' else 'Fe'); comp = {b: 1.0}; m['base'] = b
+    elif fam in ('al', 'mg', 'be') or key.startswith(('2.2', '2.3')):
+        b = BASE.get(fam) or 'Fe'; comp = {b: 1.0}; m['base'] = b
         how = f'base metal only ({b}); the handbook table gives no composition, alloying additions ignored'
     else:
         b = BASE.get(fam)
@@ -347,6 +349,7 @@ if INCLUDE_WOOD:
             mats.append(dict(id='wood:' + norm(pend), name=pend, family='wood', src='wood', cond=['12% moisture, along the grain', sect], props=props)); n_wood += 1; pend = None
     assert n_wood > 50, n_wood
 assert len({m['id'] for m in mats}) == len(mats), [k for k, v in collections.Counter(m['id'] for m in mats).items() if v > 1]
+assert all(('Beryllium' in m['name'] and 'Copper' not in m['name']) == (m['family'] == 'be') for m in mats if m['src'] == 'mil'), 'beryllium family'
 
 # ------------------------------------------------------------------ pure elements (this site's element table) with Nuss & Eckelman
 for el, a in AE.items():
@@ -366,10 +369,10 @@ for el, a in AE.items():
 
 # ------------------------------------------------------------------ write
 FAMILIES = [('steel', 'Steels'), ('al', 'Aluminium alloys'), ('ti', 'Titanium alloys'), ('ni', 'Ni / Co alloys'), ('mg', 'Magnesium alloys'),
-            ('cu', 'Copper alloys, beryllium'), ('wood', 'Woods (along grain)'), ('element', 'Pure elements')]
+            ('cu', 'Copper alloys'), ('be', 'Beryllium'), ('wood', 'Woods (along grain)'), ('element', 'Pure elements')]
 AXES = dict(rho=('Density', 'g/cm³'), E=("Young's modulus", 'GPa'), G=('Shear modulus', 'GPa'), sy=('Yield strength', 'MPa'), uts=('Tensile strength', 'MPa'),
             kic=('Fracture toughness K_Ic', 'MPa·m^0.5'), kappa=('Thermal conductivity', 'W/m·K'), co2=('CO₂ footprint, primary production', 'kg CO₂e/kg'),
-            ced=('Cumulative energy demand', 'MJ/kg'), mor=('Modulus of rupture', 'MPa'))
+            ced=('Cumulative energy demand, primary production', 'MJ/kg'), mor=('Modulus of rupture', 'MPa'))
 for m in mats:
     if m.get('comp'): m['principal'] = [e for e, w in sorted(m['comp'].items(), key=lambda t: -t[1])[:4] if w >= 0.01]
 cnt = collections.Counter(m['family'] for m in mats)
@@ -381,6 +384,7 @@ meta = dict(
                DFT='computed by density-functional theory (none in this file)'),
     axes={k: dict(label=a, unit=u, n=sum(k in m['props'] for m in mats)) for k, (a, u) in AXES.items()},
     families=[dict(id=f, label=l, n=cnt.get(f, 0)) for f, l in FAMILIES if cnt.get(f)],
+    families_absent=['ceramics', 'polymers', 'foams', 'composites'],      # no open source has passed the licence gate; a new family = one FAMILIES row + its materials
     n=len(mats), n_by_source=dict(collections.Counter(m['src'] for m in mats)),
     n_kic=sum('kic' in m['props'] for m in mats), n_kic_rows=len(KREC), n_kic_al_tables=n_al,
     dropped={k: dict(n=len(v), items=v) for k, v in dropped.items()},
