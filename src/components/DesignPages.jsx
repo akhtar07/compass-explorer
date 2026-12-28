@@ -246,8 +246,11 @@ export function ComponentDesigner() {
   const [nShow, setNShow] = useState(25)
   const [inp, setInp] = useState(() => Object.fromEntries(Object.entries(INPUT_META).map(([k, v]) => [k, v.def])))
   const [showNA, setShowNA] = useState(false)
+  const [mixIn, setMixIn] = useState(false)   // CO2 objective: supply-mix values are ranked separately unless asked for
   const idx = indexOf(comp, cons, obj)
-  const res = useMemo(() => (data ? rankAll(data.materials.filter(m => !hidden.has(m.family)), idx.e, limits) : null), [data, comp, cons, obj, hidden, limits])   // eslint-disable-line
+  const mixOut = m => obj === 'co2' && !mixIn && isMix(m.props.co2)
+  const res = useMemo(() => (data ? rankAll(data.materials.filter(m => !hidden.has(m.family) && !mixOut(m)), idx.e, limits) : null), [data, comp, cons, obj, hidden, limits, mixIn])   // eslint-disable-line
+  const nMixOut = data ? data.materials.filter(m => !hidden.has(m.family) && obj === 'co2' && isMix(m.props.co2)).length : 0
   if (!data) return <DesignSkeleton h={520} />
   const { ranked, na, failed } = res
   const selR = ranked.find(r => r.m.id === q.m) || ranked[0]
@@ -306,7 +309,7 @@ export function ComponentDesigner() {
         <div className="card p-3 sm:p-4 flex flex-col gap-2 min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <div className="text-xs font-semibold">Ranking · {ranked.length} assessable</div>
-            <div className="text-[11.5px] text-[var(--dim)]">{failed.length} screened out by the limits · <button className="link" onClick={() => setShowNA(v => !v)} aria-expanded={showNA}>{na.length} not assessable</button></div>
+            <div className="text-[11.5px] text-[var(--dim)]">{failed.length} screened out by the limits · <button className="link" onClick={() => setShowNA(v => !v)} aria-expanded={showNA}>{na.length} not assessable</button>{obj === 'co2' && nMixOut > 0 && <> · <button className="link" onClick={() => setMixIn(v => !v)} aria-pressed={mixIn}>{mixIn ? `${nMixOut} supply-mix CO₂ values included (show primary production only)` : `${nMixOut} with a supply-mix CO₂ value not ranked (include them)`}</button></>}</div>
             <button className="pill hover:border-[var(--border-strong)] ml-auto" onClick={() => csv(`ranking_${comp}_${cons}_${obj}.csv`, ['rank', 'tie', 'material', 'family', 'M_low', 'M_high', 'bases'],
               ranked.map(r => [r.rank, r.tie ? 'tie' : '', r.m.name, r.m.family, r.lo, r.hi, basesOf(r.m, idx.e).map(([s, b, p]) => `${s} ${b}${p.lca ? `, ${p.lca === 'primary' ? 'primary production' : 'supply mix'}` : ''}`).join('; ')]))}><Download size={12} /> CSV</button>
           </div>
