@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""verify_benchmark_controls.py -- re-reads referee2/rudra_out/r2_prim_v9_ctl.json and r2_prim_v9_icsd.json and checks the
+"""verify_benchmark_controls.py -- re-reads referee2/rudra_out/r2_prim_v9c_ctl.json and r2_prim_v9c_icsd.json and checks the
 'controls' and 'conditional' blocks of public/data/benchmark.json (delta, n, dyadic and cluster intervals, to 1e-4)."""
 import json, sys, datetime
 from pathlib import Path
 HERE = Path(__file__).resolve().parent; RO = HERE.parent / 'referee2/rudra_out'
-B = json.load(open(HERE / 'public/data/benchmark.json')); C = json.load(open(RO / 'r2_prim_v9_ctl.json')); I = json.load(open(RO / 'r2_prim_v9_icsd.json'))
+B = json.load(open(HERE / 'public/data/benchmark.json')); C = json.load(open(RO / 'r2_prim_v9c_ctl.json')); I = json.load(open(RO / 'r2_prim_v9c_icsd.json'))
 bad = []; nval = 0
 def cmp(tag, g, w):
     global nval

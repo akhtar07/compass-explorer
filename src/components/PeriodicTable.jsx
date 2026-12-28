@@ -300,7 +300,7 @@ function ElementCard({ e, labels, acc, n }) {
       )}
       {c && (
         <>
-          <div className="text-[11px] text-[var(--dim)] mb-1">COMPASS inputs (v9)</div>
+          <div className="text-[11px] text-[var(--dim)] mb-1">COMPASS inputs (v9c)</div>
           <table className="tbl mb-2"><tbody>
             <tr><td className="text-[var(--dim)]">dominant orbital</td><td className="num">{c.dom} · {c.eps_dom} eV</td></tr>
             <tr><td className="text-[var(--dim)]">valence (s, p, d, f)</td><td className="num">{c.valence.join(', ')}</td></tr>

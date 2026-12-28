@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """verify_core_data.py -- zero-tolerance check of pairs.json / benchmark.json / attribution.json / notes.json against the
 source files they are built from: labels v2.1 (+ variants), D9-D12 (referee2/descriptors/bonding_d912_v2.csv), set macro-F1
-(r2_prim_v9_sets.json), ladder (ladder_v2.1.json), MAGPIE attribution (r2_magpie_shap_v2.1.json), COMPASS-9 SHAP
-(r2_prim_v9_shaplofo_shap_oof.npy vs the grouped means in r2_prim_v9_shaplofo.json). Exit 1 on any mismatch."""
+(r2_prim_v9c_sets.json), ladder (ladder_v2.1.json), MAGPIE attribution (r2_magpie_shap_v2.1.json), COMPASS-9 SHAP
+(r2_prim_v9c_shaplofo_shap_oof.npy vs the grouped means in r2_prim_v9c_shaplofo.json). Exit 1 on any mismatch."""
 import json, sys
 from pathlib import Path
 import numpy as np, pandas as pd
@@ -29,7 +29,7 @@ for p, s in P.items():
         ref = B.loc[p, c] if p in B.index else None
         got = s['D'].get(k)
         if (ref is None or not np.isfinite(ref)) != (got is None) or (got is not None and abs(got - ref) > 5.1e-5): bad.append(f'{p} {k}')
-bm = J(DATA / 'benchmark.json'); S = J(RO / 'r2_prim_v9_sets.json')
+bm = J(DATA / 'benchmark.json'); S = J(RO / 'r2_prim_v9c_sets.json')
 assert S['labels'].endswith('v2.1.csv')
 for s in bm['sets']:
     if abs(s['macro'] - S['sets'][s['key']]['macro']) > 5.1e-5: bad.append(f"set {s['key']}")
@@ -44,7 +44,7 @@ for k, d in bm['label_variants'].items():
             if abs(v - S['sets'][m]['macro']) > 5.1e-5: bad.append(f'variant {k} {m}')
 A = J(DATA / 'attribution.json'); MS = J(RD / 'r2_magpie_shap_v2.1.json')
 if A['magpie']['rank_all'] != MS['rank_all'][:12]: bad.append('magpie rank')
-SH = np.load(RO / 'r2_prim_v9_shaplofo_shap_oof.npy'); SL = J(RO / 'r2_prim_v9_shaplofo.json')
+SH = np.load(RO / 'r2_prim_v9c_shaplofo_shap_oof.npy'); SL = J(RO / 'r2_prim_v9c_shaplofo.json')
 assert SL['labels'].endswith('v2.1.csv')
 for i, c in enumerate(C):
     for j, (f, v) in enumerate(SL['shap_oof']['per_feature'][c].items()):

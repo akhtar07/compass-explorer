@@ -34,7 +34,7 @@ AUTO = json.load(open(NC / 'referee3/labels_v21_auto.json'))
 def r4(v):
     return None if v is None or (isinstance(v, float) and not math.isfinite(v)) else round(float(v), 5)
 
-D = R.Data(labels='data/processed/labels/phase_labels_970_v2.1.csv', compass='referee2/descriptors/features_compass_v9.csv')
+D = R.Data(labels='data/processed/labels/phase_labels_970_v2.1.csv', compass='referee2/descriptors/features_compass_v9c.csv')
 MIE = {p: D.XMIE[i] for i, p in enumerate(D.df['pair'])}
 
 els = sorted({x for p in PAIRS for x in (p['A'], p['B'])})

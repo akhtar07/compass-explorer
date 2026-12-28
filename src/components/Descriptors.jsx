@@ -27,7 +27,7 @@ const D = [
     desc:'Electronegativity difference. Within COMPASS-9 it adds nothing once the group distance D₁₃ is present.' },
   { id:'D13', name:'Periodic-group distance', noimg:true,
     formula:'D₁₃ = |G_A − G_B|',
-    desc:'IUPAC group difference, with the lanthanides and actinides in group 3. Attribution in both COMPASS-9 and MAGPIE concentrates on this periodic-group axis and on size.' },
+    desc:'IUPAC group difference, with the lanthanides and actinides in group 3. In both COMPASS-9 and MAGPIE the largest attribution falls on this periodic-group axis (in COMPASS-9, size leads only for the partial class).' },
   { id:'D9', name:'Legacy: geometric-mean |ICOHP|', formula:'D₉ = √(|ICOHP_A|·|ICOHP_B|)', bonding:true,
     desc:'Per-element DFT + LOBSTER bond strength. Not part of COMPASS-9; used only in a control on the systems whose elements both have LOBSTER data.' },
   { id:'D10', name:'Legacy: |ICOHP| difference', formula:'D₁₀ = ||ICOHP_A| − |ICOHP_B||', bonding:true,

@@ -138,7 +138,7 @@ function StartHere({ pairs, meta }) {
     { icon: ScatterChart, title: 'See the descriptor space', go: () => navigate('map'),
       text: 'Every system on any two COMPASS descriptors, coloured by label. Where the classes overlap, the descriptors alone cannot separate them.' },
     { icon: BarChart3, title: 'Check how good the models are', go: () => navigate('benchmark'),
-      text: 'Pre-specified comparisons with intervals, weak baselines, calibration, ablations and study-bias controls. Every prediction on the site is out-of-fold (leave-one-element-out).' },
+      text: 'Primary comparisons with intervals, weak baselines, calibration, ablations and study-bias controls. Every prediction on the site is out-of-fold (leave-one-element-out).' },
     { icon: Triangle, title: 'Go beyond binaries, with care', go: () => navigate('maps', { v: 'rel' }), warn: true,
       text: 'Ternary sections and 4–6 element scans extrapolated from the binary assessments only (no ternary parameters, no ternary compounds). Start with "How reliable": it scores them against measured alloys and simple rules.' },
     { icon: Database, title: 'Trace every number', go: () => navigate('data'),

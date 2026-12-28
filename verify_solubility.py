@@ -44,7 +44,7 @@ if __name__ == '__main__':
     os.chdir(NC)
     import r2_common as R
     from pymatgen.core import Element
-    D = R.Data(labels='data/processed/labels/phase_labels_970_v2.1.csv', compass='referee2/descriptors/features_compass_v9.csv')
+    D = R.Data(labels='data/processed/labels/phase_labels_970_v2.1.csv', compass='referee2/descriptors/features_compass_v9c.csv')
     for i, p in enumerate(D.df['pair']):
         v = S['sys'].get(p)
         if v is None: continue

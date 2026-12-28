@@ -99,7 +99,7 @@ export default function Benchmark() {
   )
 }
 
-/* ================= the three pre-specified primary comparisons ================= */
+/* ================= the three designated primary comparisons ================= */
 function Primary({ b, th }) {
   const rows = b.primary.rows
   const W = 760, L = 250, R = 20, rowH = 46, top = 26, H = top + rows.length * rowH + 28
@@ -109,7 +109,7 @@ function Primary({ b, th }) {
   const ticks = []; for (let t = lo; t <= hi + 1e-9; t += 0.02) ticks.push(+t.toFixed(2))
   return (
     <div className="card glow p-4">
-      <SectionHead icon={Scale} title={`Primary comparisons · ${b.primary.m} pre-specified, Bonferroni ${(b.primary.level * 100).toFixed(1)} % intervals`}
+      <SectionHead icon={Scale} title={`Primary comparisons · ${b.primary.m} designated, Bonferroni ${(b.primary.level * 100).toFixed(1)} % intervals`}
         sub="Paired macro-F1 differences on the same systems. Thick bar: dyadic Bonferroni interval (the stricter); thin bar: element-cluster Bonferroni interval; dot: point estimate." />
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-[1000px]" style={{ fontFamily: th.font }}>
         {ticks.map(t => <g key={t}><line x1={x(t)} x2={x(t)} y1={top - 6} y2={H - 22} stroke={t === 0 ? th.ink : th.grid} strokeWidth={t === 0 ? 1.2 : 1} /><text x={x(t)} y={H - 8} fontSize="10" textAnchor="middle" fill={th.dim}>{t.toFixed(2)}</text></g>)}
@@ -632,17 +632,17 @@ function DescriptorLadder({ b, th }) {
   return (
     <div className="card glow p-4">
       <SectionHead icon={Ruler} title="Descriptor corrections, one at a time"
-        sub="Each rung applies one correction to the preliminary COMPASS inputs (v0) on the v2.1 labels: Am removed, Harrison radii, one radius set, Zn/Cd/Hg d¹⁰ as core, Mg valence, f configurations, |D7|, every pair evaluated, vacuum alignment (v9, final) and a rerun (v9r). The last four rungs change only the free-atom levels: spherical non-spin-polarised atoms (v10s, smearing 0.05 eV; v10s2, 0.2 eV; v10s2r, v10s2 with the atoms failing the sphericity check kept at v9) and trivalent lanthanides with f in core (v10t). Mean ± s.d. of the single-seed macro-F1 over ten seeds." />
+        sub="Each rung applies one correction to the preliminary COMPASS inputs (v0) on the v2.1 labels: Am removed, Harrison radii, one radius set, Zn/Cd/Hg d¹⁰ as core, Mg valence, f configurations, |D7|, every pair evaluated, vacuum alignment (v9, with 16 free atoms below the plane-wave cutoff ENMAX), the same with those atoms recomputed at ENMAX (v9c, final) and a rerun (v9rc). The last four rungs change only the free-atom levels: spherical non-spin-polarised atoms (v10sc, smearing 0.05 eV; v10s2c, 0.2 eV; v10s2rc, v10s2c with the atoms failing the sphericity check kept at v9c) and trivalent lanthanides with f in core (v10tc). Mean ± s.d. of the single-seed macro-F1 over ten seeds." />
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-[1000px]" style={{ fontFamily: th.font }}>
         {ticks.map(t => <g key={t}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke={th.grid} /><text x={L - 6} y={y(t) + 3} fontSize="10" textAnchor="end" fill={th.dim}>{t.toFixed(2)}</text></g>)}
-        {iAlt > 0 && <g><line x1={(x(iAlt - 1) + x(iAlt)) / 2} x2={(x(iAlt - 1) + x(iAlt)) / 2} y1={T} y2={H - B} stroke={th.dim} strokeDasharray="3 3" /><text x={(x(iAlt) + x(rows.length - 1)) / 2} y={T + 8} fontSize="10" textAnchor="middle" fill={th.dim}>alternatives to v9</text></g>}
+        {iAlt > 0 && <g><line x1={(x(iAlt - 1) + x(iAlt)) / 2} x2={(x(iAlt - 1) + x(iAlt)) / 2} y1={T} y2={H - B} stroke={th.dim} strokeDasharray="3 3" /><text x={(x(iAlt) + x(rows.length - 1)) / 2} y={T + 8} fontSize="10" textAnchor="middle" fill={th.dim}>alternatives to v9c</text></g>}
         {[['COMPASS-9', th.accent], ['COMPASS-9+hull', th.accent2]].map(([k, col]) => (
           <g key={k}>
             <path d={line(k)} fill="none" stroke={col} strokeWidth="2" />
-            {rows.map((r, i) => <g key={i}><line x1={x(i)} x2={x(i)} y1={y(r[k][0] - r[k][1])} y2={y(r[k][0] + r[k][1])} stroke={col} strokeWidth="1.5" /><circle cx={x(i)} cy={y(r[k][0])} r={r.v === 'v9' ? 5 : 3.5} fill={r.v === 'v9' ? col : th.panel} stroke={col} strokeWidth="1.8"><title>{r.v}: {r[k][0].toFixed(3)} ± {r[k][1].toFixed(3)} (N = {r.N})</title></circle></g>)}
+            {rows.map((r, i) => <g key={i}><line x1={x(i)} x2={x(i)} y1={y(r[k][0] - r[k][1])} y2={y(r[k][0] + r[k][1])} stroke={col} strokeWidth="1.5" /><circle cx={x(i)} cy={y(r[k][0])} r={r.v === 'v9c' ? 5 : 3.5} fill={r.v === 'v9c' ? col : th.panel} stroke={col} strokeWidth="1.8"><title>{r.v}: {r[k][0].toFixed(3)} ± {r[k][1].toFixed(3)} (N = {r.N})</title></circle></g>)}
           </g>
         ))}
-        {rows.map((r, i) => <text key={r.v} x={x(i)} y={H - B + 16} fontSize="10.5" textAnchor="middle" fill={r.v === 'v9' ? th.ink : th.dim} fontWeight={r.v === 'v9' ? 700 : 400}>{r.v}</text>)}
+        {rows.map((r, i) => <text key={r.v} x={x(i)} y={H - B + 16} fontSize="10.5" textAnchor="middle" fill={r.v === 'v9c' ? th.ink : th.dim} fontWeight={r.v === 'v9c' ? 700 : 400}>{r.v}</text>)}
       </svg>
       <div className="flex gap-4 text-[11px] text-[var(--dim)]"><span style={{ color: th.accent }}>● COMPASS-9</span><span style={{ color: th.accent2 }}>● COMPASS-9 + hull</span><span>filled marker: the final descriptors</span></div>
     </div>
