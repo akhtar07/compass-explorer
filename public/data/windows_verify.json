@@ -1,0 +1,11 @@
+{
+ "status": "PASS",
+ "mismatches": 0,
+ "systems": 970,
+ "tie_lines": 117596,
+ "lever_checks": 112797,
+ "reference_blocks": 1655,
+ "windows_bracketed": 555,
+ "reference_cases": 10,
+ "date": "2026-12-29"
+}
