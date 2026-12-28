@@ -179,6 +179,10 @@ json.dump(pred, open(DATA / 'predictions.json', 'w'), separators=(',', ':'))
 print('predictions.json', len(NAMES), 'sets')
 
 # ------------------------------------------------------------------ benchmark.json
+# benchmark.json carries 6 dp so the page's 3-dp display rounds once, as the paper's macros do
+_r4_probs = r4
+def r4(v):
+    return None if v is None or (isinstance(v, float) and not np.isfinite(v)) else round(float(v), 6)
 PR = J(RD / 'r2_primary_v9c.json')
 ABL = J(RO / 'r2_prim_v9c_abl.json'); CTL = J(RO / 'r2_prim_v9c_ctl.json'); CONF = J(RO / 'r2_prim_v9c_conf.json')
 SL = J(RO / 'r2_prim_v9c_shaplofo.json'); EX = J(RO / 'r2_prim_v9c_extra.json'); LADDER = J(RO / 'ladder_v2.1.json')
@@ -273,6 +277,7 @@ bench['audit_vs_v1.0'] = LS.get('audit_vs_v1.0')
 bench['crossverify'] = XV.get('system_agreement')
 json.dump(bench, open(DATA / 'benchmark.json', 'w'), separators=(',', ':'), default=float)
 print('benchmark.json written')
+r4 = _r4_probs                                                 # back to 4 dp for the per-system files
 
 # ------------------------------------------------------------------ attribution.json
 SH = np.load(RO / 'r2_prim_v9c_shaplofo_shap_oof.npy')        # (963, 4, 9) COMPASS-9 features, log-odds

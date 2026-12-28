@@ -95,7 +95,7 @@ export default function Descriptors({ pairs = [] }) {
           <b className="text-[var(--text)]">COMPASS-9</b> (Chemical-Orbital Mismatch, Periodicity And Size Set) is nine closed-form
           functions of per-element quantities: vacuum-aligned PBE free-atom levels, free-atom valence occupations, Harrison
           tight-binding couplings with tabulated d-state radii, Wigner–Seitz radii, Allred–Rochow electronegativity and the
-          periodic group. It needs no calculation on the alloy. Under leave-one-element-out validation it is level with a
+          periodic group. It needs no calculation on the alloy. Under leave-one-element-out validation it is not resolved from a
           three-feature Miedema model and below the 132-feature composition statistics (MAGPIE); its orbital-energy and coupling
           block is load-bearing on its own but has no resolved contribution once convex-hull stability is present (Benchmark tab). D₉–D₁₂ are
           legacy per-element LOBSTER quantities kept for reference; they are not part of COMPASS-9. Per-element inputs are on the

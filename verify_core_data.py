@@ -33,6 +33,12 @@ bm = J(DATA / 'benchmark.json'); S = J(RO / 'r2_prim_v9c_sets.json')
 assert S['labels'].endswith('v2.1.csv')
 for s in bm['sets']:
     if abs(s['macro'] - S['sets'][s['key']]['macro']) > 5.1e-5: bad.append(f"set {s['key']}")
+# paired differences: the 3-dp value the page shows equals the 3-dp value of the paper's result file (rounded once)
+for k, p in bm['paired'].items():
+    ref = S['paired'][k]
+    if f"{p['delta']:.3f}" != f"{ref['delta']:.3f}": bad.append(f'paired {k} delta')
+    for a, b in [('cluster', 'ci95'), ('dyadic', 'dyadic_ci95')]:
+        if p.get(a) is not None and [f'{v:.3f}' for v in p[a]] != [f'{v:.3f}' for v in ref[b]]: bad.append(f'paired {k} {a}')
 LA = J(RO / 'ladder_v2.1.json')
 assert len(bm['descriptor_ladder']) == len(LA), (len(bm['descriptor_ladder']), len(LA))
 for r in bm['descriptor_ladder']:
