@@ -4,6 +4,7 @@ import { Chart as ChartJS, LinearScale, PointElement, Tooltip, Legend } from 'ch
 import { ScatterChart, Crosshair, X, Link2, Check } from 'lucide-react'
 import { CLASSES, CLASS_COLOR, CLASS_LABEL, viridis } from '../lib/util'
 import { useApp, useChartTheme, shareUrl } from '../lib/app'
+import { PredSet } from './Evidence'
 ChartJS.register(LinearScale, PointElement, Tooltip, Legend)
 
 export const D_SHORT = {
@@ -194,6 +195,7 @@ function HoverCard({ tip, xD, yD, n }) {
       </div>
       {p.prob ? (
         <div className="mt-2">
+          {p.conformal && <div className="mb-1"><PredSet set={p.conformal} oof compact /></div>}
           <div className="text-[10px] text-[var(--dim)] mb-1">out-of-fold probability (MAGPIE + hull) · bold = CALPHAD label</div>
           {CLASSES.map(c => (
             <div key={c} className="flex items-center gap-1.5 text-[10.5px] leading-[1.5]">

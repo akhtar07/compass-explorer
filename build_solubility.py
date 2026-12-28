@@ -214,8 +214,17 @@ def windows_side(T, s, seg, xp, Tmel):
     i = max(j for j in range(n) if T[j] <= Tref)
     run = next(r for r in phase_runs(ph) if r[0] <= i <= r[1])
     ref = dict(ph=L[0], kind=L[1], s=None if L[2] is None else r4(L[2]), partner=L[3], ptype=ty[i], xp=None if L[4] is None else r4(L[4]))
-    vi = [j for j in range(run[0], run[1] + 1) if kd[j] == 'v']
-    if vi and L[1] == 'v':
+    # The solvus branch that holds Tref: the unbroken run of solvus points around it, inside this phase run. A solvus
+    # that resumes above a miscibility gap, a transus or an unresolved stretch is a different branch and is not
+    # counted (Al-Zn: the 298-548 K solvus, not the 637-655 K one above the gap). A change of the partner phase
+    # along an unbroken solvus (Be-Cu: B2 then BCC; Al-Ni: L1_2 then B2) does not break the branch.
+    vi = []
+    if L[1] == 'v' and kd[i] == 'v':
+        j0 = j1 = i
+        while j0 - 1 >= run[0] and kd[j0 - 1] == 'v': j0 -= 1
+        while j1 + 1 <= run[1] and kd[j1 + 1] == 'v': j1 += 1
+        vi = list(range(j0, j1 + 1))
+    if vi:
         m = max(vi, key=lambda j: (s[j], -j))
         ref['cmax'] = [s[m], T[m]]
         if T[m] > Tref:
@@ -224,14 +233,29 @@ def windows_side(T, s, seg, xp, Tmel):
             ref['f'] = None if a['f'] is None else r4(a['f'])               # equilibrium fraction of the second phase at Tref for c0 = cmax
             c0 = r4(0.5 * s[m]); ref['c_half'] = c0
             iv = intervals(T, s, kd, run[0], run[1], c0)
+            iv = [v for v in iv if v[1] > Tref]
             if iv:
-                lo, hi, klo, khi = iv[-1][:4]
-                ref['win'] = [round(lo, 1), round(hi, 1), klo, khi]         # highest single-phase interval of c_half in this phase run, and what bounds it
+                lo, hi, klo, khi = iv[0][:4]
+                ref['win'] = [round(lo, 1), round(hi, 1), klo, khi]         # the single-phase interval of c_half that holds Tref or is the first above it, and what bounds it
     out['ref'] = ref
     return out
 
 
 # reference cases for the browser arithmetic (window card): pair, side, composition as a grid index from the terminal end, ageing temperature (K)
+# Eye check of the classification, 2026-12-29: the system page of each classical system was opened with the served
+# field map (public/phasegrid, drawn from the same grids) beside the window card, and the branches below were read
+# against the fields of the map. Base first; temperatures in K, compositions in at.% of the solute.
+#   Al-Cu  FCC: solvus against AL2CU_C16 298-815 (2.01 at 815), solidus above. Field map: FCC + Al2Cu below the eutectic.
+#   Al-Mg  FCC: solvus against ALMG_BETA to 708 (15.3), solidus to 16.5 at 726 (the old "maximum" was this solidus point).
+#   Al-Si  FCC: solvus against DIAMOND_A4 to 833 (1.30), solidus 1.47 at 851 (old maximum: solidus point).
+#   Al-Zn  FCC: solvus against HCP 298-548, miscibility gap (FCC + FCC field) 566-619 up to 28.2, solvus against HCP
+#          again 637-655 (67.0, the old maximum), solidus above. The reference solvus branch is the lower one only.
+#   Be-Cu  FCC of Cu: solvus against B2_BCC (ordered) to 887 (10.8), then against BCC 904-1118 (14.6), solidus above.
+#   Al-Ni  FCC of Ni: solvus against FCC_4SL (the L1_2 ordered phase) to 1600 (20.4), against B2_BCC 1618-1636 (22.2), solidus.
+#   Fe-Ni  BCC of Fe: solvus against L12_FCC 298-619 (4.47), transus against FCC 637-1136 (5.42 at 726: the old
+#          "solubility", which is the alpha/gamma boundary), FCC continuous 1190-1671, high-temperature BCC above.
+#   Cu-Ni  FCC: miscibility gap 298-601 (edge 6.2 to 53.4: the old "solubility"), continuous 619-1350.
+# All eight agree with the field maps; verify_solubility.py re-derives every run from those maps without this code.
 CHECK = [('Al-Cu', 'A', 2, 463.0), ('Al-Mg', 'A', 9, 450.0), ('Al-Si', 'A', 1, 500.0), ('Al-Zn', 'A', 15, 400.0), ('Be-Cu', 'B', 15, 600.0),
          ('Al-Ni', 'B', 22, 1000.0), ('Fe-Ni', 'A', 4, 700.0), ('Cu-Ni', 'A', 30, 500.0), ('Ti-V', 'A', 8, 1000.0), ('Ag-Au', 'A', 40, 800.0)]
 
@@ -325,8 +349,8 @@ wmeta = dict(built=__import__('datetime').date.today().isoformat(), n=len(win), 
                  'xp': 'composition of the tie-line partner of every boundary point, as mole fraction of the solute (null where there is none)',
                  'phases': 'per contiguous temperature run of one terminal phase: [T range], largest composition of each branch kind [s, T, partner, partner type], continuous range; solo = this element shows that terminal-phase name in this system only (of three or more systems): usually a degenerate vertex at the pure end, not an allotrope',
                  'ref': 'for the terminal phase present at Tref: boundary kind, single-phase limit s, partner; and, only when that boundary is a solvus (kind v), '
-                        'cmax = largest solvus composition of that phase run [s, T], drop = cmax - s(Tref), f = lever-rule fraction of the partner at Tref for an alloy of composition cmax, '
-                        'c_half = cmax / 2, win = [lower end, upper end, kind of the lower edge, kind of the upper edge] of the highest single-phase interval of c_half in that phase run',
+                        'cmax = largest composition on the unbroken solvus branch that holds Tref [s, T] (a solvus that resumes above a gap, a transus or an unresolved stretch is not counted; a change of partner does not break the branch), drop = cmax - s(Tref), f = lever-rule fraction of the partner at Tref for an alloy of composition cmax, '
+                        'c_half = cmax / 2, win = [lower end, upper end, kind of the lower edge, kind of the upper edge] of the single-phase interval of c_half in that phase run that holds Tref or is the first above it',
                  'check': 'reference cases for the browser arithmetic: intervals of the single-phase field at c0, the state at Ta, and Tliq = the first isotherm of the grid with liquid at that composition (grid column col)'},
              limits='Equilibrium of a binary assessment only: no kinetics, no metastable precipitates, no third element. A maximum at an invariant is a lower bound (the invariant lies between two isotherms).')
 json.dump(dict(meta=wmeta, check=check, sys=win), open(DATA / 'windows.json', 'w'), separators=(',', ':'))

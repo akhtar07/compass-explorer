@@ -33,7 +33,8 @@ export function decodeBrief(t) {
 const withBrief = (h, b) => (b ? `${h}${h.includes('?') ? '&' : '?'}b=${b}` : h)
 // `b`: encoded brief to append (the caller passes the active one, so every route keeps it)
 export function toHash(tab, extra, b) {
-  if (tab === 'pair') return withBrief(`#/pair/${encodeURIComponent(extra)}`, b)
+  // a system page; { pair, base } opens its window card on that base (#/pair/Al-Ti?base=Ti)
+  if (tab === 'pair') return withBrief(typeof extra === 'object' ? `#/pair/${encodeURIComponent(extra.pair)}${extra.base ? `?base=${encodeURIComponent(extra.base)}` : ''}` : `#/pair/${encodeURIComponent(extra)}`, b)
   if (tab === 'compare') return withBrief(`#/compare/${extra.map(encodeURIComponent).join(',')}`, b)
   if (tab === 'search') return extra ? withBrief(`#/search?q=${encodeURIComponent(extra)}`, b) : b ? `#/search?b=${b}` : '#/'
   if (tab === 'design' && typeof extra === 'string' && extra) return withBrief(`#/design?f=${encodeURIComponent(extra)}`, b)

@@ -442,7 +442,7 @@ export default function PhaseMaps() {
     <div className="flex flex-col gap-4">
       <div className="card p-4 flex flex-col gap-3">
         <div className="flex items-center gap-2 text-[10.5px] uppercase tracking-[.12em] text-[var(--dim)]"><Triangle size={13} className="text-[var(--accent)]" /> Phase maps · extrapolated from binary CALPHAD assessments</div>
-        <Ev k="sketch" />
+        <span><Ev k="sketch" /></span>
         <div className="flex flex-wrap items-center gap-2">
           <div className="seg text-[12px]">{[['tern', 'Ternary sections'], ['multi', '4–6 elements (equiatomic)'], ['rel', 'How reliable']].map(([k, l]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>)}</div>
           <span className="text-[11px] text-[var(--warn,#d97706)] flex items-center gap-1"><AlertTriangle size={12} /> binary-only: no ternary parameters, no ternary compounds</span>

@@ -15,12 +15,14 @@ ChartJS.register(LinearScale, PointElement, LineElement, Tooltip, Legend)
 const K0 = 273.15
 
 export default function WindowCard({ pair }) {
-  const { theme, elements, brief } = useApp()
+  const { theme, elements, brief, route } = useApp()
+  // the base asked for in the address (?base=), else the base of the design brief, else the first element
+  const want = [route.params?.base, brief?.base].find(b => b === pair.A || b === pair.B) || pair.A
   const sol = useSolubility(), win = useWindows()
   const grid = usePhaseGrid(pair.pair)
   const ct = useChartTheme()
-  const [base, setBase] = useState(brief?.base === pair.B ? pair.B : pair.A)
-  useEffect(() => { setBase(brief?.base === pair.B ? pair.B : pair.A) }, [pair.pair])   // eslint-disable-line
+  const [base, setBase] = useState(want)
+  useEffect(() => { setBase(want) }, [pair.pair, want])   // eslint-disable-line
   const v = useMemo(() => sideView(sol, win, pair.pair, base), [sol, win, pair.pair, base])
   const [c0, setC0] = useState(null), [Ta, setTa] = useState(null)
   // start at the reference case of the builder: half the largest solvus composition, at the reference temperature
@@ -129,7 +131,7 @@ export default function WindowCard({ pair }) {
           {conds && <div data-testid="win-conds"><div className="text-[11px] font-semibold mb-0.5">What the diagram shows for precipitation from solid solution (reference temperature {v.w.Tref.toFixed(0)} K = half the melting point of {sym})</div>
             {[['a second solid bounds the solid solution (a solvus)', conds[0], conds[0] ? `against ${partnerTxt(v.w.ref.partner, v.w.ref.ptype)}` : `the boundary there is: ${KIND[v.w.ref.kind]?.label}`],
               ['the solubility falls on cooling', conds[1], conds[1] ? `from ${pct(v.w.ref.cmax[0])} at.% at ${v.w.ref.cmax[1].toFixed(0)} K to ${pct(v.w.ref.s)} at.% at ${v.w.Tref.toFixed(0)} K` : ''],
-              ['a single-phase interval exists above the solvus and below the first liquid', conds[2], conds[2] ? `${v.w.ref.win[0].toFixed(0)}–${v.w.ref.win[1].toFixed(0)} K at ${pct(v.w.ref.c_half)} at.% (half the largest solvus composition)` : ''],
+              ['a single-phase interval exists above the solvus and below the first liquid', conds[2], conds[2] ? `${v.w.ref.win[0].toFixed(0)}–${v.w.ref.win[1].toFixed(0)} K at ${pct(v.w.ref.c_half)} at.% (half the maximum of this solvus branch)` : ''],
             ].map(([t, ok, d]) => <div key={t} className="text-[11.5px]"><span style={{ color: ok ? '#22c55e' : 'var(--dim)' }}>{ok ? '●' : '○'}</span> {t}{d ? `: ${d}` : ''}</div>)}
             <div className="text-[11px] text-[var(--dim)]">These three are necessary, not sufficient: hardening needs fine, usually metastable, precipitates, which no equilibrium diagram contains.</div>
           </div>}

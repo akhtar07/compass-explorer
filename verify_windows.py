@@ -192,8 +192,15 @@ def side_numbers(T, s, seg, xp, Tmel):
     i, p, k, sv, q, t, xv = L
     i0, i1 = next(r for r in runs if r[0] <= i <= r[1])
     ref = dict(ph=p, kind=k, s=sv, partner=q, ptype=t, xp=xv)
-    vi = [j for j in range(i0, i1 + 1) if kd[j] == 'v']
-    if vi and k == 'v':
+    # solvus branch holding Tref: grow outwards from the isotherm at or below Tref while the points stay solvus points
+    vi = []
+    if k == 'v' and kd[i] == 'v':
+        vi = [i]
+        for step in (-1, 1):
+            j = i + step
+            while i0 <= j <= i1 and kd[j] == 'v': vi.append(j); j += step
+        vi.sort()
+    if vi:
         top = max(s[j] for j in vi); m = min(j for j in vi if s[j] == top)
         ref['cmax'] = [s[m], T[m]]
         if T[m] > Tref:
@@ -201,7 +208,8 @@ def side_numbers(T, s, seg, xp, Tmel):
             ref['f'] = (s[m] - sv) / (xv - sv) if (xv is not None and sv < s[m] < xv) else None
             c0 = round(0.5 * s[m], 5); ref['c_half'] = c0
             iv = field_intervals(T, s, kd, i0, i1, c0)
-            if iv: ref['win'] = iv[-1]
+            above = [v for v in iv if v[1] > Tref]
+            if above: ref['win'] = above[0]
     out['ref'] = ref
     return out
 

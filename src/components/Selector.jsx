@@ -3,7 +3,7 @@ import { Search, X, Atom, FlaskConical, Boxes, Gem, Sparkles, SlidersHorizontal,
 import { CLASSES, CLASS_COLOR, CLASS_LABEL, dominantClass } from '../lib/util'
 import { useApp, shareUrl } from '../lib/app'
 import Overview from './Overview'
-import { PredSet } from './Evidence'
+import { PredSet, setText } from './Evidence'
 
 // ONE-STOP EXPLORER. A single instant-search box understands an element
 // ("La" / "lanthanum"), a pair ("Al-La"), a phase behaviour ("immiscible",
@@ -278,11 +278,11 @@ export default function Selector({ pairs, elements, axes, dft, initialQuery = ''
   const cap = anyFilter || more ? 90 : 24   // the bare home page leads with the overview; the full list is one click away
 
   const exportCsv = () => {
-    const head = ['pair', 'A', 'B', 'truth', 'pred', ...CLASSES.map(c => 'p_' + c), 'n_stable', 'ground_state', 'min_hull']
+    const head = ['pair', 'A', 'B', 'truth', 'pred_out_of_fold', 'conformal_set', ...CLASSES.map(c => 'p_' + c), 'n_stable', 'ground_state', 'min_hull']
     const lines = [head.join(',')]
     results.forEach(({ p }) => {
       const d = dft?.[p.pair]
-      lines.push([p.pair, p.A, p.B, p.truth.join('|'), (p.pred || []).join('|'),
+      lines.push([p.pair, p.A, p.B, p.truth.join('|'), (p.pred || []).join('|'), p.conformal ? setText(p.conformal) : '',
         ...CLASSES.map(c => p.prob?.[c] ?? ''), d?.n_stable ?? '', d?.ground_state?.formula ?? '', d?.min_hull ?? ''].map(csvEscape).join(','))
     })
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })

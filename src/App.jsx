@@ -218,7 +218,7 @@ function BriefBar() {
       <div className="max-w-[1400px] mx-auto px-4 md:px-5 py-1.5 flex items-center gap-2 text-[11.5px]">
         <ClipboardList size={13} className="text-[var(--accent)] shrink-0" />
         <span className="font-semibold shrink-0">Brief</span>
-        <span className="brief-items min-w-0" data-testid="brief-text">{items.map((t, i) => <span key={i} className="brief-item">{t}</span>)}</span>
+        <span className="brief-items min-w-0" data-testid="brief-text" tabIndex={0} title={items.join(' · ')}>{items.map((t, i) => <span key={i} className="brief-item">{t}</span>)}</span>
         {route.tab !== 'machine' && brief.el && <button className="pill shrink-0 hover:border-[var(--border-strong)]" data-testid="brief-back" title="Back to the part in Machine elements, with the same loads, material and base"
           onClick={() => navigate('machine', { el: brief.el, mode: brief.mode, m: brief.m, base: brief.base })}><ArrowLeft size={11} /><span className="hidden min-[420px]:inline">Back to the </span>part</button>}
         <button className="tab !p-1 shrink-0" onClick={() => setBrief(null)} title="Drop the brief (the pages then behave as without one)" aria-label="Drop the design brief"><X size={13} /></button>
