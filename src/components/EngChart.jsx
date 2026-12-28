@@ -183,7 +183,7 @@ export default function EngChart({ data, xKey, yKey, hidden, height = 460, compa
   )
 }
 
-// CO2 / CED values: a dashed badge marks a value that rests on a supply-mix row (no primary-production row in the source);
+// CO2 / CED values: a dashed badge marks a value that rests on a supply-mix row (no single primary-production value in the source);
 // with `both`, a primary-production value gets a plain badge too
 export function LcaBadge({ p, both = false, title }) {
   if (!p?.lca || (!both && !isMix(p))) return null

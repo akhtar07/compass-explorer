@@ -24,16 +24,21 @@ captured licence pages are not committed (see `.gitignore`), their sha256 is lis
 - Ceramics, polymers, foams, composites: omitted for now (no open, redistributable source of mechanical properties
   has passed the gate). The Materials chart says so under "What is not". The owner intends to add them later; see
   "Adding a family later" below.
-- CO2 and cumulative energy demand use the primary-production rows of Nuss and Eckelman, Table S38 (the row labelled
-  with the bare element symbol). 33 of the 64 elements in the table have no such row (B, Sc, Ni, Cu, Sr, Y, Ru, Rh,
-  Pd, Ag, Ba, the lanthanides, W, Os, Ir, Pt, Pb, Bi, Th, U); for them the supply-weighted TOTAL row is used and the
-  value is NOT called primary production. Every CO2 / CED value in `engmat.json` carries `lca: primary | supply_mix`
-  (with `mix_w`, the mass fraction resting on TOTAL rows, and `mix_els`); an alloy estimated from a base metal or a
-  composition inherits the rows of its elements. In the current file 428 values are primary and 48 supply mix (32
-  pure elements, 16 literature Ti alloys with a Cu, W, Ni or Sc addition). The site shows a dashed
-  "supply mix" / "part supply mix" badge in the tooltip, material card, chart table and ranking rows, a note under any
-  chart or ranking that uses CO2 or CED, and names case-study leaders from primary-production values only. The
-  verifier checks every tag against the row actually used.
+- CO2 and cumulative energy demand use primary production from Nuss and Eckelman, Table S38. Each element falls in one
+  of four row classes (`meta.nuss_rows[el].kind`): `metal`, a row labelled with the bare element symbol (primary
+  production); `routes_primary`, production split by route or dataset with primary routes only, so the TOTAL row is a
+  primary value (Bi, Ir, Os, Ru, W); `routes_mixed`, routes that include secondary (recycled) production, so the
+  supply-weighted TOTAL row is a supply mix (Ag, Cu, Ni, Pb, Pd, Pt, Rh); `total_only`, only a TOTAL row
+  (B, Ba, Ce, Dy, Er, Eu, Gd, Ho, La, Lu, Nd, Pr, Sc, Sm, Sr, Tb, Th, Tm, U, Y, Yb). The last two are tagged `lca: supply_mix` and are NOT called primary production; each value's
+  note states its class. Every CO2 / CED value in `engmat.json` carries `lca: primary | supply_mix` (with `mix_w`,
+  the mass fraction resting on supply-mix rows, and `mix_els`); an alloy estimated from a base metal or a composition
+  inherits the rows of its elements. In the current file 435 values are primary and 41 supply mix
+  (27 pure elements). Primary-only values for Cu, Ni, Pb, Ag, Pd, Pt and Rh (re-weighting their primary route
+  rows) are a possible follow-up; they would need the source's share column, a stated rule and a verifier. The site
+  shows a dashed "supply mix" / "part supply mix" badge in the tooltip, material card, chart table and ranking rows,
+  a note under any chart or ranking that uses CO2 or CED, ranks only primary values in the designer's CO2 objective
+  unless supply-mix values are included, and names case-study leaders from primary-production values only. The
+  verifier classifies every element's rows independently and checks each tag and note against it.
 - Cost stays disabled (USGS terms not confirmed first-hand).
 - Still open: thermal conductivity of alloys (NIST question above); high-entropy-alloy toughness (Fan et al.:
   licence fine, curation pending); 25 MIL-HDBK-5J design tables the parser could not read completely (listed in

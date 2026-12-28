@@ -237,12 +237,20 @@ for i, r in enumerate(S38):
     lab = r[1]
     if lab.endswith(' TOTAL'): NU.setdefault(lab[:-6], {}).setdefault('total', (i, lab, g, c))
     elif lab.isalpha() and len(lab) <= 2 and lab[0].isupper(): NU.setdefault(lab, {}).setdefault('metal', (i, lab, g, c))
+# independent row classes: route rows are '<el> (...)' labels; a route counts as secondary if any cell of its row says secondary or scrap
+KIND = {}
+for el, d in NU.items():
+    if 'metal' in d: KIND[el] = 'metal'; continue
+    rr = [r for r in S38[1:] if re.match(rf'^{el}\s*\(', r[1])]
+    KIND[el] = 'total_only' if not rr else 'routes_mixed' if any('secondary' in ' '.join(r).lower() or 'scrap' in ' '.join(r).lower() for r in rr) else 'routes_primary'
+MIXK = ('routes_mixed', 'total_only')
 def nuss(el):
     d = NU.get(el)
     return None if d is None else d.get('metal') or d.get('total')
 for el, rr in J['meta']['nuss_rows'].items():
     n = nuss(el)
     if rr['form'] != ('metal' if 'metal' in NU.get(el, {}) else 'total'): bad.append(f'nuss row kind {el}')
+    if rr.get('kind') != KIND.get(el): bad.append(f"nuss row class {el}: {rr.get('kind')} vs {KIND.get(el)}")
     if n is None or n[0] != rr['row'] or n[1] != rr['label']: bad.append(f'nuss row {el}: {rr} vs {n and n[:2]}')
 def chk_lca(m, comp):
     for key, ix in (('co2', 2), ('ced', 3)):
@@ -254,7 +262,10 @@ def chk_lca(m, comp):
         if p is None: bad.append(f"{m['id']} {key}: missing"); continue
         for j, f in enumerate(('v', 'lo', 'hi')): chk(m['id'], key, f, p[f], sum(w * nuss(e)[ix][j] for e, w in comp.items()))
         # which kind of row each element's value was read from: primary-production row (bare symbol) or supply-weighted TOTAL row
-        mix = sorted(e for e in comp if 'metal' not in NU[e])
+        mix = sorted(e for e in comp if KIND[e] in MIXK)
+        if len(comp) == 1:
+            e = next(iter(comp)); want = {'metal': None, 'routes_primary': 'combines those primary routes only', 'routes_mixed': 'including secondary (recycled) routes', 'total_only': 'no primary-production row in the source'}[KIND[e]]
+            if want and want not in (p.get('note') or ''): bad.append(f"{m['id']} {key}: note does not state row class {KIND[e]}")
         chk(m['id'], key, 'lca', p.get('lca'), 'supply_mix' if mix else 'primary')
         chk(m['id'], key, 'mix_els', p.get('mix_els'), mix or None)
         if mix: chk(m['id'], key, 'mix_w', p.get('mix_w'), sum(comp[e] for e in mix), 5e-4)

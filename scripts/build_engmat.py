@@ -80,10 +80,20 @@ for i, r in enumerate(S38[1:], start=1):
     # primary-metal row (label is exactly the element symbol) wins; otherwise the supply-weighted TOTAL row
     if el not in NUSS or (form == 'metal' and NUSS[el]['form'] == 'total'):
         NUSS[el] = dict(form=form, row=i, label=lab, process=r[7], gwp=g, ced=c)
+# which rows an element has: 'metal' (bare-symbol primary row), 'routes_primary' (split by route or dataset, all primary: the
+# TOTAL row combines primary routes only), 'routes_mixed' (routes include secondary/scrap: TOTAL is a supply mix), 'total_only'
+for el, n in NUSS.items():
+    if n['form'] == 'metal': n['kind'] = 'metal'; continue
+    rr = [r for r in S38[1:] if r[1].startswith(el + ' (') or r[1].startswith(el + '  (')]
+    n['routes'] = [r[1] for r in rr]
+    n['kind'] = 'total_only' if not rr else 'routes_mixed' if any(re.search('secondary|scrap', r[1] + ' ' + r[7], re.I) for r in rr) else 'routes_primary'
+NUSS_NOTE = dict(metal='', routes_primary='; the source splits primary production by route or dataset and its TOTAL row combines those primary routes only, so it is a primary-production value',
+                 routes_mixed='; the source splits production by route, including secondary (recycled) routes; its supply-weighted TOTAL row is used, so this is a supply-mix value',
+                 total_only='; no primary-production row in the source; its supply-weighted TOTAL row is used, so this is a supply-mix value')
 def lca_tag(comp_w):
     """which kind of Table S38 row a CO2 / CED value rests on: 'primary' (every element from its primary-production row) or
     'supply_mix' (at least one element has no such row and its supply-weighted TOTAL row is used); mix_w = mass fraction from TOTAL rows"""
-    mix = sorted(e for e in comp_w if NUSS[e]['form'] == 'total')
+    mix = sorted(e for e in comp_w if NUSS[e]['kind'] in ('routes_mixed', 'total_only'))
     if not mix: return {'lca': 'primary'}
     return {'lca': 'supply_mix', 'mix_w': round(sum(comp_w[e] for e in mix), 6), 'mix_els': mix}
 def lca(comp_w, how):
@@ -368,7 +378,7 @@ for el, a in AE.items():
         n = NUSS[el]
         for key, k2 in (('co2', 'gwp'), ('ced', 'ced')):
             props[key] = dict(v=n[k2][0], lo=n[k2][1], hi=n[k2][2], basis='typical', src='nuss', loc=f"Table S38, row {n['row']} '{n['label']}'" + (f" ({n['process']})" if n['process'] else ''),
-                              note='2.5% to 97.5% uncertainty range of the source' + ('' if n['form'] == 'metal' else '; supply-weighted over the use forms, no primary-production row for this element'),
+                              note='2.5% to 97.5% uncertainty range of the source' + NUSS_NOTE[n['kind']],
                               **lca_tag({el: 1.0}))
     m = dict(id='el:' + el, name=el, family='element', src='elem', cond=[], props=props, comp={el: 1.0})
     fl = [f['text'] for f in a.get('flags', []) if set(f['keys']) & {'rho', 'E', 'G', 'kappa'}]
@@ -391,8 +401,8 @@ meta = dict(
                range='lowest to highest value reported by the source', measured='one published measurement', estimate='computed here from other sourced values; see "how"',
                DFT='computed by density-functional theory (none in this file)'),
     axes={k: dict(label=a, unit=u, n=sum(k in m['props'] for m in mats)) for k, (a, u) in AXES.items()},
-    lca=dict(primary='primary production: every element of the composition has its own primary-production row in Table S38 (the row labelled with the bare element symbol)',
-             supply_mix='supply mix (no primary-production row): at least one element has no such row, so its supply-weighted TOTAL row is used; mix_w is the mass fraction that rests on TOTAL rows, mix_els the elements. '
+    lca=dict(primary='primary production: every element of the composition rests on primary production in Table S38 (the row labelled with the bare element symbol, or a TOTAL row that combines primary routes only)',
+             supply_mix='supply mix: for at least one element the source has no single primary-production value (no primary row, or production split by route including secondary/recycled routes), so its supply-weighted TOTAL row is used; mix_w is the mass fraction that rests on TOTAL rows, mix_els the elements. '
                         'Not directly comparable with primary-production values. An alloy estimated from a base metal or a composition inherits the rows of its elements.'),
     n_lca=dict(collections.Counter(m['props']['co2']['lca'] for m in mats if 'co2' in m['props'])),
     families=[dict(id=f, label=l, n=cnt.get(f, 0)) for f, l in FAMILIES if cnt.get(f)],
@@ -415,10 +425,10 @@ meta = dict(
                   note='species averages of clear straight-grained specimens at 12% moisture content, along the grain; U.S.-grown species only'),
         nuss=dict(cite='P. Nuss, M. J. Eckelman, Life cycle assessment of metals: a scientific synthesis, PLoS ONE 9(7), e101298 (2014), Table S38', licence='CC BY 4.0',
                   url='https://doi.org/10.1371/journal.pone.0101298', file='raw/design/nuss_eckelman/pone.0101298.s001', sha256=PIN['nuss_eckelman/pone.0101298.s001'][0],
-                  note='cradle-to-gate, 2008 production; the row labelled with the bare element symbol (primary production) where one exists, else the supply-weighted TOTAL row; every value says which (lca: primary | supply_mix)'),
+                  note='cradle-to-gate, 2008 production; the row labelled with the bare element symbol (primary production) where one exists, else the supply-weighted TOTAL row, which is primary production when all its routes are primary and a supply mix when they include secondary routes or the element has no route rows; every value says which (lca: primary | supply_mix)'),
         elem=dict(cite='COMPASS Explorer ashby_elements.json (pymatgen periodic-table compilation)', licence='pymatgen is MIT-licensed; see the Data page', url='./data/ashby_elements.json',
                   file='public/data/ashby_elements.json', sha256=sha(AE_FILE), note='sha256 is of the file as read at build time (it is rebuilt with the site); atomic masses from pymatgen')),
-    nuss_rows={e: dict(form=n['form'], row=n['row'], label=n['label']) for e, n in NUSS.items()},
+    nuss_rows={e: dict(form=n['form'], kind=n['kind'], row=n['row'], label=n['label']) for e, n in NUSS.items()},
 )
 out = ROOT / 'public/data/engmat.json'
 json.dump(dict(meta=meta, materials=mats), open(out, 'w'), ensure_ascii=False, separators=(',', ':'))
