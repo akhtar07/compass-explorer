@@ -3,12 +3,12 @@ import { LineChart, Wrench, BookOpen, ArrowRight, AlertTriangle, Download, Exter
 import { useApp } from '../lib/app'
 import EngChart, { FamilyLegend, BasisBadge, Marker } from './EngChart'
 import { FAMILIES, FAM, famColor, lo, hi, mid, fmtProp, fmtNum, AXIS_ORDER, PROP_SYMBOL, COMPONENTS, COMP, CONSTRAINT_LABEL, OBJECTIVES, indexOf, indexText, evalIndex, rankAll, basesOf,
-  guideSlope, CHART_GUIDES, axesFor, SIZING_INPUTS, INPUT_META, sizeComponent } from '../lib/design'
+  guideSlope, CHART_GUIDES, axesFor, SIZING_INPUTS, INPUT_META, sizeComponent, INDEX_SOURCE } from '../lib/design'
 
 const Component3D = lazy(() => import('./Component3D'))   // three.js: fetched only when a 3D view is actually shown
 export const useEngmat = () => useApp().useLazy('engmat')
 
-const ASHBY = 'M. F. Ashby, Materials Selection in Mechanical Design, 4th ed. (Butterworth-Heinemann, 2011)'
+const ASHBY = 'M. F. Ashby, Materials Selection in Mechanical Design (Butterworth-Heinemann)'
 
 export function Disclaimer() {
   return (
@@ -33,6 +33,8 @@ function csv(name, header, rows) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([[header, ...rows].map(r => r.map(esc).join(',')).join('\n')], { type: 'text/csv' })); a.download = name; a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
+// several handbook tables share a name (one table per product form, temper group or page): the table number or tested condition tells them apart
+const subTag = m => (m.id.startsWith('mil:') ? `Table ${m.id.slice(4)}` : m.kind === 'fracture record' ? m.cond?.[0] : null)
 const FamDot = ({ id, size = 12 }) => { const { theme } = useApp(); return <svg width={size} height={size} className="shrink-0" aria-hidden="true"><Marker shape={FAM[id].shape} x={size / 2} y={size / 2} r={size * 0.3} fill={famColor(id, theme)} stroke="none" /></svg> }
 
 // ---- everything known about one material, with basis, source and locator per value, and links into the phase pages
@@ -46,6 +48,8 @@ export function MaterialCard({ m, data, onClose }) {
   const tern = pr.length === 3 ? [...pr].sort().join('-') : null
   const hasTern = tern && TI?.sys?.[tern]
   const isAlloy = m.family !== 'wood' && m.family !== 'element'
+  const keys = AXIS_ORDER.filter(k => m.props[k])
+  const where = p => `${src[p.src]?.cite.split(',')[0]}: ${p.loc}${p.orig ? ` (printed: ${p.orig.v ?? `${p.orig.lo}–${p.orig.hi}`} ${p.orig.unit})` : ''}${p.how ? `. ${p.how}` : ''}${p.note ? `. ${p.note}` : ''}`
   return (
     <div className="card p-3 sm:p-4 flex flex-col gap-2 fade-up">
       <div className="flex items-start gap-2">
@@ -56,15 +60,24 @@ export function MaterialCard({ m, data, onClose }) {
         </div>
         {onClose && <button className="ml-auto tab !p-1.5" onClick={onClose} aria-label="Close"><X size={14} /></button>}
       </div>
-      <div className="overflow-x-auto">
+      {/* phone: one stacked block per property, nothing to scroll sideways */}
+      <dl className="sm:hidden flex flex-col text-[11.5px]" aria-label={`Properties of ${m.name}`}>
+        {keys.map(k => { const p = m.props[k]; return (
+          <div key={k} className="border-t border-[var(--border)] py-1.5 min-w-0">
+            <dt className="text-[var(--dim)]">{ax[k].label}</dt>
+            <dd className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><span className="mono">{fmtProp(p)} <span className="text-[var(--dim)]">{ax[k].unit}</span>{p.err ? <span className="text-[var(--dim)]"> ±{p.err}</span> : null}</span><BasisBadge basis={p.basis} title={data.meta.basis[p.basis]} /></dd>
+            <dd className="text-[10.5px] text-[var(--dim)] leading-snug mt-0.5" style={{ overflowWrap: 'anywhere' }}>{where(p)}</dd>
+          </div>) })}
+      </dl>
+      <div className="hidden sm:block overflow-x-auto" role="region" aria-label={`Properties of ${m.name}, with basis and source`} tabIndex={0}>
         <table className="w-full text-[11.5px]">
           <thead className="text-[var(--dim)]"><tr><th className="text-left font-normal py-1">property</th><th className="text-right font-normal">value</th><th className="text-left font-normal pl-2">basis</th><th className="text-left font-normal pl-2">source and locator</th></tr></thead>
-          <tbody>{AXIS_ORDER.filter(k => m.props[k]).map(k => { const p = m.props[k]; return (
+          <tbody>{keys.map(k => { const p = m.props[k]; return (
             <tr key={k} className="border-t border-[var(--border)] align-top">
               <td className="py-1 pr-2 whitespace-nowrap">{ax[k].label}</td>
               <td className="py-1 text-right mono whitespace-nowrap">{fmtProp(p)} <span className="text-[var(--dim)]">{ax[k].unit}</span>{p.err ? <span className="text-[var(--dim)]"> ±{p.err}</span> : null}</td>
               <td className="py-1 pl-2"><BasisBadge basis={p.basis} title={data.meta.basis[p.basis]} /></td>
-              <td className="py-1 pl-2 text-[10.5px] text-[var(--dim)] min-w-[180px]">{src[p.src]?.cite.split(',')[0]}: {p.loc}{p.orig ? ` (printed: ${p.orig.v ?? `${p.orig.lo}–${p.orig.hi}`} ${p.orig.unit})` : ''}{p.how ? `. ${p.how}` : ''}{p.note ? `. ${p.note}` : ''}</td>
+              <td className="py-1 pl-2 text-[10.5px] text-[var(--dim)] min-w-[180px]">{where(p)}</td>
             </tr>) })}
           </tbody>
         </table>
@@ -112,7 +125,7 @@ export function EngLayer({ seg }) {
   const nPass = M0 != null ? rows.filter(r => r.lo >= M0).length : null, nStr = M0 != null ? rows.filter(r => r.lo < M0 && r.hi >= M0).length : null
   const counts = Object.fromEntries(FAMILIES.map(f => [f.id, data.materials.filter(m => m.family === f.id && m.props[xKey] && m.props[yKey]).length]))
   const selM = sel && data.materials.find(m => m.id === sel)
-  const pick = k => <select className="sel" value={k === 'x' ? xKey : yKey} onChange={e => (k === 'x' ? setX : setY)(e.target.value)} aria-label={`${k} axis`}>
+  const pick = k => <select className="sel min-w-0 flex-1" value={k === 'x' ? xKey : yKey} onChange={e => (k === 'x' ? setX : setY)(e.target.value)} aria-label={`${k} axis`}>
     {AXIS_ORDER.filter(a => ax[a]).map(a => <option key={a} value={a}>{ax[a].label} ({ax[a].n})</option>)}</select>
   return (
     <div className="flex flex-col gap-3">
@@ -125,11 +138,11 @@ export function EngLayer({ seg }) {
           {seg}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[12px]">
-          <label className="flex items-center gap-1.5"><span className="text-[var(--dim)]">y</span>{pick('y')}</label>
-          <label className="flex items-center gap-1.5"><span className="text-[var(--dim)]">x</span>{pick('x')}</label>
+          <label className="flex items-center gap-1.5 min-w-0 max-w-full"><span className="text-[var(--dim)]">y</span>{pick('y')}</label>
+          <label className="flex items-center gap-1.5 min-w-0 max-w-full"><span className="text-[var(--dim)]">x</span>{pick('x')}</label>
           {guides.length > 0 && (
-            <label className="flex items-center gap-1.5"><span className="text-[var(--dim)]">index line</span>
-              <select className="sel" value={gi} onChange={e => { setGi(+e.target.value); setC(null) }}>
+            <label className="flex items-center gap-1.5 min-w-0 max-w-full"><span className="text-[var(--dim)] shrink-0">index line</span>
+              <select className="sel min-w-0 flex-1" value={gi} onChange={e => { setGi(+e.target.value); setC(null) }}>
                 <option value={-1}>none</option>{guides.map(g => <option key={g.i} value={g.i}>{indexText(g.e)} · {g.use}</option>)}
               </select></label>)}
           <button className="pill hover:border-[var(--border-strong)] ml-auto" onClick={() => csv(`materials_${yKey}_vs_${xKey}.csv`, ['name', 'family', `${xKey}_lo`, `${xKey}_hi`, `${xKey}_basis`, `${yKey}_lo`, `${yKey}_hi`, `${yKey}_basis`, 'x_source', 'y_source'],
@@ -140,19 +153,20 @@ export function EngLayer({ seg }) {
           : <div className="text-sm text-[var(--dim)] py-16 text-center">No material in the shown families has both properties from an open source.</div>}
         {G && M0 != null && (
           <div className="text-[12px] leading-relaxed" aria-live="polite">
-            <b>{nPass}</b> of {rows.length} pass above the line <span className="mono">{indexText(G.e)} ≥ {fmtNum(M0)}</span> (whole range above it){nStr ? <>, <b>{nStr}</b> straddle it (dashed ring)</> : null}. Drag the line, or focus it and use ↑ ↓. Slope from the index for a {G.use}; {ASHBY}, Appendix B.
+            <b>{nPass}</b> of {rows.length} pass above the line <span className="mono">{indexText(G.e)} ≥ {fmtNum(M0)}</span> (whole range above it){nStr ? <>, <b>{nStr}</b> straddle it (dashed ring)</> : null}. Drag the line, or focus it and use ↑ ↓. Slope from the index for a {G.use}: {INDEX_SOURCE}, Table {G.t}.
           </div>)}
         <BiasNote />
       </div>
       {selM && <MaterialCard m={selM} data={data} onClose={() => setSel(null)} />}
-      <div className="card p-3 sm:p-4 overflow-x-auto">
+      <div className="card p-3 sm:p-4 overflow-x-auto" role="region" aria-label="Materials shown on the chart, as a table" tabIndex={0}>
+        <div className="sm:hidden text-[10.5px] text-[var(--dim)] mb-1">Wide table: swipe sideways to see every column.</div>
         <div className="text-xs font-semibold mb-2">{G ? `Ranked by ${indexText(G.e)}` : `Sorted by ${ax[yKey].label.toLowerCase()}`} · first {Math.min(40, rows.length)} of {rows.length}</div>
         <table className="w-full text-[12px]">
           <thead className="text-[var(--dim)]"><tr><th className="text-left font-normal py-1">material</th><th className="text-left font-normal">family</th>
             <th className="text-right font-normal">{ax[yKey].label} ({ax[yKey].unit})</th><th className="text-right font-normal">{ax[xKey].label} ({ax[xKey].unit})</th>{G && <th className="text-right font-normal">{indexText(G.e)}</th>}</tr></thead>
           <tbody>{rows.slice(0, 40).map(r => (
             <tr key={r.m.id} className="border-t border-[var(--border)] cursor-pointer hover:bg-[var(--panel2)]" onClick={() => setSel(r.m.id)}>
-              <td className="py-1 pr-2"><button className="text-left hover:text-[var(--accent)]" onClick={() => setSel(r.m.id)}>{r.m.name}</button></td>
+              <td className="py-1 pr-2"><button className="text-left hover:text-[var(--accent)]" onClick={() => setSel(r.m.id)}>{r.m.name}</button>{subTag(r.m) && <span className="block text-[10.5px] text-[var(--dim)]">{subTag(r.m)}</span>}</td>
               <td className="pr-2 whitespace-nowrap"><span className="inline-flex items-center gap-1.5"><FamDot id={r.m.family} />{FAM[r.m.family].label}</span></td>
               <td className="text-right mono whitespace-nowrap">{fmtProp(r.m.props[yKey])} <BasisBadge basis={r.m.props[yKey].basis} /></td>
               <td className="text-right mono whitespace-nowrap">{fmtProp(r.m.props[xKey])} <BasisBadge basis={r.m.props[xKey].basis} /></td>
@@ -211,7 +225,7 @@ export function ComponentView({ kind, family }) {
 }
 
 // =====================================================================================================
-const LIMITS = [['sy', 'min', 'σ ≥', 'MPa'], ['E', 'min', 'E ≥', 'GPa'], ['kic', 'min', 'K_Ic ≥', 'MPa·m^0.5'], ['rho', 'max', 'ρ ≤', 'g/cm³'], ['co2', 'max', 'CO₂ ≤', 'kg/kg']]
+const LIMITS = [['sy', 'min', 'σ ≥', 'MPa'], ['E', 'min', 'E ≥', 'GPa'], ['kic', 'min', 'K_Ic ≥', 'MPa·m^0.5'], ['rho', 'max', 'ρ ≤', 'g/cm³'], ['co2', 'max', 'CO₂ (primary) ≤', 'kg/kg']]
 
 export function ComponentDesigner() {
   const data = useEngmat()
@@ -256,9 +270,9 @@ export function ComponentDesigner() {
               <div className="seg flex-wrap" role="group" aria-label="Component">{COMPONENTS.map(c => <button key={c.id} className={comp === c.id ? 'on' : ''} aria-pressed={comp === c.id} onClick={() => set({ c: c.id, k: undefined, m: undefined })}>{c.label}</button>)}</div>
               <div className="text-[11.5px] text-[var(--dim)] mt-1">{C.what}.</div></div>
             <div className="flex flex-wrap gap-x-5 gap-y-2.5">
-              <div><div className="text-[11px] text-[var(--dim)] mb-1">2 · Constraint (what must not happen)</div>
+              <div className="max-w-full min-w-0"><div className="text-[11px] text-[var(--dim)] mb-1">2 · Constraint (what must not happen)</div>
                 <div className="seg flex-wrap" role="group" aria-label="Constraint">{Object.keys(C.cons).map(k => <button key={k} className={cons === k ? 'on' : ''} aria-pressed={cons === k} onClick={() => set({ k, m: undefined })}>{consName(k)}</button>)}</div></div>
-              <div><div className="text-[11px] text-[var(--dim)] mb-1">3 · Objective</div>
+              <div className="max-w-full min-w-0"><div className="text-[11px] text-[var(--dim)] mb-1">3 · Objective</div>
                 <div className="seg flex-wrap" role="group" aria-label="Objective">
                   {idx.noMass ? <button className="on" aria-pressed="true">{cons.startsWith('fracture') ? 'Largest tolerable flaw' : 'Smallest volume'}</button>
                     : OBJECTIVES.map(o => <button key={o.id} disabled={!!o.off} title={o.off ? `Not available: ${o.off}` : undefined} className={obj === o.id ? 'on' : ''} aria-pressed={obj === o.id} style={o.off ? { opacity: 0.45, cursor: 'not-allowed' } : undefined} onClick={() => !o.off && set({ o: o.id, m: undefined })}>{o.label}</button>)}
@@ -268,7 +282,7 @@ export function ComponentDesigner() {
           <div className="stat lg:max-w-[340px]">
             <div className="text-[11px] text-[var(--dim)]">Maximise the index</div>
             <div className="text-[22px] font-extrabold tracking-tight mono leading-tight mt-0.5">M = {indexText(idx.e)}</div>
-            <div className="text-[10.5px] text-[var(--dim)] mt-1 leading-snug">{PROP_SYMBOL.rho} density, E Young's modulus, G shear modulus, σ yield strength (woods: crushing strength along the grain), K_Ic fracture toughness{obj === 'co2' && !idx.noMass ? ', CO₂ per kg of primary production (mass × CO₂ per kg is minimised)' : ''}. {ASHBY}, Appendix B{idx.checked ? '; exponents also checked against Ashby\'s open teaching unit' : '; exponents re-derived (docs/DATA_LICENCES_design.md in the repository)'}.</div>
+            <div className="text-[10.5px] text-[var(--dim)] mt-1 leading-snug">{PROP_SYMBOL.rho} density, E Young's modulus, G shear modulus, σ yield strength (woods: crushing strength along the grain), K_Ic fracture toughness{obj === 'co2' && !idx.noMass ? ', CO₂ per kg of primary production (mass × CO₂ per kg is minimised)' : ''}. Index as tabulated in {INDEX_SOURCE}, Table {idx.table}{obj === 'co2' && !idx.noMass ? ', with ρ replaced by ρ × CO₂ as that appendix prescribes' : ''}; derivation in docs/DESIGN_INDICES.md of the repository.</div>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[12px] border-t border-[var(--border)] pt-2.5">
@@ -304,7 +318,7 @@ export function ComponentDesigner() {
                   <span className="mono text-[12px] text-[var(--dim)]">{r.tie ? '=' : ''}{r.rank}</span>
                   <span className="min-w-0">
                     <span className="flex items-center gap-1.5 text-[12.5px] font-medium"><FamDot id={r.m.family} /><span className="truncate">{r.m.name}</span></span>
-                    <span className="flex flex-wrap items-center gap-1 mt-0.5 text-[10.5px] text-[var(--dim)]">{basesOf(r.m, idx.e).map(([s, b]) => <span key={s} className="inline-flex items-center gap-0.5"><span className="mono">{s}</span><BasisBadge basis={b} /></span>)}</span>
+                    <span className="flex flex-wrap items-center gap-1 mt-0.5 text-[10.5px] text-[var(--dim)]">{subTag(r.m) && <span className="mr-1">{subTag(r.m)}</span>}{basesOf(r.m, idx.e).map(([s, b]) => <span key={s} className="inline-flex items-center gap-0.5"><span className="mono">{s}</span><BasisBadge basis={b} /></span>)}</span>
                   </span>
                   <span className="col-span-2 sm:col-span-1 flex items-center gap-2 mt-1 sm:mt-0">
                     <span className="relative flex-1 h-3 rounded bg-[var(--cell)]" aria-hidden="true">
@@ -316,7 +330,7 @@ export function ComponentDesigner() {
               </li>) })}
           </ol>
           {!ranked.length && <div className="text-sm text-[var(--dim)] py-8 text-center">No material is assessable with these limits and families.</div>}
-          {ranked.length > nShow && <button className="link text-[12px] self-start" onClick={() => setNShow(n => n + 50)}>show 50 more of {ranked.length - nShow}</button>}
+          {ranked.length > nShow && <button className="link text-[12px] self-start" onClick={() => setNShow(n => n + 50)}>show {Math.min(50, ranked.length - nShow)} more of {ranked.length - nShow}</button>}
           <BiasNote />
         </div>
 
@@ -339,7 +353,7 @@ export function ComponentDesigner() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {siz.dims.map(([l, v, u]) => <div key={l} className="stat"><div className="v mono !text-[17px]">{fmtNum(v)} <span className="text-[11px] font-normal text-[var(--dim)]">{u}</span></div><div className="k">{l}</div></div>)}
                   {siz.mass != null && <div className="stat"><div className="v mono !text-[17px]">{fmtNum(siz.mass)} <span className="text-[11px] font-normal text-[var(--dim)]">kg</span></div><div className="k">Estimated mass</div></div>}
-                  {siz.co2 != null && <div className="stat"><div className="v mono !text-[17px]">{fmtNum(siz.co2)} <span className="text-[11px] font-normal text-[var(--dim)]">kg CO₂e</span></div><div className="k">Estimated embodied CO₂ of the material</div></div>}
+                  {siz.co2 != null && <div className="stat"><div className="v mono !text-[17px]">{fmtNum(siz.co2)} <span className="text-[11px] font-normal text-[var(--dim)]">kg CO₂e</span></div><div className="k">Estimated embodied CO₂ of the material, primary production</div></div>}
                 </div>
               ) : <div className="text-[11.5px] text-[var(--dim)]">Enter positive values to size the section.</div>}
               {siz?.thin > 0.1 && <div className="text-[11px] text-amber-500">Wall / radius = {fmtNum(siz.thin)}: the thin-wall formula no longer applies.</div>}
@@ -357,23 +371,23 @@ export function ComponentDesigner() {
 // Case studies: presets that open the designer; the text explains the reasoning, the leaders are computed from the data
 const CASES = [
   { id: 'beam', c: 'beam', k: 'stiffness', o: 'mass', title: 'A light, stiff beam',
-    text: 'A beam of fixed length must not deflect more than a set amount, and its section may grow as needed. Stiffness in bending rises with the square of the section area, so a low-density material can afford a much larger section and still weigh less. The mass of the lightest beam that meets the stiffness scales as ρ/E^½, which is why low density counts for more than high modulus here, and why woods and light alloys compete with steel.',
-    ref: 'Ashby, ch. 5 (deriving material indices) and the oars and table-legs case studies of ch. 6.' },
+    text: 'A beam of fixed length must not deflect more than a set amount, and its section may grow as needed. For a section of fixed shape, stiffness in bending rises with the square of the section area, so a low-density material can afford a much larger section and still weigh less. The mass of the lightest beam that meets the stiffness scales as ρ/E^½, which is why low density counts for more than high modulus here, and why woods and light alloys compete with steel.',
+    ref: 'Index: Ashby, Material and Process Selection Charts (2010), Table A1, beam, section area free.' },
   { id: 'tie', c: 'tie', k: 'strength', o: 'mass', title: 'A light, strong tie',
     text: 'A rod in pure tension fails when the stress reaches the strength. The section needed is the load divided by the strength, so the mass scales as ρ/σ: specific strength decides. There is no geometric leverage in tension, so unlike the beam, density and strength count equally.',
-    ref: 'Ashby, ch. 5; Appendix B, strength-limited design.' },
+    ref: 'Index: Ashby, Material and Process Selection Charts (2010), Table A2, tie.' },
   { id: 'panel', c: 'panel', k: 'stiffness', o: 'mass', title: 'A light, stiff panel',
-    text: 'A flat panel of fixed length and width may only change its thickness. Bending stiffness then rises with the cube of the thickness, and the mass of the lightest adequate panel scales as ρ/E^⅓. Density matters even more than for the beam: halving the density is worth an eightfold loss of modulus.',
-    ref: 'Ashby, ch. 5; Appendix B, stiffness-limited design (panel).' },
+    text: 'A flat panel of fixed length and width may only change its thickness. Bending stiffness then rises with the cube of the thickness, and the mass of the lightest adequate panel scales as ρ/E^⅓. Density matters even more than for the beam: a material of half the density can have one eighth of the modulus and still give a panel of the same mass.',
+    ref: 'Index: Ashby, Material and Process Selection Charts (2010), Table A1, panel, thickness free.' },
   { id: 'spring', c: 'spring', k: 'strengthV', o: 'mass', title: 'A compact spring',
     text: 'A spring must store elastic energy and give it back, so it must not yield. The energy stored per unit volume at the yield point is σ²/2E: high strength helps twice, and a low modulus helps too, which is why both hardened steels and some low-modulus alloys make good springs. Where weight matters more than space, divide by density as well.',
-    ref: 'Ashby, ch. 6, materials for springs.' },
+    ref: 'Index: Ashby, Material and Process Selection Charts (2010), Table A3, springs.' },
   { id: 'lbb', c: 'vessel', k: 'fracture', o: 'mass', title: 'A pressure vessel that leaks before it breaks',
     text: 'A crack in a vessel wall can grow until it penetrates the wall. If the wall is still stable at that point the vessel leaks, the pressure drops and the failure is found; if not, it bursts. Requiring a through-wall crack to be stable while the wall carries its working stress gives the index K_Ic²/σ. A related, simpler test asks only that the wall yields before a crack of given size runs: K_Ic/σ. Both reward toughness and penalise very high strength, the opposite of the lightest-wall index σ/ρ. Only materials with a sourced K_Ic can be ranked.',
-    ref: 'Ashby, ch. 6, safe pressure vessels.' },
-  { id: 'co2', c: 'beam', k: 'stiffness', o: 'co2', title: 'A stiff beam with the least embodied CO₂',
-    text: 'To minimise the CO₂ released in making the material rather than the mass, multiply the mass of the beam by the CO₂ per kilogram: the density in the index is replaced by ρ × CO₂. The figures are cradle-to-gate values for primary metal; alloys are composition-weighted estimates, and woods have no value from this source, so they cannot be ranked here even though they would be expected to do well.',
-    ref: 'Ashby, ch. 15 (materials and the environment); CO₂ data: Nuss and Eckelman, PLoS ONE 9, e101298 (2014).' },
+    ref: 'Indices: Ashby, Material and Process Selection Charts (2010), Table A5, pressure vessel.' },
+  { id: 'co2', c: 'beam', k: 'stiffness', o: 'co2', title: 'A stiff beam with the least embodied CO₂ (primary production)',
+    text: 'To minimise the CO₂ released in making the material rather than the mass, multiply the mass of the beam by the CO₂ per kilogram: the density in the index is replaced by ρ × CO₂. The figures are cradle-to-gate values for primary metal; alloys are composition-weighted estimates, and woods have no value from this source, so they are listed as not assessable rather than ranked.',
+    ref: 'Index: Ashby, Material and Process Selection Charts (2010), Table A1 with ρ replaced by ρ × CO₂ (appendix introduction). CO₂ data: Nuss and Eckelman, PLoS ONE 9, e101298 (2014), Table S38, primary production.' },
 ]
 export function CaseStudies() {
   const data = useEngmat()
@@ -383,7 +397,7 @@ export function CaseStudies() {
     <div className="flex flex-col gap-3">
       <div className="card p-3 sm:p-4 flex flex-col gap-1.5">
         <div className="flex items-center gap-2 text-[10.5px] uppercase tracking-[.12em] text-[var(--dim)]"><BookOpen size={13} className="text-[var(--accent)]" /> Case studies · worked selections that open in the designer</div>
-        <div className="text-[12.5px] text-[var(--dim)] max-w-4xl leading-relaxed">Each case states the function, the constraint and the objective, and the performance index that follows. The method is Ashby's ({ASHBY}); the words are ours. The leaders listed under each case are computed in your browser from the current data, so they change when the data does.</div>
+        <div className="text-[12.5px] text-[var(--dim)] max-w-4xl leading-relaxed">Each case states the function, the constraint and the objective, and the performance index that follows. The method is Ashby's ({ASHBY}); each index was checked against the table of {INDEX_SOURCE}, and re-derived in docs/DESIGN_INDICES.md; the words are ours. The leaders listed under each case are computed in your browser from the current data, so they change when the data does.</div>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         {CASES.map(cs => {

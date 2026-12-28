@@ -36,13 +36,14 @@ Live: https://akhtar07.github.io/compass-explorer/
     range bars and ellipses, family envelopes, a draggable index line with a pass count), plus the three earlier
     layers at `#/ashby?l=compounds|systems|elements`.
   - *Component designer* (`#/designer?c=beam&k=stiffness&o=mass&m=<id>`): tie, beam, panel, shaft, column, pressure
-    vessel or spring; stiffness, strength or fracture constraint; mass or embodied-CO2 objective (cost is disabled:
+    vessel or spring; stiffness, strength or fracture constraint; mass or embodied-CO2 (primary production) objective (cost is disabled:
     no price source has passed the licence gate). Materials are ranked by the Ashby performance index evaluated at
     both ends of every property range; overlapping intervals tie; a material lacking a needed property is "not
     assessable", never passed. Schematic 3D view (`three`, loaded only here; static SVG without WebGL or under
     `prefers-reduced-motion`) and an illustrative textbook sizing.
   - *Case studies* (`#/cases`): six presets that open the designer.
-  Logic: `src/lib/design.js`; licence evidence, index derivations and palette check: `docs/DATA_LICENCES_design.md`.
+  Logic: `src/lib/design.js`; licence evidence and palette check: `docs/DATA_LICENCES_design.md`;
+  performance indices, their source and derivations: `docs/DESIGN_INDICES.md`.
 
 ## Data (`public/data/`, all generated)
 | file | builder | content |

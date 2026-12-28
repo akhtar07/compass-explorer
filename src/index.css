@@ -255,7 +255,7 @@ button.kbd:hover { color: var(--text); border-color: var(--accent); }
 .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .seg::-webkit-scrollbar { display: none; }
 .seg > button { white-space: nowrap; flex-shrink: 0; }
-.seg.flex-wrap > button { flex-shrink: 1; }
+.seg.flex-wrap > button { flex-shrink: 1; white-space: normal; text-align: left; }
 /* phones: a grid cell may shrink below its widest child (tables, charts), which then wraps or scrolls inside it */
 @media (max-width: 480px) { .grid > * { min-width: 0; } }
 

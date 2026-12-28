@@ -19,14 +19,18 @@ captured licence pages are not committed (see `.gitignore`), their sha256 is lis
 | USGS Mineral Commodity Summaries | NOT USED | The USGS copyright page returned HTTP 202 with an empty body on every attempt; the terms were not confirmed first-hand. Consequence: the cost objective is shown disabled. |
 | MatWeb, MakeItFrom, Granta / EduPack, ICE database, Cambridge Materials Data Book | NEVER USED | Proprietary or not redistributable; not opened for data. |
 
-## Omitted, for the owner to decide
+## Omitted, and the owner's decisions of 2026-12-28
 
-- Ceramics, polymers, foams, composites: no open, redistributable source of mechanical properties passed the gate.
-  Options: keep omitted; add cited Wikipedia rows (CC BY-SA); ask a publisher.
-- Thermal conductivity of alloys (NIST question above). Prices (USGS not confirmed).
-- High-entropy-alloy toughness (Fan et al.): licence fine, curation pending.
-- 25 MIL-HDBK-5J design tables the parser could not read completely (listed in `engmat.json` meta.dropped) and the
-  two laminate tables of section 7.5 (not metals).
+- Ceramics, polymers, foams, composites: omitted for now (no open, redistributable source of mechanical properties
+  has passed the gate). The Materials chart says so under "What is not". The owner intends to add them later; see
+  "Adding a family later" below.
+- CO2 and cumulative energy demand stay on the primary-production rows of Nuss and Eckelman, Table S38 (the row
+  labelled with the bare element symbol where one exists, else the supply-weighted TOTAL row). The site says
+  "primary production" wherever a CO2 figure is shown: axis label, objective, hard limit, sizing result, case study.
+- Cost stays disabled (USGS terms not confirmed first-hand).
+- Still open: thermal conductivity of alloys (NIST question above); high-entropy-alloy toughness (Fan et al.:
+  licence fine, curation pending); 25 MIL-HDBK-5J design tables the parser could not read completely (listed in
+  `engmat.json` meta.dropped) and the two laminate tables of section 7.5 (not metals).
 
 ## Raw files (sha256)
 
@@ -51,24 +55,32 @@ a8d0c541349444a78fdacb5c3abf616383905281bbd7f166777a03dea3cc7110  zenodo_ti/dax-
 
 ## Performance indices
 
-Cited to M. F. Ashby, Materials Selection in Mechanical Design, 4th ed. (Butterworth-Heinemann, 2011), Appendix B.
-Read first-hand (not copied) in Ashby's open Ansys teaching unit "Material selection"
-(https://www.ansys.com/content/dam/web/academic/education-resources/2025r1/material-selection-lecture-unit-pptselen25.pdf):
-tie strength σ/ρ; beam stiffness E^1/2/ρ; column buckling E^1/2/ρ; beam strength σ^2/3/ρ.
-The others were re-derived here and NOT checked against the printed table; they should be checked against the book:
-
-- tie, stiffness: δ = FL/(AE), m = ALρ, so m ∝ ρ/E.
-- panel (width and length fixed, thickness free): stiffness ∝ E t³ so m ∝ ρ/E^1/3; strength σ ∝ 1/t² so m ∝ ρ/σ^1/2.
-- solid round shaft: stiffness ∝ G d⁴ so m ∝ ρ/G^1/2; strength τ ∝ 1/d³ so m ∝ ρ/σ^2/3.
-- thin-walled pressure vessel: t = pR/σ so m ∝ ρ/σ; yield before break K_Ic/σ; leak before break K_Ic²/σ.
-- spring: elastic energy per volume σ²/(2E); per mass σ²/(2Eρ).
-- CO₂ objective: mass × CO₂ per kg, so ρ is replaced by ρ·CO₂ in the mass index.
+All fifteen indices were checked first-hand against M. F. Ashby, *Material and Process Selection Charts* (Granta
+Design, 2010), Appendix: material indices, and re-derived. The table, the sources and the derivations are in
+`docs/DESIGN_INDICES.md`.
 
 ## Family colours
 
-Eight categorical slots in fixed order (steel, Al, Ti, Ni/Co, Mg, Cu, wood, element), checked with the dataviz
-palette validator in both themes: light `#257de0 #f47230 #00b894 #f2a600 #ee7fac #008a17 #6a4ce2 #ec4647` on
-`#ffffff`: all checks pass, with the warning that four slots are under 3:1 against the surface ("relief required");
-dark `#338ced #e76624 #00a888 #d28e05 #e24d8b #0aac23 #9887ef #eb6263` on `#121a30`: all checks pass. Because of
-that warning and because eight hues cannot all be told apart pairwise, every family also has its own marker shape,
-a text label on its envelope, and the table below the chart. The four phase-class colours are not reused.
+Nine categorical slots in fixed order (steel, Al, Ti, Ni/Co, Mg, Cu, Be, wood, element), checked with the dataviz
+palette validator in both themes (adjacent pairs, the legend order). Light
+`#257de0 #f47230 #00b894 #f2a600 #ee7fac #008a17 #7c376f #6a4ce2 #ec4647` on `#ffffff`: all checks pass, with the
+warning that four slots are under 3:1 against the surface ("relief required"). Dark
+`#338ced #e76624 #00a888 #d28e05 #e24d8b #0aac23 #8c467e #9887ef #eb6263` on `#121a30`: all checks pass, with the
+same warning for the beryllium slot (2.71:1).
+
+The first eight are the validator's documented palette. Beryllium (two handbook tables) is a ninth, plum slot
+(OKLCH hue 335) chosen by search so that it clears the validator's floors against every one of the other eight
+slots, not only its neighbours: worst pair light ΔE 18.7 normal vision / 17.3 colour-vision-deficient, dark
+16.9 / 9.6 (floors 15 and 8). It has its own marker (five-pointed star).
+
+Because of the contrast warnings and because nine hues cannot all be told apart pairwise, every family also has
+its own marker shape, a text label on its envelope, and the table below the chart. The four phase-class colours
+are not reused.
+
+## Adding a family later (ceramics, polymers, foams, composites)
+
+A family is an id on each material plus one row in three lists: `FAMILIES` in `scripts/build_engmat.py`,
+`FAMILIES` in `src/lib/design.js` (label, colour per theme, marker), and the accepted ids in
+`scripts/verify_engmat.py`. Charts, legend, designer and tables read the family list; nothing else is keyed to
+the present nine. A tenth colour should not be generated: past nine, group families or reuse a hue with a
+different marker and say so here.

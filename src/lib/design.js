@@ -2,7 +2,8 @@
 // No number about a material is typed in here: values come from public/data/engmat.json (scripts/build_engmat.py).
 
 // ---- material families: categorical slots in a fixed order (validated in both themes with the dataviz palette validator,
-// adjacent pairs; see docs/DATA_LICENCES_design.md). Colour is never the only cue: each family also has its own marker shape and
+// adjacent pairs; see docs/DATA_LICENCES_design.md). A further family (ceramics, polymers, ...) is one more row here plus one
+// row in FAMILIES of scripts/build_engmat.py (scripts/verify_engmat.py lists the ids it accepts). Colour is never the only cue: each family also has its own marker shape and
 // a text label on its envelope. These are separate from the four phase-class colours (lib/util.js CLASS_COLOR).
 export const FAMILIES = [
   { id: 'steel', label: 'Steels', light: '#257de0', dark: '#338ced', shape: 'square' },
@@ -10,7 +11,8 @@ export const FAMILIES = [
   { id: 'ti', label: 'Titanium alloys', light: '#00b894', dark: '#00a888', shape: 'diamond' },
   { id: 'ni', label: 'Ni / Co alloys', light: '#f2a600', dark: '#d28e05', shape: 'triangle' },
   { id: 'mg', label: 'Magnesium alloys', light: '#ee7fac', dark: '#e24d8b', shape: 'tridown' },
-  { id: 'cu', label: 'Copper alloys, beryllium', light: '#008a17', dark: '#0aac23', shape: 'plus' },
+  { id: 'cu', label: 'Copper alloys', light: '#008a17', dark: '#0aac23', shape: 'plus' },
+  { id: 'be', label: 'Beryllium', light: '#7c376f', dark: '#8c467e', shape: 'star' },
   { id: 'wood', label: 'Woods (along grain)', light: '#6a4ce2', dark: '#9887ef', shape: 'hex' },
   { id: 'element', label: 'Pure elements', light: '#ec4647', dark: '#eb6263', shape: 'cross' },
 ]
@@ -40,42 +42,45 @@ export const PROP_SYMBOL = { rho: 'ρ', E: 'E', G: 'G', sy: 'σ', uts: 'σ_u', k
 export const AXIS_ORDER = ['rho', 'E', 'sy', 'uts', 'kic', 'G', 'kappa', 'co2', 'ced', 'mor']
 
 // ---- Ashby performance indices: M = Π property^exponent, to be maximised.
-// Source: M. F. Ashby, Materials Selection in Mechanical Design, 4th ed. (Butterworth-Heinemann, 2011), Appendix B
-// (material indices: stiffness-limited, strength-limited and fracture-limited design). The four indices marked `checked`
-// were also read first-hand in Ashby's open Ansys teaching unit; the others were re-derived (docs/DATA_LICENCES_design.md).
+// Every exponent and load case below was read first-hand in M. F. Ashby, "Material and Process Selection Charts" (CES EduPack
+// Resource Booklet 2, Granta Design, January 2010), Appendix: material indices; `t` names the table (A1 stiffness-limited,
+// A2 strength-limited, A3 springs, A5 damage-tolerant design). Row by row, with a derivation of each: docs/DESIGN_INDICES.md.
+// σ is the failure strength σ_f of the tables, taken here as the yield strength (woods: crushing strength along the grain).
 export const COMPONENTS = [
-  { id: 'tie', label: 'Tie', what: 'Rod in tension; length fixed, section free',
-    cons: { stiffness: { e: { E: 1, rho: -1 }, checked: false }, strength: { e: { sy: 1, rho: -1 }, checked: true } } },
+  { id: 'tie', label: 'Tie', what: 'Rod in tension; length fixed, section area free',
+    cons: { stiffness: { e: { E: 1, rho: -1 }, t: 'A1' }, strength: { e: { sy: 1, rho: -1 }, t: 'A2' } } },
   { id: 'beam', label: 'Beam', what: 'Loaded in bending; length and section shape fixed, section area free',
-    cons: { stiffness: { e: { E: 0.5, rho: -1 }, checked: true }, strength: { e: { sy: 2 / 3, rho: -1 }, checked: true } } },
+    cons: { stiffness: { e: { E: 0.5, rho: -1 }, t: 'A1' }, strength: { e: { sy: 2 / 3, rho: -1 }, t: 'A2' } } },
   { id: 'panel', label: 'Plate / panel', what: 'Flat plate in bending; length and width fixed, thickness free',
-    cons: { stiffness: { e: { E: 1 / 3, rho: -1 } }, strength: { e: { sy: 0.5, rho: -1 } } } },
-  { id: 'shaft', label: 'Shaft', what: 'Solid round bar in torsion; length fixed, diameter free',
-    cons: { stiffness: { e: { G: 0.5, rho: -1 } }, strength: { e: { sy: 2 / 3, rho: -1 } } } },
-  { id: 'column', label: 'Column', what: 'Slender strut in compression; length fixed, section area free',
-    cons: { stiffness: { e: { E: 0.5, rho: -1 }, checked: true, name: 'buckling' }, strength: { e: { sy: 1, rho: -1 }, name: 'crushing (short column)' } } },
-  { id: 'vessel', label: 'Pressure vessel', what: 'Thin-walled cylinder with end caps under internal pressure; radius fixed, wall free',
-    cons: { strength: { e: { sy: 1, rho: -1 } },
-      fracture: { e: { kic: 2, sy: -1 }, name: 'leak before break', noMass: true },
-      fracture2: { e: { kic: 1, sy: -1 }, name: 'yield before break', noMass: true } } },
-  { id: 'spring', label: 'Spring', what: 'Stores elastic energy without yielding',
-    cons: { strength: { e: { sy: 2, E: -1, rho: -1 }, name: 'no yield, energy per unit mass' },
-      strengthV: { e: { sy: 2, E: -1 }, name: 'no yield, energy per unit volume', noMass: true } } },
+    cons: { stiffness: { e: { E: 1 / 3, rho: -1 }, t: 'A1' }, strength: { e: { sy: 0.5, rho: -1 }, t: 'A2' } } },
+  { id: 'shaft', label: 'Shaft', what: 'Solid round bar in torsion; length and section shape fixed, section area free',
+    cons: { stiffness: { e: { G: 0.5, rho: -1 }, t: 'A1' }, strength: { e: { sy: 2 / 3, rho: -1 }, t: 'A2' } } },
+  { id: 'column', label: 'Column', what: 'Strut in compression; length and section shape fixed, section area free',
+    cons: { stiffness: { e: { E: 0.5, rho: -1 }, t: 'A1', name: 'elastic buckling (slender column)' }, strength: { e: { sy: 1, rho: -1 }, t: 'A2', name: 'crushing (short column)' } } },
+  { id: 'vessel', label: 'Pressure vessel', what: 'Thin-walled cylinder under internal pressure; pressure and radius fixed, wall thickness free',
+    cons: { strength: { e: { sy: 1, rho: -1 }, t: 'A2' },
+      fracture: { e: { kic: 2, sy: -1 }, t: 'A5', name: 'leak before break', noMass: true },
+      fracture2: { e: { kic: 1, sy: -1 }, t: 'A5', name: 'yield before break', noMass: true } } },
+  { id: 'spring', label: 'Spring', what: 'Stores elastic energy without failing',
+    cons: { strength: { e: { sy: 2, E: -1, rho: -1 }, t: 'A3', name: 'no yield, energy per unit mass' },
+      strengthV: { e: { sy: 2, E: -1 }, t: 'A3', name: 'no yield, energy per unit volume', noMass: true } } },
 ]
+export const INDEX_SOURCE = 'M. F. Ashby, Material and Process Selection Charts (Granta Design, 2010), Appendix: material indices'
 export const COMP = Object.fromEntries(COMPONENTS.map(c => [c.id, c]))
 export const CONSTRAINT_LABEL = { stiffness: 'Stiffness', strength: 'Strength', fracture: 'Fracture', fracture2: 'Fracture', strengthV: 'Strength' }
 export const OBJECTIVES = [
   { id: 'mass', label: 'Minimum mass' },
-  { id: 'co2', label: 'Minimum embodied CO₂' },
+  { id: 'co2', label: 'Minimum embodied CO₂ (primary production)' },
   { id: 'cost', label: 'Minimum cost', off: 'no price source has passed the licence gate yet' },
 ]
-// exponents of the index for a component / constraint / objective; CO2 replaces ρ by ρ·CO2 (CO2 per kg times mass)
+// exponents of the index for a component / constraint / objective. For the CO2 objective ρ is replaced by ρ·CO2, as the same
+// appendix states ("To minimize energy content or CO2 burden, replace ρ by ... CO2 ρ"); CO2 here = primary production, per kg
 export function indexOf(compId, consId, objective = 'mass') {
   const c = COMP[compId]?.cons[consId]
   if (!c) return null
   const e = { ...c.e }
   if (objective === 'co2' && !c.noMass && e.rho) e.co2 = e.rho
-  return { e, noMass: !!c.noMass, checked: !!c.checked, name: c.name }
+  return { e, noMass: !!c.noMass, table: c.t, name: c.name }
 }
 const FRAC = { 0.5: '½', [1 / 3]: '⅓', [2 / 3]: '⅔' }
 const sup = x => (x === 1 ? '' : FRAC[x] ? `^${FRAC[x]}` : x === 2 ? '²' : `^${x}`)
@@ -140,17 +145,17 @@ export function guideSlope(e, xKey, yKey) {
   if (keys.length !== 2 || e[xKey] == null || e[yKey] == null || e[yKey] === 0) return null
   return -e[xKey] / e[yKey]
 }
-export const CHART_GUIDES = [   // offered on the Materials chart when the axes match
-  { x: 'rho', y: 'E', e: { E: 1, rho: -1 }, use: 'light stiff tie' },
-  { x: 'rho', y: 'E', e: { E: 0.5, rho: -1 }, use: 'light stiff beam, column' },
-  { x: 'rho', y: 'E', e: { E: 1 / 3, rho: -1 }, use: 'light stiff panel' },
-  { x: 'rho', y: 'G', e: { G: 0.5, rho: -1 }, use: 'light stiff shaft' },
-  { x: 'rho', y: 'sy', e: { sy: 1, rho: -1 }, use: 'light strong tie, vessel' },
-  { x: 'rho', y: 'sy', e: { sy: 2 / 3, rho: -1 }, use: 'light strong beam, shaft' },
-  { x: 'rho', y: 'sy', e: { sy: 0.5, rho: -1 }, use: 'light strong panel' },
-  { x: 'sy', y: 'kic', e: { kic: 1, sy: -1 }, use: 'vessel, yield before break' },
-  { x: 'sy', y: 'kic', e: { kic: 2, sy: -1 }, use: 'vessel, leak before break' },
-  { x: 'E', y: 'sy', e: { sy: 2, E: -1 }, use: 'spring, energy per volume' },
+export const CHART_GUIDES = [   // offered on the Materials chart when the axes match; `t` = table of the appendix cited above
+  { x: 'rho', y: 'E', e: { E: 1, rho: -1 }, use: 'light stiff tie', t: 'A1' },
+  { x: 'rho', y: 'E', e: { E: 0.5, rho: -1 }, use: 'light stiff beam, column', t: 'A1' },
+  { x: 'rho', y: 'E', e: { E: 1 / 3, rho: -1 }, use: 'light stiff panel', t: 'A1' },
+  { x: 'rho', y: 'G', e: { G: 0.5, rho: -1 }, use: 'light stiff shaft', t: 'A1' },
+  { x: 'rho', y: 'sy', e: { sy: 1, rho: -1 }, use: 'light strong tie, vessel', t: 'A2' },
+  { x: 'rho', y: 'sy', e: { sy: 2 / 3, rho: -1 }, use: 'light strong beam, shaft', t: 'A2' },
+  { x: 'rho', y: 'sy', e: { sy: 0.5, rho: -1 }, use: 'light strong panel', t: 'A2' },
+  { x: 'sy', y: 'kic', e: { kic: 1, sy: -1 }, use: 'vessel, yield before break', t: 'A5' },
+  { x: 'sy', y: 'kic', e: { kic: 2, sy: -1 }, use: 'vessel, leak before break', t: 'A5' },
+  { x: 'E', y: 'sy', e: { sy: 2, E: -1 }, use: 'spring, energy per volume', t: 'A3' },
 ]
 // best axes to show an index on the small chart beside the ranking
 export function axesFor(e) {

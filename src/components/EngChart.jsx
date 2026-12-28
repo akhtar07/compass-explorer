@@ -35,6 +35,7 @@ export function Marker({ shape, x, y, r, fill, stroke, hollow, sw = 1 }) {
     case 'tridown': return <path d={`M${x} ${y + 1.25 * r}L${x + 1.15 * r} ${y - r}L${x - 1.15 * r} ${y - r}Z`} {...p} />
     case 'hex': return <path d={`M${x - r} ${y - 0.6 * r}L${x} ${y - 1.2 * r}L${x + r} ${y - 0.6 * r}L${x + r} ${y + 0.6 * r}L${x} ${y + 1.2 * r}L${x - r} ${y + 0.6 * r}Z`} {...p} />
     case 'plus': return <path d={`M${x - 1.2 * r} ${y}H${x + 1.2 * r}M${x} ${y - 1.2 * r}V${y + 1.2 * r}`} stroke={fill} strokeWidth={2.2} fill="none" />
+    case 'star': return <path d={`M${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => { const q = i % 2 ? 0.62 * r : 1.5 * r, t = Math.PI * i / 5; return `${(x + q * Math.sin(t)).toFixed(2)} ${(y - q * Math.cos(t)).toFixed(2)}` }).join('L')}Z`} {...p} />
     case 'cross': return <path d={`M${x - r} ${y - r}L${x + r} ${y + r}M${x - r} ${y + r}L${x + r} ${y - r}`} stroke={fill} strokeWidth={2} fill="none" />
     default: return <circle cx={x} cy={y} r={r} {...p} />
   }
@@ -51,7 +52,8 @@ export default function EngChart({ data, xKey, yKey, hidden, height = 460, compa
   const H = height
 
   const pts = useMemo(() => data.materials.filter(m => m.props[xKey] && m.props[yKey] && !(hidden && hidden.has(m.family)) && lo(m.props[xKey]) > 0 && lo(m.props[yKey]) > 0)
-    .map(m => ({ m, x0: L10(lo(m.props[xKey])), x1: L10(hi(m.props[xKey])), y0: L10(lo(m.props[yKey])), y1: L10(hi(m.props[yKey])), xm: L10(mid(m.props[xKey])), ym: L10(mid(m.props[yKey])) })),
+    .map(m => ({ m, x0: L10(lo(m.props[xKey])), x1: L10(hi(m.props[xKey])), y0: L10(lo(m.props[yKey])), y1: L10(hi(m.props[yKey])), xm: L10(mid(m.props[xKey])), ym: L10(mid(m.props[yKey])) }))
+    .sort((a, b) => (b.m.family === 'element') - (a.m.family === 'element')),   // pure elements are drawn first, so an alloy family is never hidden under an element cross
   [data, xKey, yKey, hidden])
   const dom = useMemo(() => {
     if (!pts.length) return { xa: 0, xb: 1, ya: 0, yb: 1 }
@@ -114,6 +116,7 @@ export default function EngChart({ data, xKey, yKey, hidden, height = 460, compa
     return inb.length >= 2 ? [inb[0], inb[inb.length - 1]] : null
   })() : null
   const labelSet = new Set(labelIds || [])
+  const gLeft = pts.some(p => labelSet.has(p.m.id) && sx(p.xm) > W * 0.55)   // a labelled point sits near the right end of the line: put the line's label at its left end
   const shown = hover?.p
   const lit = p => !state || !dimBelow || state[p.m.id] !== 'below'
 
@@ -154,8 +157,11 @@ export default function EngChart({ data, xKey, yKey, hidden, height = 460, compa
         {!compact && W >= 520 && env.map(({ f, top, h }) => h.length > 0 && (
           <text key={'l' + f.id} x={Math.min(W - pad.r - 4, Math.max(pad.l + 4, top[0]))} y={Math.max(pad.t + 10, top[1] - 8)} textAnchor="middle" fontSize="11" fontWeight="600"
             fill={ink} stroke={theme === 'light' ? '#ffffff' : '#121a30'} strokeWidth={3} paintOrder="stroke">{f.label}</text>))}
-        {pts.filter(p => labelSet.has(p.m.id)).map(p => (
-          <text key={'n' + p.m.id} x={sx(p.xm) + 9} y={sy(p.ym) - 7} fontSize="10.5" fontWeight="600" fill={ink} stroke={theme === 'light' ? '#ffffff' : '#121a30'} strokeWidth={3} paintOrder="stroke">{p.m.name.length > 30 ? p.m.name.slice(0, 28) + '…' : p.m.name}</text>))}
+        {pts.filter(p => labelSet.has(p.m.id)).map(p => {
+          const x = sx(p.xm), right = W - pad.r - x - 9, left = x - 11, full = p.m.name.length > 30 ? p.m.name.slice(0, 28) + '…' : p.m.name
+          const flip = full.length * 6 > right && left > right               // the name would run off the right edge: write it to the left of the point
+          const fit = Math.max(4, Math.floor((flip ? left : right) / 6)), name = full.length > fit ? full.slice(0, fit - 1) + '…' : full
+          return <text key={'n' + p.m.id} x={x + (flip ? -9 : 9)} y={sy(p.ym) + (sy(p.ym) < pad.t + 22 ? 18 : -7)} textAnchor={flip ? 'end' : 'start'} fontSize="10.5" fontWeight="600" fill={ink} stroke={theme === 'light' ? '#ffffff' : '#121a30'} strokeWidth={3} paintOrder="stroke">{name}</text> })}
 
         {g && lineEnds && (
           <g>
@@ -163,7 +169,7 @@ export default function EngChart({ data, xKey, yKey, hidden, height = 460, compa
             <line x1={sx(lineEnds[0][0])} y1={sy(lineEnds[0][1])} x2={sx(lineEnds[1][0])} y2={sy(lineEnds[1][1])} stroke="transparent" strokeWidth={22}
               style={{ cursor: onGuide ? 'grab' : 'default' }} onMouseDown={e => { if (onGuide) { drag.current = true; e.preventDefault() } }}
               onTouchStart={() => { drag.current = !!onGuide }} onTouchMove={e => { if (!drag.current) return; const t = e.touches[0]; const r = box.current.getBoundingClientRect(); moveGuide(t.clientX - r.left, t.clientY - r.top) }} onTouchEnd={() => { drag.current = false }} />
-            <text x={sx(lineEnds[1][0]) - 6} y={sy(lineEnds[1][1]) + (g.slope > 0 ? 14 : -6)} textAnchor="end" fontSize="10.5" fontWeight="600" fill={ink} stroke={theme === 'light' ? '#ffffff' : '#121a30'} strokeWidth={3} paintOrder="stroke">
+            <text x={gLeft ? sx(lineEnds[0][0]) + 6 : sx(lineEnds[1][0]) - 6} y={gLeft ? sy(lineEnds[0][1]) - 6 : sy(lineEnds[1][1]) + (g.slope > 0 ? 14 : -6)} textAnchor={gLeft ? 'start' : 'end'} fontSize="10.5" fontWeight="600" fill={ink} stroke={theme === 'light' ? '#ffffff' : '#121a30'} strokeWidth={3} paintOrder="stroke">
               {indexText(g.e)} = {fmtNum(Math.pow(10, g.e[yKey] * c))}
             </text>
           </g>)}
