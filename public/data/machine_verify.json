@@ -1,0 +1,8 @@
+{
+ "ok": true,
+ "n_checks": 956,
+ "n_fail": 0,
+ "failed": [],
+ "tool": "PyMuPDF 1.27.2.3:",
+ "checks": "all passed"
+}
