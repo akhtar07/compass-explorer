@@ -10,6 +10,7 @@ export const useApp = () => useContext(AppCtx)
 //          #/table  #/map  #/ashby  #/descriptors  #/benchmark  #/upload
 //          #/pair/Ag-Al   #/compare/Ag-Al,Al-Ti   #/space?e=Co,Cr   #/design?f=CoCrFeNi (designer preloaded)   #/design?s=Ti (solubility map of a base metal)
 //          #/machine?el=shaft&m=<material id>   (Machine elements)
+//          #/thread?step=window (design thread, six steps)   #/report (printable report of the brief)   #/alloys?c=Ti90Al6V4,Ti86Al10V4 (alloy compare)
 //          #/table?a=Ti&b=Al&m=classify   #/map?x=D2&y=D7&c=class&hl=Ti   #/maps?s=Co-Cr-Ni   #/maps?v=rel
 export function parseHash(h) {
   const s = (h || '').replace(/^#\/?/, '')
@@ -30,6 +31,10 @@ export function decodeBrief(t) {
   if (!t) return null
   try { const o = JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g, '+').replace(/_/g, '/'))))); return o && typeof o === 'object' && !Array.isArray(o) ? o : null } catch { return null }
 }
+// the last brief seen in this browser (a convenience copy: a page opened without b= never applies it by itself)
+export const lastBrief = () => { try { return decodeBrief(localStorage.getItem('brief:last')) } catch { return null } }
+// the brief of the address as it is now (not of the last render)
+export const briefNow = () => decodeBrief(parseHash(window.location.hash).params.b)
 const withBrief = (h, b) => (b ? `${h}${h.includes('?') ? '&' : '?'}b=${b}` : h)
 // `b`: encoded brief to append (the caller passes the active one, so every route keeps it)
 export function toHash(tab, extra, b) {
@@ -70,6 +75,7 @@ export function AppProvider({ children }) {
   }, [])
   const openPair = useCallback(key => navigate('pair', key), [navigate])
   const brief = useMemo(() => decodeBrief(route.params.b), [route.params.b])
+  useEffect(() => { if (brief && route.params.b) { try { localStorage.setItem('brief:last', route.params.b) } catch {} } }, [brief, route.params.b])
   // rewrite the brief of the current view in place (no history entry): an object replaces it, null removes it
   const setBrief = useCallback(o => {
     const cur = window.location.hash, [path, query = ''] = cur.replace(/^#/, '').split('?')

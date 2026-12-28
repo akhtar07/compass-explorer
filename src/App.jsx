@@ -1,8 +1,9 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FlaskConical, Boxes, Triangle, Database, Grid3x3, BookOpen, ScatterChart, UploadCloud, Compass, Sun, Moon, Search, LineChart, BarChart3, Github, ArrowLeft, ChevronLeft, ChevronRight, ArrowUp, Pin, Wrench, PencilRuler, Lightbulb, GitCompare, X, Link2, Check, Shuffle, Keyboard, Cog, ClipboardList, Droplets } from 'lucide-react'
+import { FlaskConical, Boxes, Triangle, Database, Grid3x3, BookOpen, ScatterChart, UploadCloud, Compass, Sun, Moon, Search, LineChart, BarChart3, Github, ArrowLeft, ChevronLeft, ChevronRight, ArrowUp, Pin, Wrench, PencilRuler, Lightbulb, GitCompare, X, Link2, Check, Shuffle, Keyboard, Cog, ClipboardList, Droplets, ListChecks, FileText } from 'lucide-react'
 import { AppProvider, useApp, shareUrl } from './lib/app'
 import Selector from './components/Selector'
 import CommandPalette from './components/CommandPalette'
+import { STEPS } from './lib/thread'
 // the landing page (Search) ships in the first chunk; every other page is fetched when first opened
 const PeriodicTable = lazy(() => import('./components/PeriodicTable'))
 const Descriptors = lazy(() => import('./components/Descriptors'))
@@ -19,6 +20,11 @@ const DataPage = lazy(() => import('./components/DataPage'))
 const MachineElements = lazy(() => import('./components/MachineElements'))
 const ComponentDesigner = lazy(() => import('./components/DesignPages').then(m => ({ default: m.ComponentDesigner })))
 const CaseStudies = lazy(() => import('./components/DesignPages').then(m => ({ default: m.CaseStudies })))
+const Thread = lazy(() => import('./components/Thread'))
+const Report = lazy(() => import('./components/Thread').then(m => ({ default: m.Report })))
+const AlloyCompare = lazy(() => import('./components/Thread').then(m => ({ default: m.AlloyCompare })))
+// pages reached from the design thread, not from a tab: they light up the Design group and keep its sub-tabs
+const THREAD_PAGES = { thread: 'Design thread', report: 'Design report', alloys: 'Alloy compare' }
 
 // top-level navigation: five groups (`hue` is the accent stripe of the group); each page keeps its own route id, so every old #/<tab> link still works
 export const GROUPS = [
@@ -28,7 +34,7 @@ export const GROUPS = [
   { id: 'multi', label: 'Multicomponent', icon: FlaskConical, hue: '#a78bfa', tabs: [
     { id: 'design', key: 'd', label: 'Alloy Design', icon: FlaskConical }, { id: 'space', key: 'x', label: 'Alloy Space', icon: Boxes }, { id: 'maps', key: 'p', label: 'Phase Maps', icon: Triangle }] },
   // Design: engineering-materials selection. `ashby` keeps its old route id, so #/ashby still opens the Materials chart
-  { id: 'engineer', label: 'Design', icon: PencilRuler, hue: '#f59e0b', tabs: [
+  { id: 'engineer', label: 'Design', icon: PencilRuler, hue: '#f59e0b', also: Object.keys(THREAD_PAGES), tabs: [
     { id: 'ashby', key: 'a', label: 'Materials chart', icon: LineChart }, { id: 'designer', key: 'o', label: 'Component designer', icon: Wrench }, { id: 'machine', key: 'n', label: 'Machine elements', icon: Cog }, { id: 'cases', key: 'i', label: 'Case studies', icon: Lightbulb }] },
   { id: 'model', label: 'Model', icon: BarChart3, hue: '#34d399', tabs: [
     { id: 'descriptors', key: 'c', label: 'Descriptors', icon: BookOpen }, { id: 'benchmark', key: 'b', label: 'Benchmark', icon: BarChart3 }] },
@@ -64,7 +70,9 @@ function Shell() {
     { id: 'theme', label: 'Toggle light / dark', hint: 't', icon: theme === 'light' ? Moon : Sun, run: toggleTheme },
     { id: 'link', label: 'Copy link to this view', hint: 'y', icon: Link2, run: copyLink },
     { id: 'help', label: 'Keyboard shortcuts', hint: '?', icon: Keyboard, run: () => setHelp(true) },
-  ], [randomPair, toggleTheme, copyLink, theme])
+    { id: 'thread', label: 'Design thread: from a part to an alloy', icon: ListChecks, run: () => navigate('thread') },
+    { id: 'alloys', label: 'Alloy compare', icon: GitCompare, run: () => navigate('alloys') },
+  ], [randomPair, toggleTheme, copyLink, theme, navigate])
 
   // keyboard: Ctrl/⌘-K or / quick jump · ? help · g then a letter = go to a page · [ ] sub-tabs · j k systems · r t y
   const chord = useRef(0)
@@ -101,26 +109,26 @@ function Shell() {
   useEffect(() => { window.scrollTo({ top: 0 }) }, [route.tab, route.pair])
   // the browser tab and history entries name the view
   useEffect(() => {
-    const t = route.tab === 'pair' ? route.pair?.replace('-', '–') : route.tab === 'compare' ? 'Compare' : TABS.find(x => x.id === route.tab)?.label
-    document.title = t && !(route.tab === 'search' && !route.params.q) ? `${route.tab === 'search' ? `“${route.params.q}”` : t} · COMPASS Explorer` : 'COMPASS Explorer · binary-alloy phase behaviour'
+    const t = route.tab === 'pair' ? route.pair?.replace('-', '–') : route.tab === 'compare' ? 'Compare' : THREAD_PAGES[route.tab] || TABS.find(x => x.id === route.tab)?.label
+    document.title = t && !(route.tab === 'search' && !route.params.q) ? `${route.tab === 'search' ? `“${route.params.q}”` : t} · COMPASS Explorer` : 'COMPASS Explorer · alloy phase behaviour for design'
   }, [route])
 
   const nStable = dft ? Object.values(dft).reduce((s, v) => s + (v.n_stable || 0), 0) : 0
   const nPairs = pairs?.length || 0
-  const activeTab = ['pair', 'compare'].includes(route.tab) ? null : route.tab
+  const activeTab = ['pair', 'compare'].includes(route.tab) || THREAD_PAGES[route.tab] ? null : route.tab
   const group = groupOf(route.tab)
   const pairObj = route.tab === 'pair' ? pairIndex[route.pair] : null
 
   return (
     <div className="min-h-full flex flex-col">
       <a href="#main" className="skip-link" onClick={e => { e.preventDefault(); document.getElementById('main')?.focus() }}>Skip to content</a>
-      <header className="glass border-b border-[var(--border)] sticky top-0 z-20">
+      <header className="glass border-b border-[var(--border)] sticky top-0 z-20 no-print">
         <div className="max-w-[1400px] mx-auto px-4 md:px-5 py-2.5 flex items-center gap-3">
           <a href="#/" aria-label="COMPASS Explorer home" className="flex items-center gap-2.5 shrink-0" onClick={e => { e.preventDefault(); navigate('search') }}>
             <span className="w-9 h-9 rounded-xl chip-grad grad-border flex items-center justify-center"><Compass className="text-[var(--accent)]" size={22} /></span>
             <span>
               <span className="hidden min-[420px]:block font-extrabold text-lg leading-tight grad-text tracking-tight">COMPASS</span>
-              <span className="hidden sm:block text-[10.5px] text-[var(--dim)] leading-tight">Alloy phase explorer · {nPairs || '…'} CALPHAD-labelled binary systems</span>
+              <span className="hidden sm:block text-[10.5px] text-[var(--dim)] leading-tight">Alloy phase behaviour for design · {nPairs || '…'} assessed binaries</span>
             </span>
           </a>
           <nav aria-label="Sections" className="ml-auto flex items-center gap-0.5 overflow-x-auto">
@@ -154,7 +162,7 @@ function Shell() {
         ) : (
           <>
             {group && group.tabs.length > 1 && (
-              <div className="subnav mb-4" role="tablist" aria-label={group.label} style={{ '--tab-hue': group.hue }}>
+              <div className="subnav mb-4 no-print" role="tablist" aria-label={group.label} style={{ '--tab-hue': group.hue }}>
                 {group.tabs.map(t => { const I = t.icon; return <button key={t.id} role="tab" title={`${t.label} (g then ${t.key})`} aria-selected={activeTab === t.id} className={activeTab === t.id ? 'on' : ''} onClick={() => navigate(t.id)}><I size={14} />{t.label}</button> })}
               </div>
             )}
@@ -174,12 +182,15 @@ function Shell() {
             {route.tab === 'maps' && <PhaseMaps />}
             {route.tab === 'data' && <DataPage />}
             {route.tab === 'upload' && <Upload />}
+            {route.tab === 'thread' && <Thread />}
+            {route.tab === 'report' && <Report />}
+            {route.tab === 'alloys' && <AlloyCompare />}
             {route.tab === 'pair' && (
               pairObj ? <PairPage pair={pairObj} step={stepPair} /> :
               <div className="card p-8 text-center text-sm text-[var(--dim)]">No system “{route.pair}” in the {nPairs}-pair set. <button className="link" onClick={() => navigate('search', route.pair)}>Search for it</button></div>
             )}
             {route.tab === 'compare' && <ComparePage />}
-            {!['search', 'table', 'descriptors', 'benchmark', 'map', 'ashby', 'designer', 'machine', 'cases', 'upload', 'pair', 'compare', 'design', 'space', 'maps', 'data'].includes(route.tab) && (
+            {!['search', 'table', 'descriptors', 'benchmark', 'map', 'ashby', 'designer', 'machine', 'cases', 'upload', 'pair', 'compare', 'design', 'space', 'maps', 'data', 'thread', 'report', 'alloys'].includes(route.tab) && (
               <div className="card p-8 text-center text-sm text-[var(--dim)]">Unknown page “{route.tab}”. <button className="link" onClick={() => navigate('search')}>Go home</button> or <button className="link" onClick={() => setPalette(true)}>jump to something</button>.</div>
             )}
             </Suspense>
@@ -188,14 +199,14 @@ function Shell() {
         )}
       </main>
 
-      {ready && <PinTray />}
+      {ready && <span className="no-print"><PinTray /></span>}
       <CommandPalette tabs={TABS} actions={actions} open={palette} onClose={() => setPalette(false)} />
       {help && <Shortcuts onClose={() => setHelp(false)} />}
       <ToTop />
       <div aria-live="polite" className="sr-only">{toast}</div>
       {toast && <div className="toast pop">{toast}</div>}
 
-      <footer className="max-w-[1400px] w-full mx-auto px-5 py-6 text-[11px] text-[var(--dim)] border-t border-[var(--border)] mt-8 leading-relaxed">
+      <footer className="no-print max-w-[1400px] w-full mx-auto px-5 py-6 text-[11px] text-[var(--dim)] border-t border-[var(--border)] mt-8 leading-relaxed">
         <span className="grad-text font-semibold">COMPASS</span> · {nPairs} binary systems labelled algorithmically from pycalphad
         equilibrium calculations of CALPHAD assessments ({meta?.labels || 'v2.1'}) · {meta?.n_learning} learned, Am systems shown but not learned ·
         descriptors {meta?.descriptors || 'COMPASS-9'} · {nStable.toLocaleString()} DFT-stable compounds from Materials Project, OQMD &amp; JARVIS ·
@@ -207,21 +218,33 @@ function Shell() {
   )
 }
 
-// One-line design brief (only while the address carries one): what the part needs, carried along the alloy pages.
+// Design brief (only while the address carries one): what the part needs, the base and the elements, carried along
+// every page, with the six steps of the design thread. A page opened without a brief shows no bar.
 function BriefBar() {
   const { brief, setBrief, navigate, route } = useApp()
   if (!brief) return null
   const items = [brief.part && `${brief.part}${brief.ml ? ` · ${brief.ml}` : ''}`, ...(brief.load || []), ...(brief.req || []), brief.fs != null && `FoS ≥ ${brief.fs}`, brief.mn && `material ${brief.mn}`,
+    brief.ts != null && `${brief.ts} °C`, brief.env, brief.proc,
     brief.base && `base ${brief.base}${brief.sol?.length ? ` + ${brief.sol.join(', ')}` : ''}`].filter(Boolean)
+  const cur = route.tab === 'thread' ? Math.max(0, STEPS.findIndex(s => s.id === route.params.step)) : -1
   return (
-    <div className="brief-bar" role="region" aria-label="Design brief" data-testid="brief-bar">
+    <div className="brief-bar no-print" role="region" aria-label="Design brief" data-testid="brief-bar">
       <div className="max-w-[1400px] mx-auto px-4 md:px-5 py-1.5 flex items-center gap-2 text-[11.5px]">
         <ClipboardList size={13} className="text-[var(--accent)] shrink-0" />
         <span className="font-semibold shrink-0">Brief</span>
-        <span className="brief-items min-w-0" data-testid="brief-text" tabIndex={0} title={items.join(' · ')}>{items.map((t, i) => <span key={i} className="brief-item">{t}</span>)}</span>
+        <span className="brief-items min-w-0" data-testid="brief-text" tabIndex={0} title={items.join(' · ')}>{items.length ? items.map((t, i) => <span key={i} className="brief-item">{t}</span>) : <span className="text-[var(--dim)]">nothing chosen yet</span>}</span>
         {route.tab !== 'machine' && brief.el && <button className="pill shrink-0 hover:border-[var(--border-strong)]" data-testid="brief-back" title="Back to the part in Machine elements, with the same loads, material and base"
           onClick={() => navigate('machine', { el: brief.el, mode: brief.mode, m: brief.m, base: brief.base })}><ArrowLeft size={11} /><span className="hidden min-[420px]:inline">Back to the </span>part</button>}
+        {route.tab !== 'designer' && !brief.el && brief.cd && <button className="pill shrink-0 hover:border-[var(--border-strong)]" data-testid="brief-back" title="Back to the component in the Component designer"
+          onClick={() => navigate('designer', { c: brief.cd[0], k: brief.cd[1], o: brief.cd[2], m: brief.m })}><ArrowLeft size={11} /><span className="hidden min-[420px]:inline">Back to the </span>component</button>}
+        {route.tab !== 'report' && <button className="pill shrink-0 hover:border-[var(--border-strong)]" data-testid="brief-report" title="Printable report of this brief" onClick={() => navigate('report')}><FileText size={11} /><span className="hidden sm:inline">Report</span></button>}
         <button className="tab !p-1 shrink-0" onClick={() => setBrief(null)} title="Drop the brief (the pages then behave as without one)" aria-label="Drop the design brief"><X size={13} /></button>
+      </div>
+      <div className="max-w-[1400px] mx-auto px-4 md:px-5 pb-1.5 flex items-center gap-2 text-[11px]" data-testid="brief-steps">
+        <ol className="stepper compact" aria-label="Steps of the design thread">
+          {STEPS.map((s, i) => <li key={s.id}><button className={cur === i ? 'on' : ''} aria-current={cur === i ? 'step' : undefined} title={`Design thread, step ${i + 1} of ${STEPS.length}: ${s.label}. ${s.q}`} onClick={() => navigate('thread', { step: s.id })} data-step={s.id}><span className="num">{i + 1}</span><span className="lab">{s.label}</span></button></li>)}
+        </ol>
+        {cur >= 0 && <span className="text-[var(--dim)] whitespace-nowrap hidden min-[420px]:inline">step {cur + 1} of {STEPS.length}</span>}
       </div>
     </div>
   )

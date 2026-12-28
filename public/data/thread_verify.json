@@ -1,0 +1,15 @@
+{
+ "status": "PASS",
+ "mismatches": 0,
+ "briefs": 432,
+ "constructed_briefs": 32,
+ "items_compared": 3374,
+ "trigger_kinds": 32,
+ "sides": 1940,
+ "allotrope_sides": 12,
+ "window_settings": 678,
+ "compositions": 85,
+ "mutations": 32,
+ "mutations_caught": 32,
+ "date": "2026-12-29"
+}

@@ -7,6 +7,9 @@ import { CLASS_COLOR, CLASS_LABEL } from '../lib/util'
 import { FamilyLegend, BasisBadge, Marker } from './EngChart'
 import { Ev, PredSet } from './Evidence'
 import { Disclaimer, DesignSkeleton, MaterialCard, useEngmat } from './DesignPages'
+import { BASE_OF, alloFlag } from '../lib/thread'
+import { KIND, PTYPE } from '../lib/windows'
+import { pct } from './SolubilityPanel'
 
 const Machine3D = lazy(() => import('./Machine3D'))   // three.js: fetched only when a 3D view is shown
 
@@ -207,7 +210,7 @@ const EL = [
     src: 'G. B. DuBois and F. W. Ocvirk, Analytical Derivation and Experimental Evaluation of Short-Bearing Approximation for Full Journal Bearings, NACA Report 1157 (1953), eqs. 16 to 23, 26, 27 (short bearing; Petroff friction, eq. 22) and eq. 32 (Sommerfeld solution without end flow); F. W. Ocvirk, NACA TN 2808 (1952). Defaults: the report’s own test bearing (model 2). Power loss and p·V: derived' },
 ]
 const ELM = Object.fromEntries(EL.map(e => [e.id, e]))
-const BASE_OF = { steel: 'Fe', al: 'Al', ti: 'Ti', ni: 'Ni', mg: 'Mg', cu: 'Cu' }
+export const ELSRC = Object.fromEntries(EL.map(e => [e.id, e.src]))   // source line of each element's formulas (the design report cites it)
 const FAM_OF_BASE = Object.fromEntries(Object.entries(BASE_OF).map(([f, b]) => [b, f]))
 const NO_FATIGUE = { ceramic: 'ceramics and glasses', polymer: 'polymers', wood: 'woods' }
 const SERIES = { light: ['#257de0', '#f47230', '#00b894'], dark: ['#338ced', '#e76624', '#00a888'] }   // validated with the dataviz palette validator, both themes
@@ -566,7 +569,7 @@ export default function MachineElements() {
           const d0 = defaults(el)
           const req = [sel.v.req_sy != null ? `σ_y ≥ ${fmtNum(sel.v.req_sy / MPA)} MPa` : null, fatigueMode && sel.v.req_S != null ? `fatigue strength ≥ ${fmtNum(sel.v.req_S / MPA)} MPa` : null, el.id === 'column' && sel.v.req_E != null ? `E ≥ ${fmtNum(sel.v.req_E / GPA)} GPa` : null].filter(Boolean)
           const load = el.inputs.filter(i => i[5]?.g === 'Loads' && shown(i, raw, mode) && raw[i[0]] !== '' && Number(raw[i[0]]) !== 0).slice(0, 4).map(i => `${i[0]} = ${raw[i[0]]}${i[2] ? ` ${i[2]}` : ''}`)
-          return { v: 1, el: el.id, part: el.label, mode, ml: el.modes[mode], load, req, fs: inp.FS, m: sel.m.id, mn: BASE_OF[sel.m.family] === base ? sel.m.name : undefined, in: Object.fromEntries(Object.entries(raw).filter(([k, x]) => x !== d0[k])), ...extra }
+          return { v: 1, el: el.id, part: el.label, mode, ml: el.modes[mode], load, req, fs: inp.FS, m: sel.m.id, mn: BASE_OF[sel.m.family] === base ? sel.m.name : undefined, in: Object.fromEntries(Object.entries(raw).filter(([k, x]) => x !== d0[k])), cd: undefined, ...extra }
         }} />
         <details className="card p-3 sm:p-4"><summary className="cursor-pointer text-[12px] font-semibold">Every property of {sel.m.name}, with basis and source</summary><div className="mt-2"><MaterialCard m={sel.m} data={data} /></div></details>
       </>)}
@@ -655,28 +658,47 @@ function BearingCards({ el, inp, raw }) {
 // "Alloy this base": the elements real alloys of the base contain (each from a pinned open source), the phase behaviour of every
 // base-element binary in the COMPASS data (CALPHAD label first, out-of-fold prediction separately), and links into the alloy pages.
 const NOTES = {
-  partial: ['Candidate for precipitation (age) hardening: solution treat, quench, age. A solid solubility that falls with temperature is the necessary condition.', 'NIST SP 958 (2001), pp. 14–15; MIL-HDBK-5J pp. 3-45, 3-312, 6-3'],
+  partial: ['Precipitation (age) hardening (solution treat, quench, age) needs a solid solubility that falls with temperature. The class label does not show whether it does: the “diagram” column reads the solvus from the assessed diagram, as the Solute finder does, and no verdict is given.', 'NIST SP 958 (2001), pp. 14–15; MIL-HDBK-5J pp. 3-45, 3-312, 6-3'],
   isomorphous: ['Solid-solution strengthening only (plus cold work and grain refinement): one phase at every composition, so this pair alone gives no precipitation route. The effect grows with the atomic-size difference.', 'Marenych and Kostryzhev, Metals 10 (2020) 1358, CC BY 4.0; MIL-HDBK-5J p. 5-51'],
   intermetallic: ['Two faces. As a fine, coherent dispersion in a ductile matrix, intermetallic precipitates are the most effective strengtheners; as a bulk or continuous phase they are brittle at room temperature and embrittle the alloy.', 'Wang et al., Entropy 20 (2018) 878, CC BY 4.0; NASA TM-103796 (1991); MIL-HDBK-5J section 1.4.10'],
 }
-const SHORT = { partial: 'precipitation (age) hardening candidate', isomorphous: 'solid-solution strengthening only', intermetallic: 'intermetallic: strengthens as a fine dispersion, embrittles in bulk' }
+const SHORT = { isomorphous: 'solid-solution strengthening only', intermetallic: 'intermetallic: strengthens as a fine dispersion, embrittles in bulk' }
 const ClassChip = ({ c, faint }) => <span className="badge" style={{ background: `color-mix(in srgb, ${CLASS_COLOR[c]} ${faint ? 12 : 24}%, transparent)`, border: `1px ${faint ? 'dashed' : 'solid'} color-mix(in srgb, ${CLASS_COLOR[c]} 70%, transparent)`, color: 'var(--text)' }}>{CLASS_LABEL[c] || c}</span>
 
 function AlloyBase({ base, setBase, sel, data, MD, mkBrief }) {
   const { pairIndex, navigate, useLazy, brief, setBrief } = useApp()
-  const TI = useLazy('ternindex')
+  const TI = useLazy('ternindex'), WIN = useLazy('windows')
+  // what the assessed diagram shows for a solute in this base at T_ref: the same reading as the Solute finder (windows.json)
+  const reading = (p, e) => {
+    const r = WIN?.sys?.[p.pair]?.[p.A === base ? 'A' : 'B']?.ref
+    if (!WIN) return null
+    if (!r) return `no solid ${base}-rich phase at T_ref`
+    if (r.kind === 'c') return `${r.ph}: continuous solid solution at T_ref`
+    const al = alloFlag(WIN, base, e)
+    return `${r.ph}: ${r.s == null ? '' : `${pct(r.s)} at.% at T_ref, `}${KIND[r.kind]?.label}${r.partner && !'lg'.includes(r.kind) ? ` against ${r.partner}${PTYPE[r.ptype] ? ` (${PTYPE[r.ptype]})` : ''}` : ''}${r.cmax ? `; solvus max ${pct(r.cmax[0])} at.% at ${r.cmax[1].toFixed(0)} K` : ''}${r.drop != null ? `, drop ${pct(r.drop)} at.%` : ''}${al ? `; caveat: ${al.partner} is an allotrope of ${e} itself, so this is not a precipitation solvus` : ''}`
+  }
   const A = MD.alloying[base]
   const els = Object.keys(A.elements)
   const matEls = (sel.m.principal || []).filter(e => e !== base && els.includes(e))
   const [pick, setPick] = useState([])
   const first = useRef(true)   // on arrival with a brief for this base, its ticked elements are restored once
-  useEffect(() => { const fromBrief = first.current && brief?.base === base && Array.isArray(brief.sol) && brief.sol.length ? brief.sol.filter(e => els.includes(e)).slice(0, 5) : null; first.current = false; setPick(fromBrief?.length ? fromBrief : BASE_OF[sel.m.family] === base && matEls.length ? matEls.slice(0, 3) : els.filter(e => pairIndex[`${base}-${e}`]).slice(0, 2)) }, [base, sel.m.id])   // eslint-disable-line
-  // the design brief that travels with the links below; while one is active it follows the part, the loads and the ticked elements
-  const briefNow = () => mkBrief({ base, sol: pick.filter(e => pairIndex[`${base}-${e}`]) })
+  const [inited, setInited] = useState(false)
+  const touched = useRef(false)   // the user changed the base or the ticks on this page
+  useEffect(() => { const fromBrief = first.current && brief?.base === base && Array.isArray(brief.sol) && brief.sol.length ? brief.sol.filter(e => els.includes(e)).slice(0, 5) : null; first.current = false; setPick(fromBrief?.length ? fromBrief : BASE_OF[sel.m.family] === base && matEls.length ? matEls.slice(0, 3) : els.filter(e => pairIndex[`${base}-${e}`]).slice(0, 2)); setInited(true) }, [base, sel.m.id])   // eslint-disable-line
+  // The design brief that travels with the links below. This page owns the need (part, loads, requirement, material) and
+  // merges it into the active brief; every other field (service conditions, windows, a base or solutes chosen in the design
+  // thread that this page does not list) is kept. Base and solutes are rewritten only once they are changed here.
+  const briefNow = () => {
+    const cur = brief || {}, need = mkBrief({})
+    if (cur.base && cur.base !== base && !touched.current) return { ...cur, ...need }
+    const extras = cur.base === base && Array.isArray(cur.sol) ? cur.sol.filter(e => !els.includes(e)) : []
+    const sol = [...pick.filter(e => pairIndex[`${base}-${e}`]), ...extras]
+    return { ...cur, ...need, base, sol, win: cur.win && cur.base === base ? Object.fromEntries(Object.entries(cur.win).filter(([k]) => sol.includes(k))) : undefined }
+  }
   const briefKey = JSON.stringify(briefNow())
-  useEffect(() => { if (brief) setBrief(JSON.parse(briefKey)) }, [briefKey, !!brief])   // eslint-disable-line
-  const go = (tab, extra) => navigate(tab, extra, false, briefNow())
-  const toggle = e => setPick(p => (p.includes(e) ? p.filter(x => x !== e) : p.length < 5 ? [...p, e] : p))
+  useEffect(() => { if (brief && inited) setBrief(JSON.parse(briefKey)) }, [briefKey, !!brief, inited])   // eslint-disable-line
+  const go = (tab, extra) => navigate(tab, extra, false, JSON.parse(briefKey))
+  const toggle = e => { touched.current = true; setPick(p => (p.includes(e) ? p.filter(x => x !== e) : p.length < 5 ? [...p, e] : p)) }
   const inPairs = pick.filter(e => pairIndex[`${base}-${e}`])
   const formula = inPairs.length ? `${base}${Math.round(100 - 5 * inPairs.length)}${inPairs.map(e => `${e}5`).join('')}` : null
   const tern = inPairs.length === 2 ? [base, ...inPairs].sort().join('-') : null
@@ -691,7 +713,7 @@ function AlloyBase({ base, setBase, sel, data, MD, mkBrief }) {
     <div id="alloy-base" className="card p-3 sm:p-4 flex flex-col gap-3" style={{ scrollMarginTop: 80 }}>
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-2 text-[10.5px] uppercase tracking-[.12em] text-[var(--dim)] mr-auto"><FlaskConical size={13} className="text-[var(--accent)]" /> 8 · Alloy this base</div>
-        <div className="seg text-[12px]" role="group" aria-label="Base metal">{Object.keys(MD.alloying).map(b => <button key={b} className={base === b ? 'on' : ''} aria-pressed={base === b} onClick={() => setBase(b)}>{b}</button>)}</div>
+        <div className="seg text-[12px]" role="group" aria-label="Base metal">{Object.keys(MD.alloying).map(b => <button key={b} className={base === b ? 'on' : ''} aria-pressed={base === b} onClick={() => { touched.current = true; setBase(b) }}>{b}</button>)}</div>
       </div>
       <div className="text-[12px] leading-relaxed rounded-lg px-3 py-2" style={{ borderLeft: '3px solid var(--accent)', background: 'var(--panel2)' }} role="note">
         <b>COMPASS predicts phase behaviour, not the strength of a new alloy.</b> What follows is the binary equilibrium class of {base} with each alloying element: it tells you which strengthening routes are thermodynamically available. How strong an alloy becomes depends on composition, processing, heat treatment and microstructure, none of which these data contain. Commercial alloys are not sums of binaries either: ternary compounds do not appear in any binary.
@@ -702,7 +724,7 @@ function AlloyBase({ base, setBase, sel, data, MD, mkBrief }) {
         <div className="overflow-x-auto" role="region" aria-label={`Alloying elements of ${base} with the phase behaviour of each binary`} tabIndex={0}>
           <div className="sm:hidden text-[10.5px] text-[var(--dim)] mb-1">Wide table: swipe sideways to see every column.</div>
           <table className="w-full text-[12px]">
-            <thead className="text-[var(--dim)]"><tr><th className="text-left font-normal py-1">use</th><th className="text-left font-normal">element</th><th className="text-left font-normal pl-2"><Ev k="assessed" /> CALPHAD label</th><th className="text-left font-normal pl-2">out-of-fold conformal set</th><th className="text-left font-normal pl-2 min-w-[190px]">what the label offers (notes below)</th><th className="text-left font-normal pl-2 min-w-[200px]">why this element is listed</th></tr></thead>
+            <thead className="text-[var(--dim)]"><tr><th className="text-left font-normal py-1">use</th><th className="text-left font-normal">element</th><th className="text-left font-normal pl-2"><Ev k="assessed" /> CALPHAD label</th><th className="text-left font-normal pl-2">out-of-fold conformal set</th><th className="text-left font-normal pl-2 min-w-[210px]"><Ev k="assessed" /> diagram at T_ref (as in the Solute finder)</th><th className="text-left font-normal pl-2 min-w-[200px]">why this element is listed</th></tr></thead>
             <tbody>{els.map(e => {
               const p = pairIndex[`${base}-${e}`], ev = A.elements[e], c = A.comp?.[e]
               const differ = p && [...p.truth].sort().join() !== [...p.pred].sort().join()
@@ -712,12 +734,12 @@ function AlloyBase({ base, setBase, sel, data, MD, mkBrief }) {
                   <td className="py-1.5 font-semibold whitespace-nowrap">{p ? <button className="link" onClick={() => go('pair', p.pair)} title="Open the system page, carrying this part as a design brief">{base}–{e}</button> : `${base}–${e}`}</td>
                   <td className="py-1.5 pl-2">{p ? <span className="inline-flex flex-wrap gap-1 items-center">{p.truth.map(c2 => <ClassChip key={c2} c={c2} />)}<span className="text-[10.5px] text-[var(--dim)]">{p.tdb}{p.year ? `, ${p.year}` : ''}</span></span> : <span className="text-[var(--dim)]">not in the binary data</span>}</td>
                   <td className="py-1.5 pl-2">{p ? <span className="inline-flex flex-wrap gap-1 items-center"><PredSet set={p.conformal} oof compact />{differ && <span className="badge" style={{ border: '1px solid #f59e0b', color: 'var(--text)' }} title="The model prediction, made without this system in training, differs from the CALPHAD label"><AlertTriangle size={10} className="text-amber-500" />differs</span>}</span> : <span className="text-[var(--dim)]">–</span>}</td>
-                  <td className="py-1.5 pl-2 text-[11px] leading-snug">{p ? p.truth.map(c2 => <div key={c2}>{SHORT[c2] || <span className="text-[var(--dim)]">{(CLASS_LABEL[c2] || c2).toLowerCase()}: no note (no open source read)</span>}</div>) : <span className="text-[var(--dim)]">–</span>}</td>
+                  <td className="py-1.5 pl-2 text-[11px] leading-snug" data-reading={e}>{p ? <><div>{reading(p, e) ?? <span className="skeleton inline-block h-3 w-32" />}</div>{p.truth.filter(c2 => SHORT[c2]).map(c2 => <div key={c2} className="text-[var(--dim)]">{SHORT[c2]}</div>)}</> : <span className="text-[var(--dim)]">–</span>}</td>
                   <td className="py-1.5 pl-2 text-[10.5px] text-[var(--dim)] leading-snug">{ev.filter(k => k !== 'comp').slice(0, 2).map(k => <div key={k}>“{A.evidence[k].quote}” (MIL-HDBK-5J, PDF p. {A.evidence[k].page}: {A.evidence[k].covers})</div>)}{c && <div>In {c.n_lit} of 286 published Ti alloys (Salvador et al., Zenodo, CC BY 4.0){c.n_mil ? ` and ${c.n_mil} handbook tables` : ''}, {c.w_lo}–{c.w_hi} wt.%.</div>}</td>
                 </tr>) })}</tbody>
           </table>
         </div>)}
-      <div className="text-[11px] leading-relaxed flex flex-col gap-1" role="note"><div className="font-semibold">What each class offers (qualitative, by CALPHAD label)</div>
+      <div className="text-[11px] leading-relaxed flex flex-col gap-1" role="note"><div className="font-semibold">What each class offers (qualitative, by CALPHAD label; not a verdict on any alloy)</div>
         {Object.entries(NOTES).map(([c, [t, cite]]) => <div key={c}><ClassChip c={c} /> {t} <span className="text-[var(--dim)]">[{cite}]</span></div>)}
         <div className="text-[var(--dim)]">Immiscible: no note is given, because no open source was read for a general statement about that class.</div></div>
       <div className="text-[11px] text-[var(--dim)] leading-relaxed">The CALPHAD label is computed from a published thermodynamic assessment and is the reference. The prediction is the model’s out-of-fold output (made with this system held out of training); it is not a measurement and sometimes disagrees with the label, as for Ti–Mo, Fe–Mo and Mg–Zn. Elements outside the 970 binaries (carbon, nitrogen, oxygen, boron, lead and unassessed systems) are shown without a class, never guessed.</div>

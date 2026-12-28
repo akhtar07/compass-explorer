@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Search, X, Atom, FlaskConical, Boxes, Gem, Sparkles, SlidersHorizontal, Pin, Check, Download, Link2, ArrowUpRight, PieChart } from 'lucide-react'
+import { Search, X, Atom, FlaskConical, Boxes, Gem, Sparkles, SlidersHorizontal, Pin, Check, Download, Link2, ArrowUpRight, PieChart, Cog, ArrowRight } from 'lucide-react'
 import { CLASSES, CLASS_COLOR, CLASS_LABEL, dominantClass } from '../lib/util'
 import { useApp, shareUrl } from '../lib/app'
 import Overview from './Overview'
@@ -302,15 +302,26 @@ export default function Selector({ pairs, elements, axes, dft, initialQuery = ''
       {/* hero */}
       <div className="card glow hero-grad p-5 md:p-6 flex flex-col gap-4">
         <div className="flex items-center gap-2 text-[var(--dim)] text-xs uppercase tracking-[.12em]">
-          <Sparkles size={14} className="text-[var(--accent)]" /> One-stop binary-alloy explorer
+          <Sparkles size={14} className="text-[var(--accent)]" /> Alloy design, from a part to what must be verified
         </div>
         <h2 className="text-2xl md:text-[34px] font-extrabold leading-[1.1] tracking-tight max-w-4xl">
-          Search <span className="grad-text">{pairs.length}</span> CALPHAD-labelled binary systems —
-          phase diagram, descriptors, out-of-fold prediction and DFT in one place
+          Which alloy for this part, and what is the evidence?
         </h2>
+        <p className="text-[13px] text-[var(--dim)] max-w-3xl leading-relaxed -mt-1">Size a part, pick a base metal, see which elements it dissolves and in what composition and temperature window, read how sure each phase diagram is, and leave with a list of what to measure. Built on <span className="mono">{pairs.length}</span> CALPHAD-assessed binary systems and the paper's phase-behaviour benchmark. It screens; it does not predict the strength of a new alloy.</p>
+        <div className="grid gap-2.5 grid-cols-1 sm:grid-cols-3" data-testid="doors">
+          <button className="door" data-testid="door-part" onClick={() => navigate('thread', { step: 'need' })}>
+            <span className="flex items-center gap-2 font-semibold text-[14px]"><Cog size={16} className="text-[var(--accent)]" /> Start from a part <ArrowRight size={13} className="ml-auto text-[var(--dim)]" /></span>
+            <span className="text-[11.5px] text-[var(--dim)] leading-snug">Six steps: need, base, elements, window, evidence, verify. Ends in a printable report.</span></button>
+          <button className="door" data-testid="door-alloy" onClick={() => navigate('design', { v: 'matrix' })}>
+            <span className="flex items-center gap-2 font-semibold text-[14px]"><FlaskConical size={16} className="text-[var(--accent)]" /> Start from an alloy <ArrowRight size={13} className="ml-auto text-[var(--dim)]" /></span>
+            <span className="text-[11.5px] text-[var(--dim)] leading-snug">Type a composition: every binary edge, the measured alloys near it, and what the rules can and cannot say.</span></button>
+          <button className="door" data-testid="door-binary" onClick={() => { const i = document.getElementById('home-search'); i?.focus(); i?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }}>
+            <span className="flex items-center gap-2 font-semibold text-[14px]"><Search size={16} className="text-[var(--accent)]" /> Start from a binary system <ArrowRight size={13} className="ml-auto text-[var(--dim)]" /></span>
+            <span className="text-[11.5px] text-[var(--dim)] leading-snug">Search below: phase diagram, composition window, descriptors, prediction and DFT of one pair.</span></button>
+        </div>
         <div className="relative">
           <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
-          <input autoFocus value={text} aria-label="Search systems" enterKeyHint="search" onChange={e => setText(e.target.value)}
+          <input id="home-search" autoFocus value={text} aria-label="Search systems" enterKeyHint="search" onChange={e => setText(e.target.value)}
             placeholder="Element (La / lanthanum) · pair (Al-La) · behaviour (immiscible, forms compounds) · property (light, stiff, cheap) · formula (AlAg2)"
             className="w-full bg-[var(--input)] border border-[var(--border)] rounded-xl pl-11 pr-10 py-3 text-base focus:outline-none focus:border-[var(--accent)] shadow-sm" />
           {text && (

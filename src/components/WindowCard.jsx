@@ -1,11 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Scatter } from 'react-chartjs-2'
 import { Chart as ChartJS, LinearScale, PointElement, LineElement, Tooltip, Legend } from 'chart.js'
-import { Thermometer } from 'lucide-react'
+import { Thermometer, AlertTriangle } from 'lucide-react'
 import { useApp, useChartTheme, usePhaseGrid } from '../lib/app'
 import { useSolubility, useWindows, pct } from './SolubilityPanel'
 import { Ev } from './Evidence'
 import { KIND, EDGE, PTYPE, SK, sideView, runAt, limitAt, intervals, age, phaseLines, conditions, firstLiquid, nearestCol, wtFrac, phaseRuns } from '../lib/windows'
+import { alloFlag } from '../lib/thread'
 ChartJS.register(LinearScale, PointElement, LineElement, Tooltip, Legend)
 
 // Composition and heat-treatment window of one base-solute side of an assessed binary: what the classified solubility
@@ -14,26 +15,31 @@ ChartJS.register(LinearScale, PointElement, LineElement, Tooltip, Legend)
 // src/lib/windows.js, compared with the builder's reference cases through the hidden data-js / data-py spans.
 const K0 = 273.15
 
-export default function WindowCard({ pair }) {
+// `ctl` ({ base, init: [c0, Ta] | undefined, onChange(c0, Ta) }): the design thread fixes the base and stores the setting in the brief.
+export default function WindowCard({ pair, ctl }) {
   const { theme, elements, brief, route } = useApp()
   // the base asked for in the address (?base=), else the base of the design brief, else the first element
-  const want = [route.params?.base, brief?.base].find(b => b === pair.A || b === pair.B) || pair.A
+  const want = [ctl?.base, route.params?.base, brief?.base].find(b => b === pair.A || b === pair.B) || pair.A
   const sol = useSolubility(), win = useWindows()
   const grid = usePhaseGrid(pair.pair)
   const ct = useChartTheme()
   const [base, setBase] = useState(want)
   useEffect(() => { setBase(want) }, [pair.pair, want])   // eslint-disable-line
   const v = useMemo(() => sideView(sol, win, pair.pair, base), [sol, win, pair.pair, base])
-  const [c0, setC0] = useState(null), [Ta, setTa] = useState(null)
+  const [c0, setC0raw] = useState(null), [Ta, setTaraw] = useState(null)
+  const tmr = useRef(0)
+  const tell = (c, t) => { if (!ctl?.onChange) return; clearTimeout(tmr.current); tmr.current = setTimeout(() => ctl.onChange(+c.toFixed(5), +t.toFixed(1)), 300) }
+  const setC0 = c => { setC0raw(c); tell(c, Ta) }, setTa = t => { setTaraw(t); tell(c0, t) }
+  useEffect(() => () => clearTimeout(tmr.current), [])
   // start at the reference case of the builder: half the largest solvus composition, at the reference temperature
   useEffect(() => {
     if (!v) return
     const r = v.w.ref
     const top = Math.max(0, ...v.s.filter(x => x != null))
-    setC0(r?.c_half ?? (top > 0 ? +(Math.min(top, 0.5) / 2).toFixed(4) : 0.05))
-    setTa(Math.min(Math.max(v.w.Tref, v.T[0]), v.T[v.T.length - 1]))
+    setC0raw(ctl?.init?.[0] ?? r?.c_half ?? (top > 0 ? +(Math.min(top, 0.5) / 2).toFixed(4) : 0.05))
+    setTaraw(Math.min(Math.max(ctl?.init?.[1] ?? v.w.Tref, v.T[0]), v.T[v.T.length - 1]))
   }, [v?.pair, v?.side])   // eslint-disable-line
-  if (!sol || !win) return <div className="card p-4" id="window-card"><div className="skeleton h-40" /></div>
+  if (!sol || !win) return <div className="card p-4" id={ctl ? undefined : 'window-card'}><div className="skeleton h-40" /></div>
   if (!v || c0 == null || Ta == null) return null
   const sym = base, X = v.solute
   const run = runAt(v, Ta)
@@ -49,6 +55,7 @@ export default function WindowCard({ pair }) {
   const cur = iv.find(a => a[0] <= Ta + 1e-9 && Ta <= a[1] + 1e-9)
   const top = iv[iv.length - 1]
   const conds = conditions(v.w)
+  const allo = alloFlag(win, base, X)
   const tK = t => `${t.toFixed(0)} K (${(t - K0).toFixed(0)} °C)`
   const partnerTxt = (p, ty) => (p ? `${p}${ty && PTYPE[ty] ? ` (${PTYPE[ty]})` : ''}` : 'no partner read')
 
@@ -97,15 +104,15 @@ export default function WindowCard({ pair }) {
   else stateTxt = <>Outside the temperature range of the grid.</>
   const narrow = a => a[1] - a[0] < 36
   return (
-    <div className="card p-4 flex flex-col gap-3" id="window-card" data-testid="window-card" style={{ scrollMarginTop: 90 }}>
+    <div className="card p-4 flex flex-col gap-3" id={ctl ? undefined : 'window-card'} data-testid="window-card" data-solute={X} style={{ scrollMarginTop: 90 }}>
       <div className="flex flex-wrap items-center gap-2">
         <Thermometer size={14} className="text-[var(--accent)]" />
-        <div className="text-sm font-semibold">Composition and heat-treatment window</div>
+        <div className="text-sm font-semibold">Composition and heat-treatment window{ctl ? `: ${X} in ${sym}` : ''}</div>
         <Ev k="assessed" note={`Equilibrium grid of ${pair.tdb || 'the assessment'}${pair.year ? ` (${pair.year})` : ''}.`} />
-        {brief?.base && (brief.base === pair.A || brief.base === pair.B) && <span className="text-[11px] text-[var(--dim)]">in your brief: {brief.base} is the base</span>}
-        <div className="seg ml-auto text-[11.5px]" role="group" aria-label="Base metal of the window">
+        {!ctl && brief?.base && (brief.base === pair.A || brief.base === pair.B) && <span className="text-[11px] text-[var(--dim)]">in your brief: {brief.base} is the base</span>}
+        {!ctl && <div className="seg ml-auto text-[11.5px]" role="group" aria-label="Base metal of the window">
           {[pair.A, pair.B].map(e => <button key={e} className={base === e ? 'on' : ''} aria-pressed={base === e} onClick={() => setBase(e)}>{e} as base</button>)}
-        </div>
+        </div>}
       </div>
       <div className="grid gap-4 lg:grid-cols-[1.15fr_1fr]">
         <div className="flex flex-col gap-2 min-w-0">
@@ -133,6 +140,7 @@ export default function WindowCard({ pair }) {
               ['the solubility falls on cooling', conds[1], conds[1] ? `from ${pct(v.w.ref.cmax[0])} at.% at ${v.w.ref.cmax[1].toFixed(0)} K to ${pct(v.w.ref.s)} at.% at ${v.w.Tref.toFixed(0)} K` : ''],
               ['a single-phase interval exists above the solvus and below the first liquid', conds[2], conds[2] ? `${v.w.ref.win[0].toFixed(0)}–${v.w.ref.win[1].toFixed(0)} K at ${pct(v.w.ref.c_half)} at.% (half the maximum of this solvus branch)` : ''],
             ].map(([t, ok, d]) => <div key={t} className="text-[11.5px]"><span style={{ color: ok ? '#22c55e' : 'var(--dim)' }}>{ok ? '●' : '○'}</span> {t}{d ? `: ${d}` : ''}</div>)}
+            {allo && <div className="text-[11.5px] text-amber-500" role="note" data-testid="win-allo"><AlertTriangle size={11} className="inline -mt-0.5" /> Caveat: the second phase ({allo.partner}) is an allotrope of {X} itself and {allo.ph} runs continuously from {sym} to {X}. This boundary is the {X} transformation, not a precipitation solvus of a {sym}-rich alloy: the drop above is not a supersaturation available for ageing.</div>}
             <div className="text-[11px] text-[var(--dim)]">These three are necessary, not sufficient: hardening needs fine, usually metastable, precipitates, which no equilibrium diagram contains.</div>
           </div>}
         </div>

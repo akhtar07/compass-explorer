@@ -110,6 +110,7 @@ export default function DataPage() {
         <Stamp name="ashby_verify" label="DFT compounds, element properties, prices (verify_ashby_data.py)" />
         <Stamp name="solubility_verify" label="Solubility curves, their branch classification (re-derived from the served field maps) and classical-rule fields (verify_solubility.py; --mutate)" />
         <Stamp name="windows_verify" label="Composition windows: tie lines and lever rule against the raw grid amounts, second implementation of every derived number, with mutation test (verify_windows.py --mutate)" />
+        <Stamp name="thread_verify" label="Design thread: the verify list, the solute-finder counts, the allotrope caveat, the window at a brief's setting and the alloy compare, against an independent Python implementation on constructed and random briefs, with mutation test (scripts/verify_thread.py --mutate)" />
         <Stamp name="alloyrecs_verify" label="Conventional-alloy compositions in atomic fractions, re-read from the Zenodo source formulas and the alloy names (verify_alloyrecs.py --mutate)" />
         <Stamp name="mpea_verify" label="Measured multicomponent alloys (verify_mpea_data.py)" />
         <Stamp name="alloyspace_verify" label="Alloy space and Materials Project multinary compounds (verify_alloyspace.py)" />

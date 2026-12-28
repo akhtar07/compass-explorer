@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { LineChart, Wrench, BookOpen, ArrowRight, AlertTriangle, Download, ExternalLink, Box, Info, X, Ruler } from 'lucide-react'
 import { useApp } from '../lib/app'
+import { BASE_OF as THREAD_BASE } from '../lib/thread'
 import EngChart, { FamilyLegend, BasisBadge, LcaBadge, Marker } from './EngChart'
 import { FAMILIES, FAM, famColor, lo, hi, mid, fmtProp, fmtNum, AXIS_ORDER, PROP_SYMBOL, COMPONENTS, COMP, CONSTRAINT_LABEL, OBJECTIVES, indexOf, indexText, evalIndex, rankAll, basesOf,
   guideSlope, CHART_GUIDES, axesFor, SIZING_INPUTS, INPUT_META, sizeComponent, INDEX_SOURCE, isMix, lcaText } from '../lib/design'
@@ -244,7 +245,7 @@ const LIMITS = [['sy', 'min', 'σ ≥', 'MPa'], ['E', 'min', 'E ≥', 'GPa'], ['
 
 export function ComponentDesigner() {
   const data = useEngmat()
-  const { route, navigate } = useApp()
+  const { route, navigate, brief } = useApp()
   const q = route.params
   const comp = COMP[q.c] ? q.c : 'beam'
   const cons = COMP[comp].cons[q.k] ? q.k : Object.keys(COMP[comp].cons)[0]
@@ -283,6 +284,11 @@ export function ComponentDesigner() {
       <div className="card p-3 sm:p-4 flex flex-col gap-3">
         <div className="flex items-center gap-2 text-[10.5px] uppercase tracking-[.12em] text-[var(--dim)]"><Wrench size={13} className="text-[var(--accent)]" /> Component designer · rank materials by an Ashby performance index</div>
         <div className="text-[11.5px] text-[var(--dim)]">Need stresses, fatigue life and a factor of safety for a real part (shaft, spring, bolted joint, pressure cylinder, flywheel, column, gear)? <button className="link" onClick={() => navigate('machine')}>Machine elements <ArrowRight size={11} className="inline" /></button> sizes it and links the passing materials to alloy design.</div>
+        <div className="text-[11.5px] flex flex-wrap items-center gap-2" data-testid="designer-thread"><button className="pill hover:border-[var(--border-strong)]" disabled={!selM} title="Writes the component, the constraint, the index, the limits and the selected material into the design brief and opens step 2 (base metal)"
+          onClick={() => navigate('thread', { step: 'base' }, false, { ...(brief || {}), v: 1, el: undefined, mode: undefined, in: undefined, load: undefined, fs: undefined, part: C.label, ml: consName(cons), cd: [comp, cons, obj],
+            req: [`maximise M = ${indexText(idx.e)}`, ...LIMITS.filter(([k, mm]) => limits[k]?.[mm] != null).map(([k, mm, lab, unit]) => `${lab} ${limits[k][mm]} ${unit}`)], m: selM.id, mn: selM.name, base: brief?.base || THREAD_BASE[selM.family] })}>
+          <ArrowRight size={11} /> {brief ? 'Use this component as the need of the design thread' : 'Design an alloy for this component: start a design thread'}</button>
+          <span className="text-[var(--dim)]">carries the component, the index and the selected material ({selM?.name || 'none'}) on to base, elements, windows and the verify list.</span></div>
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-3 items-start">
           <div className="flex flex-col gap-2.5 min-w-0">
             <div><div className="text-[11px] text-[var(--dim)] mb-1">1 · Component</div>
