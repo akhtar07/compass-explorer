@@ -386,4 +386,86 @@ export function gear(inp, mat, fat) {
 }
 export const weibullLife = (L10, S, e = 2.5) => L10 * Math.pow(Math.log(1 / S) / Math.log(1 / 0.9), 1 / e)    // RP1152 eq. 67
 
-export const CALC = { shaft, spring, bolt, cylinder, fit: shrinkFit, disk, column, gear }
+
+// ---------------------------------------------------------------- 8. rolling-element bearing: rating life from the ratings the user enters
+// No material enters: C, C0, X and Y belong to one bearing of one maker and are typed in (ISO 281, ISO 76 and catalogues are not open sources).
+// life at survival probability S over the life at 90 %, two-parameter Weibull distribution of slope e (ZARETSKY eqs. 17, C2b; RP1105 eq. 76)
+export const weibullFactor = (S, e) => Math.pow(Math.log(1 / S) / Math.log(1 / 0.9), 1 / e)
+export const bearingL10 = (C, P, p) => Math.pow(C / P, p)                                               // ZARETSKY eq. 48, millions of revolutions
+export const lifeHours = (Lmillion, rpm) => Lmillion * 1e6 / (60 * rpm)                                   // revolutions over revolutions per hour
+export const seriesLife = (L, n, e) => L * Math.pow(n, -1 / e)                                           // ZARETSKY eq. 47 for n equal lives (strict series)
+export function rolling(inp) {
+  const { Fr, Fa = 0, C, rpm } = inp
+  const X = inp.X ?? 1, Y = inp.Y ?? 0, a23 = inp.a23 ?? 1, S = inp.rel ?? 0.9, nb = inp.nb ?? 1
+  const roller = inp.mode === 'roller'
+  const v = {}
+  v.p = roller ? 10 / 3 : 3                                                    // ZARETSKY p. 33; RP1105 p. 33
+  v.e = pos(inp.e) ? inp.e : roller ? 9 / 8 : 10 / 9                           // ZARETSKY p. 38: 1.11 ball, 1.125 roller (Lundberg and Palmgren)
+  v.P = X * Fr + Y * Fa                                                        // ZARETSKY eq. 3; RP1105 p. 34
+  v.CP = C / v.P
+  v.L10 = bearingL10(C, v.P, v.p)                                              // ZARETSKY eq. 48
+  v.a1 = weibullFactor(S, v.e)
+  v.Lna = v.a1 * a23 * v.L10                                                   // ZARETSKY eq. 86
+  v.L50 = weibullFactor(0.5, v.e) * a23 * v.L10
+  v.Lsys = seriesLife(v.Lna, nb, v.e)                                          // nb identical bearings, the first failure ends the life
+  if (pos(rpm)) { v.L10_h = lifeHours(v.L10, rpm); v.Lna_h = lifeHours(v.Lna, rpm); v.L50_h = lifeHours(v.L50, rpm); v.Lsys_h = lifeHours(v.Lsys, rpm) }
+  if (pos(inp.Lreq) && pos(rpm)) {
+    v.L_req = inp.Lreq * 60 * rpm / 1e6                                        // required life in millions of revolutions
+    v.C_req = v.P * Math.pow(v.L_req / (v.a1 * a23 * Math.pow(nb, -1 / v.e)), 1 / v.p)   // eq. 86 solved for C
+    v.n_load = C / v.C_req
+    v.n_life = v.Lsys_h / inp.Lreq
+    v.rel_at = Math.exp(-Math.log(1 / 0.9) * nb * Math.pow(v.L_req / (a23 * v.L10), v.e))   // survival probability of the set at the required life
+  }
+  v.P0 = pos(inp.P0) ? inp.P0 : v.P                                            // static equivalent load: entered, else the dynamic one (flagged on the page)
+  v.s0 = pos(inp.C0) ? inp.C0 / v.P0 : null                                    // RP1105 p. 35: the static load should not exceed C0
+  return v
+}
+
+// ---------------------------------------------------------------- 9. full hydrodynamic journal bearing, short-bearing (Ocvirk) solution
+// TR1157 = NACA Report 1157 (DuBois and Ocvirk, 1953). n: eccentricity ratio; N: rev/s; p': load over projected area; cd: diametral clearance.
+export const ocvirkCn = n => (1 - n * n) ** 2 / (PI * n * Math.sqrt(PI * PI * (1 - n * n) + 16 * n * n))    // TR1157 eq. 17: capacity number = S (l/d)²
+export const sommerfeldLong = n => (2 + n * n) * Math.sqrt(1 - n * n) / (12 * PI * PI * n)               // TR1157 eq. 32: Sommerfeld number, no end flow, 360° film
+// eccentricity ratio at which the decreasing function fn equals x: bisection on (0, 1)
+export function eccentricity(fn, x) {
+  if (!pos(x)) return null
+  let a = 1e-12, b = 1 - 1e-12
+  for (let i = 0; i < 200; i++) { const m = (a + b) / 2; if (fn(m) > x) a = m; else b = m }
+  return (a + b) / 2
+}
+export function shortBearing(Cn) {
+  const n = eccentricity(ocvirkCn, Cn)
+  if (n == null) return null
+  const phi = Math.atan(PI * Math.sqrt(1 - n * n) / (4 * n))                                              // TR1157 eq. 18: attitude angle
+  const thmax = Math.acos((1 - Math.sqrt(1 + 24 * n * n)) / (4 * n))                                      // TR1157 eq. 26: from the widest gap to the peak pressure
+  return { n, phi, thmax, alpha: thmax + phi - PI,                                                         // peak pressure ahead of the load line
+    k: Cn * 6 * PI * n * Math.sin(thmax) / (1 + n * Math.cos(thmax)) ** 3,                                 // TR1157 eq. 27: peak pressure over p'
+    fr: 1 / Math.sqrt(1 - n * n) }                                                                         // TR1157 eq. 21: friction over the Petroff friction
+}
+export function journal(inp) {
+  const { d, l, cd, mu, rpm, W } = inp
+  const N = rpm / 60, v = {}
+  v.U = PI * d * N                                                             // surface speed
+  v.p = W / (l * d)                                                            // unit load on the projected area
+  v.ld = l / d
+  v.S = mu * N / v.p * (d / cd) ** 2                                           // Sommerfeld number (TR1157 symbols)
+  v.Cn = v.S * v.ld ** 2                                                       // TR1157 eq. 17
+  const sb = shortBearing(v.Cn)
+  v.n = sb.n; v.phi = sb.phi; v.alpha = sb.alpha; v.k = sb.k; v.fr = sb.fr
+  v.hmin = cd / 2 * (1 - v.n)                                                  // TR1157 symbols: h_min = c_r (1 - n)
+  v.pmax = v.k * v.p
+  v.F0 = 2 * PI * PI * mu * d * l * N * (d / cd)                               // TR1157 eq. 22: Petroff friction force (no load, concentric)
+  v.F = v.F0 * v.fr                                                            // TR1157 eqs. 19, 21
+  v.f0 = v.F0 / W; v.f = v.F / W
+  v.fv = v.f * (d / cd) * v.ld ** 2                                            // TR1157 eq. 20: friction variable
+  v.T = v.F * d / 2; v.power = v.F * v.U; v.power0 = v.F0 * v.U
+  v.Qr = PI * d * l * cd * N / 2 * v.n                                         // TR1157 eq. 23: oil flow the converging film needs
+  v.n_long = eccentricity(sommerfeldLong, v.S)                                 // comparison only: bearing without end leakage
+  v.hmin_long = cd / 2 * (1 - v.n_long)
+  v.pV = v.p * v.U
+  v.n_film = pos(inp.hreq) ? v.hmin / inp.hreq : null
+  v.n_p = pos(inp.pAllow) ? inp.pAllow / v.p : null
+  v.n_pv = pos(inp.pvAllow) ? inp.pvAllow / v.pV : null
+  return v
+}
+
+export const CALC = { shaft, spring, bolt, cylinder, fit: shrinkFit, disk, column, gear, rolling, journal }

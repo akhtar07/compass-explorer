@@ -1,5 +1,6 @@
 import React from 'react'
-import { BoxGeometry, ConeGeometry, Curve, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Path, Shape, TorusGeometry, TubeGeometry, Vector3 } from 'three'
+import { BoxGeometry, ConeGeometry, Curve, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Path, Shape, SphereGeometry, TorusGeometry, TubeGeometry, Vector3 } from 'three'
+import { journal } from '../lib/machine'
 import Component3D, { arrow } from './Component3D'
 
 // 3D view of a machine element, rebuilt from the live inputs (SI units). Proportions are true; the whole part is scaled so that its
@@ -86,6 +87,33 @@ export function buildMachine(el, i, mat, ink, soft) {
     g1.position.set(-cd * k / 2 + (N1 - N2) * mod / 4, 0, -F / 2); g2.position.set(cd * k / 2 + (N1 - N2) * mod / 4, 0, -F / 2)
     g2.rotation.z = Math.PI - Math.PI / N2     // a tooth of the gear faces a gap of the pinion on the line of centres
     g.add(g1, g2); g.rotation.x = -0.5
+  } else if (el === 'rolling') {
+    // schematic: the rings are a fifth of the section each, the rolling elements fill the rest (ball) or 0.55 of it (roller); nothing here enters the life
+    const k = 2.5 / i.Do, Ro = 1.25, Ri = clampR(i.db * k / 2, 0.08, Ro * 0.9), B = clampR(i.B * k, 0.06, 1.6), sec = Ro - Ri, t = sec * 0.2, Rm = (Ro + Ri) / 2
+    const Z = Math.round(clampR(i.Z, 3, 60)), roller = i.mode === 'roller', rb = Math.min(roller ? sec * 0.3 : Math.min(sec * 0.3, B * 0.42), Math.PI * Rm / Z * 0.94)
+    const outer = ring(Ro, Ro - t, B, mat, Math.PI * 1.5), inner = ring(Ri + t, Ri, B, mat)
+    outer.rotation.z = Math.PI / 4; g.add(outer, inner)                       // a quarter of the outer ring is cut away to show the rolling elements
+    for (let j = 0; j < Z; j++) {
+      const a = 2 * Math.PI * j / Z
+      const m = roller ? new Mesh(new CylinderGeometry(rb, rb, B * 0.7, 20), support) : new Mesh(new SphereGeometry(rb, 20, 14), support)
+      if (roller) m.rotation.x = Math.PI / 2
+      m.position.set(Rm * Math.cos(a), Rm * Math.sin(a), 0); g.add(m)
+    }
+    g.add(arrow(V(0, Ro + 0.8, 0), V(0, Ro + 0.05, 0), ink))
+    if (i.Fa > 0) g.add(arrow(V(0, 0, B / 2 + 0.9), V(0, 0, B / 2 + 0.1), ink))
+    g.rotation.x = -0.35; g.rotation.y = 0.45
+  } else if (el === 'journal') {
+    // true diameter and length; the clearance is drawn at 14 % of the radius (about a hundred times too large) so that the eccentric gap shows
+    const k = 2.0 / Math.max(i.d * 1.5, i.l), r = clampR(i.d * k / 2, 0.15, 0.9), L = clampR(i.l * k, 0.08, 2.0), c = r * 0.14
+    const v = i.d > 0 && i.l > 0 && i.cd > 0 && i.mu > 0 && i.rpm > 0 && i.W > 0 ? journal(i) : { n: 0, phi: 0 }
+    const ex = v.n * c * Math.sin(v.phi), ey = -v.n * c * Math.cos(v.phi)        // load downward, rotation counter-clockwise seen from the front: the journal sits low and downstream
+    g.add(ring(r + c + r * 0.38, r + c, L, mat))
+    const sh = new Mesh(new CylinderGeometry(r, r, L * 1.7, 48), support); sh.rotation.x = Math.PI / 2; sh.position.set(ex, ey, 0); g.add(sh)
+    const im = new MeshBasicMaterial({ color: ink }), z = L * 0.85 + 0.02
+    const arc = new Mesh(new TorusGeometry(r * 0.55, 0.016, 8, 48, Math.PI * 1.5), im); arc.position.set(ex, ey, z); g.add(arc)
+    const tip = new Mesh(new ConeGeometry(0.06, 0.16, 16), im); tip.position.set(ex + 0.03, ey - r * 0.55, z); tip.rotation.z = -Math.PI / 2; g.add(tip)
+    g.add(arrow(V(ex, ey + r + c + r * 0.38 + 0.85, L * 0.75), V(ex, ey + r + 0.04, L * 0.75), ink))
+    g.rotation.x = -0.3; g.rotation.y = 0.4
   }
   return g
 }

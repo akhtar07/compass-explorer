@@ -5,9 +5,11 @@ Page: `#/machine` (Design group, "Machine elements"). Code: `src/lib/machine.js`
 `scripts/build_machine.py` and `public/data/machine.json` (fatigue equations, mapping table, alloying elements),
 `scripts/verify_machine_data.py` and `scripts/verify_machine.py` (verifiers).
 
-**What it is.** Closed-form analysis of eight machine elements for preliminary sizing, applied to every record of
-the engineering-materials layer (`engmat.json`), with a link from the passing material families to the alloy
-pages. There is no finite-element analysis. The numbers are for screening and teaching, not design allowables;
+**What it is.** Closed-form analysis of ten machine elements for preliminary sizing. Eight of them (shaft to
+spur gear) are applied to every record of the engineering-materials layer (`engmat.json`), with a link from the
+passing material families to the alloy pages. The two bearings (sections 3.8, 3.9) take no material from that
+layer: a rolling bearing is rated by its maker, a journal bearing on a full film does not depend on material,
+and the page says so instead of listing materials. There is no finite-element analysis. The numbers are for screening and teaching, not design allowables;
 the banner of the other Design pages is kept on this page.
 
 **Status words.** VERIFIED: the formula was read in an open source, with page and equation number given here.
@@ -36,6 +38,11 @@ allowables, friction coefficients) the page asks the user for the value and give
 | RP1152 | Coy, Townsend, Zaretsky, *Gearing*, NASA RP-1152 (1985), NTRS 19860005142 | NTRS: public use permitted (its AGMA-derived tables are not transcribed) | spur gear |
 | SAVAGE | Savage, Coy, Townsend, "The Optimal Design of Standard Gearsets" (1983), NTRS 19830011874 | NTRS: public use permitted | gear contact stress |
 | MIL5J | MIL-HDBK-5J (2003), pinned in the repository, sha256 a288e744...206f5c | Distribution Statement A | S/N equations, column formulas, alloying statements |
+| ZARETSKY | E. V. Zaretsky, *Rolling Bearing Life Prediction, Theory, and Application*, NASA/TP-2013-215305 (2013), NTRS 20130011515, https://ntrs.nasa.gov/citations/20130011515, sha256 38d08211...c4593b | NTRS: public, public use permitted; author NASA Glenn | rolling bearing |
+| RP1105 | B. J. Hamrock, W. J. Anderson, *Rolling-Element Bearings*, NASA RP-1105 (1983), NTRS 19830018943, https://ntrs.nasa.gov/citations/19830018943, sha256 9fab56f3...0278c3 | NTRS: public, public use permitted (also printed as a handbook chapter: formulas and one-line quotations only; its capacity-coefficient tables 14, 15 are not transcribed) | rolling bearing |
+| TR1157 | G. B. DuBois, F. W. Ocvirk, *Analytical Derivation and Experimental Evaluation of Short-Bearing Approximation for Full Journal Bearings*, NACA Report 1157 (1953), NTRS 19930092184, https://ntrs.nasa.gov/citations/19930092184, sha256 030bfd37...bd0d7b | NTRS: public, public use permitted (NACA report) | journal bearing |
+| TN2808 | F. W. Ocvirk, *Short-Bearing Approximation for Full Journal Bearings*, NACA TN 2808 (1952), NTRS 19930083541, https://ntrs.nasa.gov/citations/19930083541, sha256 e699cb20...c89ebf | NTRS: public, public use permitted | journal bearing (same equations; cross-read) |
+| SP38 | E. E. Bisson, W. J. Anderson, *Advanced Bearing Technology*, NASA SP-38 (1964), NTRS 19640005312, https://ntrs.nasa.gov/citations/19640005312, sha256 c33134fa...9cac81 | NTRS: public, public use permitted | static capacity definition; standing of the infinite-bearing solution |
 | NIST958, METALS, ENTROPY, TM103796 | NIST SP 958 (2001) pp. 14-15; Marenych and Kostryzhev, *Metals* 10 (2020) 1358; Wang et al., *Entropy* 20 (2018) 878; NASA TM-103796 (1991) | US government work; CC BY 4.0; CC BY 4.0; NTRS public | qualitative strengthening notes |
 
 None of the files except MIL-HDBK-5J (already pinned for `engmat.json`) is stored in the repository or read by a
@@ -52,6 +59,8 @@ and in the code comments.
 | RP1152 example, p. 35 | steel with "a known life three times that of AISI 9310" | the printed answers (627 million cycles, 1045 h, 408 h) are for AISI 9310 without the factor 3 | recomputed eq. (68) |
 | RP1152 eq. (58), p. 31 | SI form "482 H_B − 69 kPa" | not unit-consistent; not used | units |
 | RP1123 Table III, p. 12 | k_c = 0.864 (99.9 %, 5 %) | 0.845 = 1 − 0.05 × 3.090 | every other cell equals 1 − s z |
+
+| ZARETSKY p. 41 (text) | "The system L10 life for the five-bearing planetary set is 774 hr" | 844 h, as in its own Table XII (p. 39); 774 h is the whole bearing system | 3529 × 5^(−1/1.125) = 844 |
 
 Also: the dossier inventory counted 164 best-fit figures in MIL-HDBK-5J; the independent second parse found 166
 (two captions printed without the full stop, two equations printed as "Log ( Nf )"). 166 is what is stored.
@@ -178,6 +187,79 @@ A material without a yield strength (ceramic, wood, glass) gets the Euler load o
 
 Worked example used as a test: RP1152 pp. 35-36 (627 million cycles, 1045 h, 408 h at 99 %), read as AISI 9310.
 
+### 3.8 Rolling-element bearing (no material from the materials layer)
+
+C, C_0, X, Y and the life factors a_2, a_3 are **entered by the user**. ISO 281, ISO 76, ABMA 9/11 and makers'
+catalogues are not open sources: no rating, no X/Y table and no a_1 table is transcribed. What the open sources
+say about X and Y is only where to find them: "Factors X and Y are given in bearing manufacturers' catalogs for
+specific bearings" (RP1105 p. 34); "values of X and Y for different bearing types are given in the ANSI/ABMA
+standards" (ZARETSKY p. 15). The page default X = 1, Y = 0 is a purely radial load, and the starting value of C
+is a labelled placeholder with a warning until it is changed.
+
+| Formula | Status | Source |
+|---|---|---|
+| L10 = (C/P)^p, millions of inner-race revolutions; p = 3 ball, 10/3 roller | VERIFIED | ZARETSKY eq. (48), p. 12, and p. 33: "For ball bearings p = 3 and for roller bearings p = 10/3"; RP1105 p. 33: "L = (C/F_e)^m ... m 3 for elliptical contacts and 10/3 for rectangular contacts" |
+| Equivalent load P = X F_r + Y F_a | VERIFIED | ZARETSKY eq. (3), p. 3; RP1105 p. 34 |
+| C defined at 10⁶ revolutions and 90 % survival | VERIFIED | RP1105 p. 33: "the load that a bearing can carry for 1 million inner-race revolutions with a 90 percent chance of survival" |
+| Adjusted life L_na = a_1 a_2 a_3 (C/P)^p | VERIFIED | ZARETSKY eq. (86), p. 32. a_2 a_3 is one user-entered product; RP1105 section 12.5 (p. 35) gives orientation only ("Life improvements of 3 to 8 times are not uncommon" for vacuum-melted steels) |
+| Weibull: ln ln(1/S) = e ln(L/L_β); life at S over life at 0.9 = [ln(1/S)/ln(1/0.9)]^(1/e) | VERIFIED | ZARETSKY eq. (17), p. 5, and eq. (C2b), p. 51; RP1105 eq. (76), p. 33 |
+| Reliability factor a_1 from that ratio | DERIVED | the Weibull line evaluated at S. It is **not** the a_1 table of ISO 281 (not open). Above 90 % it extrapolates into the early failures, where "experimental life is longer than that obtained from the two-parameter Weibull plot" (ZARETSKY p. 6, good fit between 10 and 60 % failed): flagged on the page |
+| Weibull slope e = 1.11 (ball), 1.125 (roller); option 1.5 | VERIFIED | ZARETSKY p. 38: "1.11 for ball bearings (Ref. 9) and 1.125 for roller bearings (Ref. 10) ... most rolling bearing life data exhibit Weibull slopes between 1 and 2"; RP1152 eq. (75), p. 37: "For cylindrical or tapered bearings e = 3/2 and for ball bearings e = 10/9" |
+| Life in hours = L × 10⁶ / (60 × rpm) | DERIVED, checked | unit conversion; reproduces ZARETSKY p. 18 (20.5 million revolutions at 10 000 rpm = 34.2 h) |
+| n identical bearings in strict series: L_sys = L n^(−1/e) | VERIFIED | ZARETSKY eq. (47), p. 12, with equal lives; reproduces Table XII (3529 h, five bearings, 844 h) |
+| Required C for a target life: C = P [L_req /(a_1 a_2 a_3 n^(−1/e))]^(1/p); chance of reaching the target | DERIVED | eq. (86) and eq. (17) solved for C and for S |
+| C_0: static load giving a permanent deformation of 0.0001 of the rolling-element diameter; do not exceed it | VERIFIED | RP1105 p. 35: "it is important to avoid exposing a bearing to a static load that exceeds C_0"; SP38 p. 168 |
+| Static safety s_0 = C_0/P_0 | DERIVED-ONLY | a ratio; no open source states it or required values. The static equivalent load P_0 (ISO 76 factors X_0, Y_0) is not in an open source: P_0 is entered, and when it is empty the dynamic P is used with a warning |
+
+Limits stated on the page: L10 is rolling-contact fatigue only (no wear, lubrication failure, contamination,
+cage); ZARETSKY (p. 43) argues that p = 10/3 under-predicts modern roller bearings (field data fitted p = 5.2).
+**Material link: none.** `engmat.json` holds no bearing steel (no AISI 52100, M-50 or 440C record), and a rating
+life cannot be computed from tensile or S/N data. The one material statement shown is qualitative, from RP1105
+p. 35 ("the basic dynamic capacity as defined by AFMBA [sic] in 1949 is based on an air-melted 52100 steel, hardened to
+at least Rockwell C 58").
+
+Worked examples used as tests (all ZARETSKY): hours at 10 000 rpm, p. 18 (20.5, 53, 183.3 million revolutions =
+34.2, 88.3, 305.5 h); Table XII, p. 39, eight L10/L50 pairs at slopes 1.125 and 1.11 (for example 20 890 and
+111 476 h); strict series, 3529 h × 5 bearings = 844 h; load-life law with C/P = 5.27, p. 43: p = 4 gives
+774 h, p = 5 gives 4065 h, p = 5.2 gives 5627 h (the first and last hold to the three printed figures of C/P).
+
+### 3.9 Hydrodynamic journal bearing (no material from the materials layer)
+
+Full 360° bearing, steady load, one viscosity. Symbols of TR1157 (p. 2): n eccentricity ratio, N′ rev/s,
+p′ = P/(l d), c_d diametral clearance, c_r = c_d/2, U = π d N′. Raimondi-Boyd charts are not used or digitized.
+
+| Formula | Status | Source |
+|---|---|---|
+| Sommerfeld number S = (μN′/p′)(d/c_d)² | VERIFIED | TR1157 symbols, p. 2 |
+| Short bearing (Ocvirk): load P = (μUl³/(4c_r²)) n/(1−n²)² [π²(1−n²)+16n²]^½; capacity number C_n = S(l/d)² = (1−n²)²/(πn[π²(1−n²)+16n²]^½) | VERIFIED | TR1157 eqs. (16), (17), p. 6: "the capacity number C_n ... may be recognized as the Sommerfeld number S times the square of the length-diameter ratio" |
+| Eccentricity ratio n from C_n | DERIVED (numerical inversion of eq. 17) | bisection; the Python uses the dimensional load balance of eqs. (15), (15a) and another root finder |
+| Minimum film thickness h_min = c_r (1 − n) | VERIFIED | TR1157 symbols, p. 2: "fluid film thickness at closest approach, c_r(1−n)" |
+| Attitude angle tan φ = π(1−n²)^½/(4n) | VERIFIED | TR1157 eq. (18), p. 6 |
+| Petroff friction (no load, centred) F_0 = 2π²μ d l N′ (d/c_d) | VERIFIED | TR1157 eq. (22), p. 7: "the well-known Petroff value of friction force at zero load" |
+| Friction under load F = F_0/(1−n²)^½; f = F/P; friction variable f(d/c_d)(l/d)² = C_n 2π²/(1−n²)^½ | VERIFIED | TR1157 eqs. (19) to (21), pp. 6-7 |
+| Peak pressure: θ_max = arccos[(1−(1+24n²)^½)/(4n)], k = p_max/p′ = C_n 6πn sin θ_max/(1+n cos θ_max)³; angle ahead of the load line α = θ_max + φ − 180° | VERIFIED (k, θ_max), DERIVED (α from the geometry of Fig. 8) | TR1157 eqs. (26), (27), p. 7 |
+| Oil flow the converging film needs Q_r = π d l c_d (N′/2) n | VERIFIED | TR1157 eq. (23), p. 7 |
+| Long bearing without end flow (Sommerfeld, 360° film): S = (2+n²)(1−n²)^½/(12π²n) | VERIFIED, shown for comparison only | TR1157 eq. (32), p. 20. SP38 p. 86: the infinite-bearing solutions "are of academic interest ... but they are not in themselves useful for designing bearings" |
+| Torque F d/2, power F U, p·V | DERIVED | force times arm, force times speed |
+| Checks against an entered minimum film thickness, unit load and p·V | DERIVED-ONLY | limits are user-entered: no open source with pV or p limits of bushing materials was found, so none is stored and no material list is shown |
+
+Validity stated on the page: "In practical use, this approximation applies best to bearings having a
+length-diameter ratio up to 1" (TR1157 summary, p. 1), warning above l/d = 1; viscosity and clearance at the film
+temperature (TR1157 p. 19: c_d 0.0033 in at room temperature, 0.0020 in at 197 °F); no temperature rise, no
+turbulence, no whirl, no misalignment or deflection. The friction uses the full 360° film and the load the 180°
+converging film, as in the report.
+
+Worked examples used as tests: TR1157 model 2, pp. 19-20 (d = l = 1⅝ in, P = 2200 lb, p′ = 833 psi, 5000 rpm,
+μ = 2.42×10⁻⁶ reyn, c_d = 0.0020 in): C_n = 0.159, n = 0.415, k = 2.50, peak-pressure angle 19½°, attitude
+angle 60°, and n = 0.106 from eq. (32). These are also the page defaults, in SI. The four McKee tests of the
+table on p. 20 (C_n 0.0815, 0.0785, 0.0300, 0.0352 with n, φ, α, k read by the authors from their charts) agree
+within 0.8 % (n), 2.5 % (φ, k) and 3.5 % (α). The closed forms (15), (15a), (19) are also checked against direct
+numerical integration of the report's integrals.
+
+**3D view.** Rolling bearing: bore, outside diameter, width and number of rolling elements are inputs for the
+drawing only; ring thickness and rolling-element size are schematic. Journal bearing: true d and l, computed n
+and φ, clearance drawn about a hundred times too large (stated under the view).
+
 ## 4. Fatigue data
 
 **Builder.** `scripts/build_machine.py` reads the pinned MIL-HDBK-5J with `pdftotext -layout` and parses every
@@ -264,10 +346,10 @@ then the materials and families that pass, then a base metal (Fe, Al, Ti, Ni, Cu
 
 `scripts/verify_machine.py` is an independent Python re-implementation of every function of
 `src/lib/machine.js`. It runs (A) every worked example above with the corrected values, in Python and in the
-JavaScript through `scripts/machine_harness.mjs`; (B) 320 seeded input vectors per run across the eight
-calculators, comparing every output (5110 values) to 1e-7 relative; (C) with `--mutate`, 31 single-edit mutants
-of the JavaScript (wrong exponent, constant, sign or factor), each of which must be caught. Last run: 207 of
-207 worked-example checks, 0 mismatches, 31 of 31 mutants killed. Both verifiers write a stamp shown on the
+JavaScript through `scripts/machine_harness.mjs`; (B) 400 seeded input vectors per run across the ten
+calculators, comparing every output (6927 values) to 1e-7 relative; (C) with `--mutate`, 56 single-edit mutants
+of the JavaScript (wrong exponent, constant, sign or factor; 25 of them in the two bearings), each of which must
+be caught. Last run: 304 of 304 worked-example checks, 0 mismatches, 56 of 56 mutants killed. Both verifiers write a stamp shown on the
 Data page.
 
     CUDA_VISIBLE_DEVICES="" python scripts/build_machine.py
@@ -278,6 +360,7 @@ Data page.
 
 Room-temperature properties only. Static factors use the low end of each strength range. S/N curves are mean
 curves of small polished axial specimens. Stress concentration, surface finish, gear geometry factors and
-spring-wire allowables are the user's inputs. Welds, threads in the members, fretting at fits, residual
+spring-wire allowables are the user's inputs, as are the ratings and factors of a rolling bearing and the
+limits of a journal bearing. Welds, threads in the members, fretting at fits, residual
 stresses, creep, corrosion, impact and tolerances are outside the model. A passing verdict here is a reason
 to look at a material, not a design release.

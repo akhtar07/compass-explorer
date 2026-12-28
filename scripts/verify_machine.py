@@ -2,7 +2,7 @@
 """Independent verification of src/lib/machine.js (the formulas of the Machine elements page).
 
 A. Every worked example of the open sources (the list of design_research/machine-research/scripts/check_worked_examples.py,
-   with the CORRECTED values where a source misprints: docs/MACHINE_ELEMENTS.md section 0.3) is recomputed by the
+   with the CORRECTED values where a source misprints: docs/MACHINE_ELEMENTS.md section 2) is recomputed by the
    Python re-implementation below AND by the JavaScript through scripts/machine_harness.mjs.
 B. Shared input vectors: seeded random inputs for every element and load type; Python and JavaScript must agree on
    every output to 1e-7 relative.
@@ -325,7 +325,86 @@ def py_gear(inp, mat, fat):
         v['G10'] = v['T10'] / N1 ** 0.4
         if P(rpm): v['T10_hr'] = v['T10'] * 1e6 / (rpm * 60); v['G10_hr'] = v['G10'] * 1e6 / (rpm * 60)
     return v
-PY = dict(shaft=py_shaft, spring=py_spring, bolt=py_bolt, cylinder=py_cylinder, shrinkFit=py_fit, disk=py_disk, column=py_column, gear=py_gear)
+
+# ----------------------------------------------------------------------- bearings (docs/MACHINE_ELEMENTS.md sections 3.8, 3.9)
+def weib(S, e):
+    """life at survival S over the life at 90 %: both lives read off one straight line on Weibull paper, ln ln(1/S) = e ln(L / L_beta)"""
+    return math.exp((log(-log(S)) - log(-log(0.9))) / e)
+def py_rolling(inp, mat=None, fat=None):
+    roller = inp['mode'] == 'roller'
+    p = 10 / 3 if roller else 3.0
+    e = inp['e'] if P(inp.get('e')) else (1.125 if roller else 10 / 9)
+    X, Y, a23, S, nb = inp.get('X', 1), inp.get('Y', 0), inp.get('a23', 1), inp.get('rel', 0.9), inp.get('nb', 1)
+    Peq = X * inp['Fr'] + Y * inp.get('Fa', 0); C, rpm = inp['C'], inp.get('rpm')
+    v = dict(p=p, e=e, P=Peq, CP=C / Peq)
+    v['L10'] = math.exp(p * log(C / Peq))
+    Lbeta = a23 * v['L10'] / (-log(0.9)) ** (1 / e)            # characteristic life (63.2 % failed) of one bearing
+    v['a1'] = weib(S, e)
+    v['Lna'] = Lbeta * (-log(S)) ** (1 / e)
+    v['L50'] = Lbeta * log(2) ** (1 / e)
+    # nb bearings in series: S_sys(L) = exp(-nb (L / Lbeta)^e)  ->  L at S_sys = S
+    v['Lsys'] = Lbeta * (-log(S) / nb) ** (1 / e)
+    if P(rpm):
+        rev_per_h = rpm * 60
+        for k in ('L10', 'Lna', 'L50', 'Lsys'): v[k + '_h'] = v[k] * 1e6 / rev_per_h
+        if P(inp.get('Lreq')):
+            v['L_req'] = inp['Lreq'] * rev_per_h / 1e6
+            # C such that the set of nb bearings survives L_req with probability S: L10 needed, then the load-life law inverted
+            L10_need = v['L_req'] / (a23 * (-log(S) / nb / -log(0.9)) ** (1 / e))
+            v['C_req'] = Peq * L10_need ** (1 / p)
+            v['n_load'] = C / v['C_req']; v['n_life'] = v['Lsys_h'] / inp['Lreq']
+            v['rel_at'] = math.exp(-nb * (v['L_req'] / Lbeta) ** e)
+    v['P0'] = inp['P0'] if P(inp.get('P0')) else Peq
+    v['s0'] = inp['C0'] / v['P0'] if P(inp.get('C0')) else None
+    return v
+
+def root_dec(f, x, lo=1e-12, hi=1 - 1e-12):
+    """n in (0, 1) with f(n) = x for a decreasing f, by the Illinois false-position method on log f (not the bisection of the JavaScript)"""
+    g = lambda n: log(f(n)) - log(x)
+    a, b, ga, gb = lo, hi, g(lo), g(hi)
+    for _ in range(400):
+        c = b - gb * (b - a) / (gb - ga); gc = g(c)
+        if gc * gb < 0: a, ga = b, gb
+        else: ga *= 0.5
+        b, gb = c, gc
+        if abs(gc) < 1e-15 or abs(b - a) < 1e-16: break
+    return b
+def ocvirk_load(n, mu, U, l, cr):
+    """load components along and normal to the line of centres, NACA Report 1157 eqs. 15, 15a"""
+    return mu * U * l ** 3 / cr ** 2 * n ** 2 / (1 - n * n) ** 2, mu * U * l ** 3 / (4 * cr ** 2) * pi * n / (1 - n * n) ** 1.5
+def py_journal(inp, mat=None, fat=None):
+    d, l, cd, mu, W = inp['d'], inp['l'], inp['cd'], inp['mu'], inp['W']
+    N = inp['rpm'] / 60; r, cr = d / 2, cd / 2; U = 2 * pi * r * N
+    v = dict(U=U, p=W / (l * d), ld=l / d)
+    v['S'] = (r / cr) ** 2 * mu * N / v['p']
+    v['Cn'] = v['S'] * (l / d) ** 2
+    # eccentricity from the dimensional load balance |P(n)| = W; the resultant falls with n once divided through, so solve W / P(n) = 1
+    n = root_dec(lambda x: W / math.hypot(*ocvirk_load(x, mu, U, l, cr)), 1.0)
+    Px, Py = ocvirk_load(n, mu, U, l, cr)
+    v['n'] = n; v['phi'] = math.atan2(Py, Px)
+    v['hmin'] = cr - n * cr
+    # peak pressure on the centre line, eq. 13 at z = 0: p = (3 mu U l² / (4 r cr²)) n sin(t) / (1 + n cos(t))³; its maximum from 2 n c² - c - 3 n = 0
+    c = (1 - sqrt(1 + 24 * n * n)) / (4 * n); t = math.acos(c)
+    v['pmax'] = 3 * mu * U * l * l / (4 * r * cr * cr) * n * sqrt(1 - c * c) / (1 + n * c) ** 3
+    v['k'] = v['pmax'] / v['p']; v['alpha'] = t - (pi - v['phi'])
+    v['F0'] = mu * U / cr * (2 * pi * r * l)                    # Petroff: shear stress mu U / c on the whole journal surface
+    v['F'] = mu * U * l * r / cr * 2 * pi / sqrt(1 - n * n)     # eq. 19
+    v['fr'] = v['F'] / v['F0']; v['f0'] = v['F0'] / W; v['f'] = v['F'] / W
+    v['fv'] = v['f'] * (d / cd) * (l / d) ** 2
+    v['T'] = v['F'] * r; v['power'] = v['T'] * 2 * pi * N; v['power0'] = v['F0'] * r * 2 * pi * N
+    v['Qr'] = U * cr * n * l                                     # eq. 23, first form
+    v['n_long'] = root_dec(lambda x: (2 + x * x) * sqrt(1 - x * x) / (12 * pi * pi * x), v['S'])
+    v['hmin_long'] = cr * (1 - v['n_long'])
+    v['pV'] = v['p'] * U
+    v['n_film'] = v['hmin'] / inp['hreq'] if P(inp.get('hreq')) else None
+    v['n_p'] = inp['pAllow'] / v['p'] if P(inp.get('pAllow')) else None
+    v['n_pv'] = inp['pvAllow'] / v['pV'] if P(inp.get('pvAllow')) else None
+    return v
+def simpson(f, a, b, m=20000):
+    h = (b - a) / m
+    return h / 3 * (f(a) + f(b) + 4 * sum(f(a + (2 * i - 1) * h) for i in range(1, m // 2 + 1)) + 2 * sum(f(a + 2 * i * h) for i in range(1, m // 2)))
+
+PY = dict(shaft=py_shaft, spring=py_spring, bolt=py_bolt, cylinder=py_cylinder, shrinkFit=py_fit, disk=py_disk, column=py_column, gear=py_gear, rolling=py_rolling, journal=py_journal)
 
 # ======================================================================= A. worked examples (corrected values)
 def worked(module=JS):
@@ -384,6 +463,22 @@ def worked(module=JS):
     # fatigue curves: strengths at 1e7 cycles, R = -1 (dossier 8.3)
     qf = [js('snSmax', CURVE[f]['eqs'][0], 1e7, -1) for f in ('2.3.1.3.8(a)', '3.2.3.1.8(a)', '3.7.6.1.8(a)')]
     q19, q20 = js('steelReversed', 724e6, 1e7), js('steelReversed', 1600e6, 1e7)
+    # --- 8 rolling bearing, NASA/TP-2013-215305 (Zaretsky): hours at 10 000 rpm (p. 18), Table XII (p. 39), strict series (p. 41, Table XII), load-life exponent (p. 43)
+    HRS = ((20.5, 34.2), (53, 88.3), (183.3, 305.5))
+    qh = [js('lifeHours', L, 10000) for L, _ in HRS]
+    T12 = ((20890, 111476, 1.125), (21312, 113728, 1.125), (26459, 141194, 1.125), (312881, 1669635, 1.125), (68194, 363905, 1.125), (33065, 180484, 1.11), (844, 4503, 1.125), (774, 4132, 1.125))
+    qw = [js('weibullFactor', 0.5, e) for _, _, e in T12]
+    qser = js('seriesLife', 3529, 5, 1.125)
+    qpl = [js('bearingL10', 5.27, 1, pp) for pp in (4, 5, 5.2)]
+    rb = dict(Fr=8900.0, Fa=1500.0, X=0.56, Y=1.6, C=60e3, C0=40e3, rpm=3820, rel=0.99, nb=2, a23=1.5, mode='ball')
+    qrb = js('rolling', dict(rb, Lreq=1.0))
+    # --- 9 journal bearing, NACA Report 1157 (DuBois and Ocvirk): model 2 (p. 19, 20) and the four McKee tests (table, p. 20)
+    REYN = PSI                                              # 1 reyn = 1 lbf s / in2
+    jm2 = dict(d=1.625 * IN, l=1.625 * IN, cd=0.0020 * IN, mu=2.42e-6 * REYN, rpm=5000, W=2200 * LB)
+    qj = js('journal', jm2)
+    MCK = ((0.0815, 0.555, 50, 18.5, 3.00), (0.0785, 0.561, 49, 18.5, 3.00), (0.0300, 0.713, 37, 15, 3.83), (0.0352, 0.688, 39, 16, 3.63))
+    qmk = [js('shortBearing', c) for c, *_ in MCK]
+    qcn, qsl = js('ocvirkCn', 0.415), js('sommerfeldLong', 0.106)
     A = [r.get('ok') for r in node(Q, module)]
 
     def both(name, js_val, py_val, want, tol):
@@ -453,6 +548,40 @@ def worked(module=JS):
     for qq, f, want in zip(qf, ('2.3.1.3.8(a)', '3.2.3.1.8(a)', '3.7.6.1.8(a)'), (47.4, 23.2, 24.7)):
         both(f'S/N {f} Smax at 1e7, R=-1 [ksi]', A[qq], sn_strength_reversed(CURVE[f], 1e7) / KSI, want, 0.003)
     both('steel rule 724 MPa', A[q19], steel_strength(724e6, 1e7), 362e6, 1e-9); both('steel rule cap above 1400 MPa', A[q20], steel_strength(1600e6, 1e7), 700e6, 1e-9)
+    # --- 8 rolling bearing
+    for qq, (L, hr) in zip(qh, HRS): both(f'bearing: {L} million rev at 10 000 rpm [h]', A[qq], L * 1e6 / 10000 / 60, hr, 0.002)
+    for qq, (l10, l50, e) in zip(qw, T12):
+        both(f'bearing Table XII: L50 from L10 = {l10} h, slope {e}', A[qq] * l10, weib(0.5, e) * l10, l50, 0.001)
+    both('bearing: five planet bearings of 3529 h in strict series [h] (the text of p. 41 prints 774, the table 844)', A[qser], py_rolling(dict(Fr=1, C=3529 ** (1 / 3), mode='ball', e=1.125, nb=5))['Lsys'], 844, 0.001)
+    for qq, pp, want, tol in zip(qpl, (4, 5, 5.2), (774, 4065, 5627), (0.005, 0.001, 0.01)):     # C/P is printed as 5.27 (three figures), so 774 and 5627 hold to rounding
+        both(f'bearing: (C/P)^p with C/P = 5.27, p = {pp} [h]', A[qq], py_rolling(dict(Fr=1.0, C=5.27, mode='ball'))['L10'] ** (pp / 3), want, tol)
+    r1 = A[qrb]; pr = py_rolling(dict(rb, Lreq=1.0))
+    both('bearing: equivalent load X Fr + Y Fa [N]', r1['P'], pr['P'], 0.56 * 8900 + 1.6 * 1500, 1e-12)
+    # derived identities: at a required life equal to the computed one, the required C is the C entered and the reliability is the one asked for
+    r2 = node([dict(fn='rolling', args=[dict(rb, Lreq=r1['Lsys_h'])])], module)[0]['ok']; p2 = py_rolling(dict(rb, Lreq=pr['Lsys_h']))
+    both('bearing: required C at the computed life equals C', r2['n_load'], p2['n_load'], 1.0, 1e-9)
+    both('bearing: reliability at the computed life is the chosen one', r2['rel_at'], p2['rel_at'], 0.99, 1e-9)
+    both('bearing: static safety C0/P0', r1['s0'], pr['s0'], 40e3 / (0.56 * 8900 + 1.6 * 1500), 1e-12)
+    # --- 9 journal bearing
+    j = A[qj]; pj = py_journal(jm2)
+    for key, want, un, tol in (('p', 833, PSI, 0.002), ('S', 0.159, 1, 0.006), ('Cn', 0.159, 1, 0.006), ('n', 0.415, 1, 0.005), ('phi', 60, pi / 180, 0.01), ('alpha', 19.5, pi / 180, 0.02), ('k', 2.50, 1, 0.01), ('n_long', 0.106, 1, 0.005)):
+        both(f'journal NACA 1157 model 2: {key}', j[key] / un, pj[key] / un, want, tol)
+    both('journal: Petroff, f0 (d/cd) = 2 pi^2 S', j['f0'] * 1.625 / 0.0020, pj['f0'] * 1.625 / 0.0020, 2 * pi * pi * pj['S'], 1e-9)
+    both('journal: friction variable = Cn 2 pi^2 / sqrt(1 - n^2) (eq. 20)', j['fv'], pj['fv'], pj['Cn'] * 2 * pi * pi / sqrt(1 - pj['n'] ** 2), 1e-9)
+    both('journal: power = torque x angular speed', j['power'], pj['power'], j['T'] * 2 * pi * 5000 / 60, 1e-9)
+    for qq, (cn, n_, ph, al, k_) in zip(qmk, MCK):          # the analytical columns were read off the report's charts: two to three figures
+        sb = A[qq]; nn = root_dec(lambda x: (1 - x * x) ** 2 / (pi * x * sqrt(pi * pi * (1 - x * x) + 16 * x * x)), cn)
+        both(f'journal McKee Cn = {cn}: n', sb['n'], nn, n_, 0.008)
+        both(f'journal McKee Cn = {cn}: attitude angle [deg]', math.degrees(sb['phi']), math.degrees(math.atan(pi * sqrt(1 - nn * nn) / (4 * nn))), ph, 0.025)
+        both(f'journal McKee Cn = {cn}: peak-pressure angle [deg]', math.degrees(sb['alpha']), None, al, 0.035)
+        both(f'journal McKee Cn = {cn}: peak-pressure ratio', sb['k'], None, k_, 0.025)
+    both('journal eq. 17 at n = 0.415', A[qcn], 1 / (4 * pi * math.hypot(0.415 ** 2 / (1 - 0.415 ** 2) ** 2, pi * 0.415 / (4 * (1 - 0.415 ** 2) ** 1.5))), 0.159, 0.003)
+    both('journal eq. 32 at n = 0.106', A[qsl], (2 + 0.106 ** 2) * sqrt(1 - 0.106 ** 2) / (12 * pi * pi * 0.106), 0.159, 0.006)
+    # closed forms against direct numerical integration of the report's integrals (eqs. 14, 14a, 19), Python only
+    for n_ in (0.2, 0.415, 0.8):
+        ix = simpson(lambda t: n_ * math.sin(t) * math.cos(t) / (1 + n_ * math.cos(t)) ** 3, 0, pi); iy = simpson(lambda t: n_ * math.sin(t) ** 2 / (1 + n_ * math.cos(t)) ** 3, 0, pi)
+        add(f'PY  journal integral eq. 14 -> 15, n = {n_}', -ix / 2, n_ ** 2 / (1 - n_ ** 2) ** 2, 1e-8); add(f'PY  journal integral eq. 14a -> 15a, n = {n_}', iy / 2, pi * n_ / (4 * (1 - n_ ** 2) ** 1.5), 1e-8)
+        add(f'PY  journal integral eq. 19, n = {n_}', simpson(lambda t: 1 / (1 + n_ * math.cos(t)), 0, 2 * pi), 2 * pi / sqrt(1 - n_ ** 2), 1e-8)
     return out
 
 # ======================================================================= B. shared vectors
@@ -484,6 +613,11 @@ def vectors(seed=20261228, n=40):
         V.append(('column', dict(FS=U(1.2, 3), section=ch(['round', 'tube', 'rect']), d=dc, di=dc * U(0.3, 0.9), bw=U(0.005, 0.1), h=U(0.005, 0.1), L=U(0.05, 3), C=ch([0.25, 1, 2.05, 4]), P=U(100, 1e6))))
         V.append(('gear', dict(common(), m=ch([1e-3, 2e-3, 3.18e-3, 5e-3, 8e-3]), N1=rnd.randint(17, 40), N2=rnd.randint(17, 120), phi=ch([14.5, 20, 25]), F=U(5e-3, 60e-3), T=U(5, 2000), Y=U(0.25, 0.5), rpm=ch([None, U(100, 12000)]),
                               Ka=U(1, 2), Ks=U(1, 1.3), Km=U(1, 2), Kv=U(0.5, 1), E2=ch([None, U(70e9, 210e9)]), nu=U(0.25, 0.35), sigHallow=ch([None, U(5e8, 1.6e9)]), Sat=ch([None, U(1e8, 5e8)]))))
+        Fr = 10 ** U(2, 4.5)
+        V.append(('rolling', dict(mode=ch(['ball', 'roller']), Fr=Fr, Fa=ch([0, Fr * U(0, 1.5)]), X=ch([1, U(0.3, 1)]), Y=ch([0, U(0.3, 2.5)]), C=Fr * U(1.5, 30), C0=ch([None, Fr * U(0.5, 20)]), P0=ch([None, Fr * U(0.5, 3)]),
+                                 rpm=10 ** U(1, 4.3), Lreq=10 ** U(2, 5), rel=ch([0.5, 0.9, 0.95, 0.99, 0.999]), e=ch([0, 0, 1.5, U(1, 2)]), a23=ch([1, U(0.3, 6)]), nb=ch([1, 1, 2, 5]))))
+        dj = 10 ** U(-2, -0.6)
+        V.append(('journal', dict(mode='static', d=dj, l=dj * U(0.2, 1.5), cd=dj * 10 ** U(-3.3, -2.5), mu=10 ** U(-3, -0.7), rpm=10 ** U(1.5, 4.3), W=dj * dj * 10 ** U(5, 7.3), hreq=ch([None, U(1e-6, 2e-5)]), pAllow=ch([None, U(1e6, 3e7)]), pvAllow=ch([None, U(1e6, 1e8)]))))
     return [(fn, inp, ch(mats), ch(fats)) for fn, inp in V]
 
 def compare(module=JS, verbose=True):
@@ -562,6 +696,31 @@ MUT = [   # (what, text in machine.js, replacement)
     ('gear: Hertz without 1/pi', 'Math.sqrt(wLine / PI * (1 / r1', 'Math.sqrt(wLine * (1 / r1'),
     ('gear: pitting-life load exponent', 'Math.pow(WN, -4.3)', 'Math.pow(WN, -3.3)'),
     ('gear: addendum', 'v.ra1 = v.rp1 + m', 'v.ra1 = v.rp1 + 1.25 * m'),
+    ('bearing: roller exponent 10/3 -> 3', 'v.p = roller ? 10 / 3 : 3', 'v.p = roller ? 3 : 3'),
+    ('bearing: ball exponent 3 -> 10/3', 'v.p = roller ? 10 / 3 : 3', 'v.p = roller ? 10 / 3 : 10 / 3'),
+    ('bearing: equivalent load, axial factor on the radial load', 'v.P = X * Fr + Y * Fa', 'v.P = Y * Fr + X * Fa'),
+    ('bearing: life law inverted', '(C, P, p) => Math.pow(C / P, p)', '(C, P, p) => Math.pow(P / C, p)'),
+    ('bearing: hours, 60 -> 3600', 'Lmillion * 1e6 / (60 * rpm)', 'Lmillion * 1e6 / (3600 * rpm)'),
+    ('bearing: Weibull reference 90 % -> 50 %', 'weibullFactor = (S, e) => Math.pow(Math.log(1 / S) / Math.log(1 / 0.9), 1 / e)', 'weibullFactor = (S, e) => Math.pow(Math.log(1 / S) / Math.log(1 / 0.5), 1 / e)'),
+    ('bearing: Weibull exponent 1/e -> e', 'weibullFactor = (S, e) => Math.pow(Math.log(1 / S) / Math.log(1 / 0.9), 1 / e)', 'weibullFactor = (S, e) => Math.pow(Math.log(1 / S) / Math.log(1 / 0.9), e)'),
+    ('bearing: Lundberg-Palmgren slope of ball bearings 10/9 -> 1.5', 'roller ? 9 / 8 : 10 / 9', 'roller ? 9 / 8 : 1.5'),
+    ('bearing: series life exponent', 'L * Math.pow(n, -1 / e)', 'L * Math.pow(n, -1)'),
+    ('bearing: required C, life exponent p -> 3', 'Math.pow(nb, -1 / v.e)), 1 / v.p)', 'Math.pow(nb, -1 / v.e)), 1 / 3)'),
+    ('bearing: required C ignores the reliability factor', 'v.L_req / (v.a1 * a23 * Math.pow(nb', 'v.L_req / (a23 * Math.pow(nb'),
+    ('bearing: static safety inverted', 'inp.C0 / v.P0 : null', 'v.P0 / inp.C0 : null'),
+    ('journal: Ocvirk capacity number, 16 n^2 -> 8 n^2', 'PI * PI * (1 - n * n) + 16 * n * n))', 'PI * PI * (1 - n * n) + 8 * n * n))'),
+    ('journal: Ocvirk capacity number, (1 - n^2)^2 -> (1 - n^2)', 'n => (1 - n * n) ** 2 / (PI * n', 'n => (1 - n * n) / (PI * n'),
+    ('journal: Sommerfeld long bearing 12 pi^2 -> 6 pi^2', '/ (12 * PI * PI * n)', '/ (6 * PI * PI * n)'),
+    ('journal: attitude angle pi/4 -> pi/2', 'Math.atan(PI * Math.sqrt(1 - n * n) / (4 * n))', 'Math.atan(PI * Math.sqrt(1 - n * n) / (2 * n))'),
+    ('journal: peak-pressure position 24 n^2 -> 12 n^2', 'Math.sqrt(1 + 24 * n * n)', 'Math.sqrt(1 + 12 * n * n)'),
+    ('journal: peak-pressure ratio 6 pi -> 3 pi', 'k: Cn * 6 * PI * n', 'k: Cn * 3 * PI * n'),
+    ('journal: friction ratio 1/sqrt(1 - n^2) -> 1/(1 - n^2)', 'fr: 1 / Math.sqrt(1 - n * n) }', 'fr: 1 / (1 - n * n) }'),
+    ('journal: Sommerfeld number, clearance ratio not squared', 'v.S = mu * N / v.p * (d / cd) ** 2', 'v.S = mu * N / v.p * (d / cd)'),
+    ('journal: capacity number, l/d not squared', 'v.Cn = v.S * v.ld ** 2', 'v.Cn = v.S * v.ld'),
+    ('journal: minimum film c (1 - n) -> c (1 + n)', 'v.hmin = cd / 2 * (1 - v.n)', 'v.hmin = cd / 2 * (1 + v.n)'),
+    ('journal: Petroff 2 pi^2 -> pi^2', 'v.F0 = 2 * PI * PI * mu', 'v.F0 = PI * PI * mu'),
+    ('journal: speed in rpm instead of rev/s', 'const N = rpm / 60, v = {}', 'const N = rpm, v = {}'),
+    ('journal: oil flow without the factor 1/2', 'cd * N / 2 * v.n', 'cd * N * v.n'),
     ('Goodman: mean stress over yield', 'const goodman = (sa, sm, Se, su) => 1 / (sa / Se + sm / su)', 'const goodman = (sa, sm, Se, su) => 1 / (sa / Se + sm / (0.9 * su))'),
 ]
 def mutate():

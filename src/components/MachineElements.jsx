@@ -2,7 +2,7 @@ import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'rea
 import { Cog, AlertTriangle, ArrowRight, Box, Check, X, Info, FlaskConical, Minus, BookOpen } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { FAMILIES, FAM, famColor, lo, hi, fmtNum } from '../lib/design'
-import { CALC, END_FIXITY, columnStress, diskStress, lameR, lameT, snReversed } from '../lib/machine'
+import { CALC, END_FIXITY, columnStress, diskStress, lameR, lameT, snReversed, weibullFactor } from '../lib/machine'
 import { CLASS_COLOR, CLASS_LABEL } from '../lib/util'
 import { FamilyLegend, BasisBadge, Marker } from './EngChart'
 import { Disclaimer, DesignSkeleton, MaterialCard, useEngmat } from './DesignPages'
@@ -151,6 +151,59 @@ const EL = [
       ['sigH', 'Contact (Hertz) stress at the pitch point', 'MPa', MPA], ['n_at', 'Entered allowable / bending stress', '', 1], ['sig_a', 'Alternating bending stress', 'MPa', MPA], ['sig_m', 'Mean bending stress', 'MPa', MPA], ['S_e', 'Corrected fatigue strength', 'MPa', MPA]],
     fos: [['n_static', 'tooth yield'], ['n_fatigue', 'bending fatigue'], ['n_contact', 'contact (load, vs entered allowable)']], sweep: ['F', 'm', 'T', 'N1'], loadKeys: ['T'],
     src: 'Coy, Townsend and Zaretsky, Gearing, NASA RP-1152 (1985), eqs. 50 to 53, 67 to 70; Savage, Coy and Townsend, The Optimal Design of Standard Gearsets (NASA, 1983), eq. 48; AFFDL-TR-69-42 sample problem 11.6. Bending fatigue from the materials layer: derived, and it ignores case hardening' },
+  // The two bearings take no material from the materials layer (noMat): the result is one calculation, shown without the material list and the alloy panel.
+  { id: 'rolling', label: 'Rolling bearing', noMat: true, modeLabel: 'Bearing type', what: 'Ball or roller bearing: rating life and static safety from the load ratings of the bearing, which you enter',
+    modes: { ball: 'Ball bearing (p = 3)', roller: 'Roller bearing (p = 10/3)' },
+    inputs: [
+      ['Fr', 'Radial load F_r', 'kN', 8.9, 1e3, { g: 'Loads and speed', slide: [0.1, 60] }], ['Fa', 'Axial load F_a', 'kN', 0, 1e3, { g: 'Loads and speed', min: 0 }], ['rpm', 'Speed', 'rpm', 3820, 1, { g: 'Loads and speed', slide: [10, 20000] }],
+      ['C', 'Basic dynamic load rating C', 'kN', 50, 1e3, { g: 'Ratings and factors you enter (from the catalogue of your bearing)', ph: true, help: 'The load the bearing carries for one million inner-race revolutions with a 90 % chance of survival (NASA RP-1105). It belongs to one bearing of one maker: take it from the catalogue. The rating standard (ISO 281) and catalogues are not open sources, so no rating is stored here; the starting value is a placeholder.' }],
+      ['X', 'Radial factor X', '', 1, 1, { g: 'Ratings and factors you enter (from the catalogue of your bearing)', step: 0.01, min: 0, help: 'P = X F_r + Y F_a. X and Y depend on the bearing type and on the ratio of axial to radial load; the open sources give no values ("Factors X and Y are given in bearing manufacturers\' catalogs for specific bearings", NASA RP-1105). X = 1, Y = 0 is a purely radial load.' }],
+      ['Y', 'Axial (thrust) factor Y', '', 0, 1, { g: 'Ratings and factors you enter (from the catalogue of your bearing)', step: 0.01, min: 0, help: 'From the catalogue of your bearing, for your ratio of axial to radial load. With Y = 0 the axial load is ignored.' }],
+      ['a23', 'Life factors a_2 · a_3', '', 1, 1, { g: 'Ratings and factors you enter (from the catalogue of your bearing)', step: 0.1, help: 'Product of the material-and-processing factor and the operating-conditions (lubrication) factor; 1 gives the basic rating life. Orientation only (NASA RP-1105): vacuum-melted steels have reached 3 to 8 times the catalogue life of air-melted AISI 52100; a thin lubricant film (film thickness below about three times the surface roughness) lowers the life. No open source gives values that can be applied without the maker.' }],
+      ['C0', 'Basic static load rating C_0 (optional)', 'kN', '', 1e3, { g: 'Ratings and factors you enter (from the catalogue of your bearing)', opt: true, help: 'The static load that leaves a permanent deformation of 0.0001 of the rolling-element diameter (NASA RP-1105; NASA SP-38). From the catalogue.' }],
+      ['P0', 'Static equivalent load P_0 (optional)', 'kN', '', 1e3, { g: 'Ratings and factors you enter (from the catalogue of your bearing)', opt: true, help: 'The largest load on the bearing while it stands still or turns slowly, with the static factors of your catalogue. Empty: the dynamic equivalent load P is used, which is not the same thing when there is an axial load.' }],
+      ['Lreq', 'Required life', 'h', 10000, 1, { g: 'Target', slide: [100, 100000] }],
+      ['rel', 'Reliability', '', 0.9, 1, { g: 'Target', sel: [[0.5, '50 % (median life)'], [0.9, '90 % (L10, the rating life)'], [0.95, '95 %'], [0.99, '99 %'], [0.999, '99.9 %']], help: 'Share of a large group of identical bearings that reaches the life. The ratings are defined at 90 %.' }],
+      ['e', 'Weibull slope e', '', 0, 1, { g: 'Target', sel: [[0, 'Lundberg–Palmgren: 10/9 ball, 9/8 roller'], [1.5, '1.5 (roller bearings in NASA RP-1152)'], [1, '1 (wide scatter)'], [2, '2 (narrow scatter)']], help: 'Scatter of the lives. Lundberg and Palmgren assumed 1.11 for ball and 1.125 for roller bearings; most bearing life data lie between 1 and 2 (NASA/TP-2013-215305). NASA RP-1152 uses 3/2 for cylindrical and tapered roller bearings.' }],
+      ['nb', 'Identical bearings that must all survive', '', 1, 1, { g: 'Target', step: 1, help: 'Strict series: the first failure ends the life of the set (NASA/TP-2013-215305 eq. 47). 1 = a single bearing.' }],
+      ['s0req', 'Required static safety C_0 / P_0', '', 1, 1, { g: 'Target', step: 0.1, help: 'NASA RP-1105: avoid a static load above C_0, that is a ratio of at least 1. Higher values for quiet running or shock are the maker\'s guidance and are not in an open source.' }],
+      ['db', 'Bore', 'mm', 40, MM, { g: 'Envelope (for the drawing only: it does not enter the life)', slide: [5, 300] }], ['Do', 'Outside diameter', 'mm', 90, MM, { g: 'Envelope (for the drawing only: it does not enter the life)', slide: [10, 500] }],
+      ['B', 'Width', 'mm', 23, MM, { g: 'Envelope (for the drawing only: it does not enter the life)' }], ['Z', 'Rolling elements', '', 9, 1, { g: 'Envelope (for the drawing only: it does not enter the life)', step: 1 }]],
+    tiles: [['L10', 'L10, millions of revolutions', '', 1], ['L10_h', 'L10', 'h', 1], ['Lsys_h', 'life at the chosen reliability', 'h', 1], ['C_req', 'C needed for the required life', 'kN', 1e3], ['s0', 'static safety C_0 / P_0', '', 1]],
+    outs: [['P', 'Equivalent dynamic load P = X F_r + Y F_a', 'kN', 1e3], ['CP', 'C / P', '', 1], ['p', 'Load-life exponent p', '', 1], ['L10', 'Basic rating life L10', '10⁶ rev', 1], ['L10_h', 'Basic rating life L10', 'h', 1],
+      ['e', 'Weibull slope used', '', 1], ['a1', 'Reliability factor a_1 (Weibull)', '', 1], ['Lna', 'Life of one bearing at the chosen reliability, with a_2 a_3', '10⁶ rev', 1], ['Lna_h', 'Life of one bearing at the chosen reliability', 'h', 1],
+      ['Lsys_h', 'Life of the set at the chosen reliability', 'h', 1], ['L50_h', 'Median life of one bearing (50 %)', 'h', 1], ['L_req', 'Required life', '10⁶ rev', 1], ['C_req', 'C needed for the required life', 'kN', 1e3],
+      ['n_load', 'C entered / C needed', '', 1], ['rel_at', 'Chance that the set reaches the required life', '%', 0.01], ['P0', 'Static equivalent load used', 'kN', 1e3], ['s0', 'Static safety C_0 / P_0', '', 1]],
+    plots: [{ id: 'life', label: 'Life', ys: [['L10_h', 'L10 (90 %)'], ['Lsys_h', 'chosen level']], yLabel: 'Life (h)', logY: true, hline: 'Lreq', note: 'Life against one input, logarithmic scale; all other inputs stay as entered. “Chosen level” is the life at the reliability you chose, with a_2 a_3 and the number of bearings. The dashed line is the required life, the dotted line the current value.' },
+      { id: 'creq', label: 'Required C', ys: [['C_req', 'C needed']], scale: 1e3, yLabel: 'C needed (kN)', hline: 'C', hscale: 1e3, hname: 'C entered', note: 'Dynamic load rating needed for the required life at the chosen reliability. The dashed line is the rating you entered.' }],
+    sweep: ['Fr', 'Fa', 'rpm', 'C'], fos: [], loadKeys: [],
+    noteSketch: 'Schematic: ring and rolling-element sizes are drawn, not computed.', note3d: 'Schematic: bore, outside diameter, width and number of rolling elements are yours; ring thickness and rolling-element size are drawn, not computed.',
+    matNote: ['No material list for a rolling bearing.', 'The rating life comes from the load ratings C and C_0 of one specific bearing. The maker sets them for its steel, heat treatment, internal geometry and finish, and they cannot be computed from the tensile or fatigue properties in the materials layer. That layer also holds no bearing steel (AISI 52100, M-50). Because the rating standards (ISO 281, ISO 76) and the makers’ catalogues are not open, this site stores no C, C_0, X or Y value: they are yours to enter. What the open source says about material is qualitative: the basic dynamic capacity was defined for air-melted AISI 52100 hardened to at least Rockwell C 58, and cleaner (vacuum-melted) steels have run several times longer (NASA RP-1105, section 12.5). That effect belongs in the factor a_2, with the maker’s agreement.'],
+    src: 'L10 = (C/P)^p, P = X F_r + Y F_a, L_na = a_1 a_2 a_3 L10 and the Weibull life distribution: E. V. Zaretsky, Rolling Bearing Life Prediction, Theory, and Application, NASA/TP-2013-215305 (2013), eqs. 3, 17, 47, 48, 86; B. J. Hamrock and W. J. Anderson, Rolling-Element Bearings, NASA RP-1105 (1983), section 12. Life in hours, the required C and the static ratio C_0/P_0 are rearrangements (derived)' },
+  { id: 'journal', label: 'Journal bearing', noMat: true, modeLabel: 'Load and film', what: 'Full (360°) plain journal bearing running on a hydrodynamic oil film: short-bearing (Ocvirk) solution, with the Petroff no-load friction as a check',
+    modes: { static: 'Steady load, full film, one viscosity' },
+    inputs: [
+      ['d', 'Journal diameter d', 'mm', 41.275, MM, { g: 'Geometry', slide: [5, 300] }], ['l', 'Bearing length l', 'mm', 41.275, MM, { g: 'Geometry', slide: [3, 300] }],
+      ['cd', 'Diametral clearance c_d', 'µm', 50.8, 1e-6, { g: 'Geometry', slide: [5, 500], help: 'Bore of the bushing minus the journal diameter, at the running temperature. NACA Report 1157: the clearance at the film temperature is of critical importance; its test bearing went from 0.0033 in cold to 0.0020 in at 197 °F.' }],
+      ['mu', 'Oil viscosity μ (at the film temperature)', 'mPa·s', 16.69, 1e-3, { g: 'Oil, speed and load', step: 'any', slide: [1, 300], help: 'Absolute viscosity at the temperature of the film, not of the supply. The model uses one viscosity; the temperature rise of the film is not computed. No oil data are stored: read the value from the data sheet of your oil.' }],
+      ['rpm', 'Journal speed', 'rpm', 5000, 1, { g: 'Oil, speed and load', slide: [50, 20000] }], ['W', 'Radial load W', 'kN', 9.786, 1e3, { g: 'Oil, speed and load', slide: [0.05, 100] }],
+      ['hreq', 'Smallest film thickness you accept (optional)', 'µm', '', 1e-6, { g: 'Limits you enter (optional)', opt: true, help: 'No open source gives a general value: it depends on the roughness and waviness of both surfaces, on misalignment and on shaft deflection.' }],
+      ['pAllow', 'Allowable unit load p (optional)', 'MPa', '', MPA, { g: 'Limits you enter (optional)', opt: true, help: 'Load over projected area l × d that the bushing material accepts. Material-specific vendor data: not available from an open source, so nothing is stored.' }],
+      ['pvAllow', 'Allowable p·V (optional)', 'MPa·m/s', '', MPA, { g: 'Limits you enter (optional)', opt: true, help: 'For a plain bushing running without a full film (start, stop, boundary lubrication), makers give a limit on unit load times sliding speed. Material-specific vendor data: not available from an open source.' }]],
+    tiles: [['S', 'Sommerfeld number', '', 1], ['n', 'eccentricity ratio', '', 1], ['hmin', 'minimum film thickness', 'µm', 1e-6], ['f', 'friction coefficient', '', 1], ['power', 'friction power loss', 'W', 1]],
+    outs: [['p', 'Unit load p = W / (l d)', 'MPa', MPA], ['U', 'Surface speed', 'm/s', 1], ['ld', 'Length / diameter', '', 1], ['S', 'Sommerfeld number S = (μN/p)(d/c_d)²', '', 1], ['Cn', 'Capacity number C_n = S (l/d)²', '', 1],
+      ['n', 'Eccentricity ratio n', '', 1], ['hmin', 'Minimum film thickness (c_d/2)(1 − n)', 'µm', 1e-6], ['phi', 'Attitude angle (load line to line of centres)', '°', Math.PI / 180], ['k', 'Peak film pressure / unit load', '', 1], ['pmax', 'Peak film pressure', 'MPa', MPA],
+      ['alpha', 'Peak pressure ahead of the load line', '°', Math.PI / 180], ['f0', 'Petroff friction coefficient (no load, centred)', '', 1], ['fr', 'Friction under load / Petroff friction', '', 1], ['f', 'Friction coefficient under load', '', 1], ['T', 'Friction torque', 'N·m', 1],
+      ['power0', 'Petroff power loss', 'W', 1], ['power', 'Power loss under load', 'W', 1], ['Qr', 'Oil flow the loaded film needs', 'cm³/s', 1e-6], ['pV', 'p · V', 'MPa·m/s', MPA],
+      ['n_long', 'Eccentricity ratio without end leakage (Sommerfeld, comparison only)', '', 1], ['hmin_long', 'Minimum film without end leakage (comparison only)', 'µm', 1e-6]],
+    plots: [{ id: 'film', label: 'Film thickness', ys: [['hmin', 'short bearing'], ['hmin_long', 'no end flow']], scale: 1e-6, yLabel: 'Minimum film thickness (µm)', hline: 'hreq', hscale: 1e-6, note: 'Minimum film thickness against one input; all other inputs stay as entered. “No end flow” is the Sommerfeld solution for an infinitely long bearing: it overstates the film of a bearing of ordinary length and is shown for comparison only. The dotted line is the current value.' },
+      { id: 'ecc', label: 'Eccentricity', ys: [['n', 'short bearing'], ['n_long', 'no end flow']], yLabel: 'Eccentricity ratio n', note: 'Eccentricity ratio: 0 is a centred journal, 1 is contact.' },
+      { id: 'power', label: 'Friction power', ys: [['power', 'under load'], ['power0', 'Petroff']], yLabel: 'Power loss (W)', note: 'Friction power under load and the Petroff value for the centred journal without load.' }],
+    sweep: ['rpm', 'W', 'cd', 'mu', 'l'], fos: [], loadKeys: [],
+    noteSketch: 'The clearance is drawn far too large so that the eccentric gap can be seen.', note3d: 'The clearance is drawn about a hundred times too large so that the eccentric gap can be seen; eccentricity ratio and attitude angle are the computed ones. Grey: journal.',
+    tempNote: ['Viscosity and clearance.', 'Both must be the values at the running temperature of the film. The film heats itself, so a real calculation iterates on temperature; this page does not.'],
+    matNote: ['No material list for a journal bearing on a full film.', 'While the oil film carries the load the surfaces do not touch, and in this model only geometry, viscosity, speed and load enter: the answer is the same for every shaft and bushing material. Material decides what happens when the film fails, at start and stop, under shock, with dirt or when the oil supply is lost, and it sets the unit-load and p·V limits. Those limits are maker-specific values for a bushing material; no open source with usable numbers was found, so none is stored and the page does not rank materials. Enter the limits of your bushing above to have them checked.'],
+    src: 'G. B. DuBois and F. W. Ocvirk, Analytical Derivation and Experimental Evaluation of Short-Bearing Approximation for Full Journal Bearings, NACA Report 1157 (1953), eqs. 16 to 23, 26, 27 (short bearing; Petroff friction, eq. 22) and eq. 32 (Sommerfeld solution without end flow); F. W. Ocvirk, NACA TN 2808 (1952). Defaults: the report’s own test bearing (model 2). Power loss and p·V: derived' },
 ]
 const ELM = Object.fromEntries(EL.map(e => [e.id, e]))
 const BASE_OF = { steel: 'Fe', al: 'Al', ti: 'Ti', ni: 'Ni', mg: 'Mg', cu: 'Cu' }
@@ -269,6 +322,10 @@ function Sketch({ el, i, color }) {
   else if (el === 'bolt') { const w = c(i.D / i.L * 120, 10, 60); body = <><rect x="70" y="50" width="160" height="50" fill={soft} opacity=".5" /><rect x="70" y="102" width="160" height="50" fill={soft} opacity=".5" /><rect x={150 - w / 2} y="34" width={w} height="134" fill={color} /><rect x={150 - w} y="22" width={2 * w} height="26" fill={color} /><rect x={150 - w} y="154" width={2 * w} height="22" fill={color} /></> }
   else if (el === 'cylinder' || el === 'disk' || el === 'fit') { const ro = 80, ri = el === 'fit' ? c(i.R / i.C * ro, 4, 76) : el === 'disk' && i.shape === 'solid' ? 0 : c(i.a / i.b * ro, 0, 77); body = <><circle cx="150" cy="100" r={ro} fill={color} />{ri > 0 && <circle cx="150" cy="100" r={ri} fill={el === 'fit' ? soft : 'var(--panel2)'} />}</> }
   else if (el === 'column') { const w = c((i.section === 'rect' ? i.h : i.d) / i.L * 600, 4, 60); body = <><rect x="100" y="176" width="100" height="8" fill={soft} /><rect x={150 - w / 2} y="40" width={w} height="136" fill={color} /><path d="M150 6v26" stroke={ink} strokeWidth="2" /><path d="M150 36l-5-9h10z" fill={ink} /></> }
+  else if (el === 'rolling') { const ro = 84, ri = c(i.db / i.Do * ro, 8, 70), t = (ro - ri) * 0.2, rm = (ro + ri) / 2, z = Math.round(c(i.Z, 3, 40)), rb = Math.min((ro - ri) * 0.3, Math.PI * rm / z * 0.92)
+    body = <><circle cx="150" cy="100" r={ro - t / 2} fill="none" stroke={color} strokeWidth={t} /><circle cx="150" cy="100" r={ri + t / 2} fill="none" stroke={color} strokeWidth={t} />{Array.from({ length: z }).map((_, k) => <circle key={k} cx={150 + rm * Math.cos(2 * Math.PI * k / z)} cy={100 + rm * Math.sin(2 * Math.PI * k / z)} r={rb} fill={soft} />)}</> }
+  else if (el === 'journal') { const v = CALC.journal(i), g = 12, r = 62, n = v.n ?? 0, ph = v.phi ?? 0
+    body = <><circle cx="150" cy="100" r={r + g + 14} fill={color} /><circle cx="150" cy="100" r={r + g} fill="var(--panel2)" /><circle cx={150 + n * g * Math.sin(ph)} cy={100 + n * g * Math.cos(ph)} r={r} fill={soft} /><path d="M150 4v22" stroke={ink} strokeWidth="2" /><path d="M150 30l-5-9h10z" fill={ink} /></> }
   else if (el === 'gear') { const r1 = c(i.N1 / (i.N1 + i.N2) * 120, 14, 106); body = <><circle cx={30 + r1} cy="100" r={r1} fill={color} stroke={color} strokeWidth="5" strokeDasharray="4 4" /><circle cx={30 + 2 * r1 + (120 - r1)} cy="100" r={120 - r1} fill={soft} stroke={soft} strokeWidth="5" strokeDasharray="4 4" /></> }
   return <svg viewBox="0 0 300 200" className="w-full h-full" role="img" aria-label={`Sketch of the ${ELM[el].label.toLowerCase()} with the current proportions`}>{body}</svg>
 }
@@ -285,7 +342,7 @@ function View3D({ el, inp, family }) {
         {mode === '3d' ? <Suspense fallback={<Sketch el={el} i={inp} color={color} />}><Machine3D el={deb.el} inp={deb.inp} color={color} theme={theme} onFail={() => setMode('nogl')} /></Suspense> : <Sketch el={el} i={inp} color={color} />}
       </div>
       <div className="text-[10.5px] text-[var(--dim)] flex items-center gap-1.5 flex-wrap"><Box size={11} />
-        {mode === '3d' ? 'Rebuilt from your dimensions, true proportions, scaled to fit. Drag to turn, scroll or pinch to zoom. Grey: mating parts.' : mode === 'reduced' ? 'Static sketch (your system asks for reduced motion).' : 'Static sketch (WebGL is not available).'}
+        {mode === '3d' ? (ELM[el].note3d ? `${ELM[el].note3d} Drag to turn, scroll or pinch to zoom.` : 'Rebuilt from your dimensions, true proportions, scaled to fit. Drag to turn, scroll or pinch to zoom. Grey: mating parts.') : mode === 'reduced' ? 'Static sketch (your system asks for reduced motion).' : 'Static sketch (WebGL is not available).'}{mode !== '3d' && ELM[el].noteSketch ? ` ${ELM[el].noteSketch}` : ''}
         {mode === 'reduced' && webglOK() && <button className="link" onClick={() => setMode('3d')}>show the 3D view</button>}
         {mode === '3d' && <button className="link" onClick={() => setMode('reduced')}>static sketch</button>}
       </div>
@@ -326,13 +383,14 @@ export default function MachineElements() {
   const inp = useMemo(() => ({ ...toSI(el, raw), mode }), [el, raw, mode])
   const bad = useMemo(() => el.inputs.filter(i => shown(i, raw, mode) && !i[5]?.sel && !i[5]?.opt && !(inp[i[0]] >= (i[5]?.min ?? 0) && (i[5]?.min === 0 || inp[i[0]] > 0))).map(i => i[1])
     .concat(el.id === 'shaft' && inp.di >= inp.d ? ['bore below the outer diameter'] : [], el.id === 'cylinder' && inp.b <= inp.a ? ['outer radius above the inner radius'] : [], el.id === 'fit' && (inp.C <= inp.R || inp.A >= inp.R) ? ['shaft bore < interface radius < hub radius'] : [],
-      el.id === 'disk' && inp.shape !== 'solid' && inp.a >= inp.b ? ['inner radius below the outer radius'] : [], el.id === 'column' && inp.section === 'tube' && inp.di >= inp.d ? ['inner diameter below the outer diameter'] : [], el.id === 'spring' && inp.D <= inp.d ? ['coil diameter above the wire diameter'] : []), [el, raw, mode, inp])
-  const rows = useMemo(() => (data && MD && !bad.length ? data.materials.map(m => evaluate(el, inp, m, MD)) : []), [data, MD, el, inp, bad.length])
+      el.id === 'disk' && inp.shape !== 'solid' && inp.a >= inp.b ? ['inner radius below the outer radius'] : [], el.id === 'column' && inp.section === 'tube' && inp.di >= inp.d ? ['inner diameter below the outer diameter'] : [], el.id === 'spring' && inp.D <= inp.d ? ['coil diameter above the wire diameter'] : [],
+      el.id === 'rolling' && !(inp.X * inp.Fr + inp.Y * inp.Fa > 0) ? ['an equivalent load X F_r + Y F_a above zero'] : [], el.id === 'rolling' && inp.Do <= inp.db ? ['outside diameter above the bore'] : [], el.id === 'rolling' && !(inp.rel > 0 && inp.rel < 1) ? ['reliability'] : []), [el, raw, mode, inp])
+  const rows = useMemo(() => (data && MD && !bad.length && !el.noMat ? data.materials.map(m => evaluate(el, inp, m, MD)) : []), [data, MD, el, inp, bad.length])
   if (!data || !MD) return <DesignSkeleton h={520} />
   const vis = rows.filter(r => !hidden.has(r.m.family)).sort((a, b) => ORDER[a.status] - ORDER[b.status] || (el.rank && a.status === 'pass' ? (b.v[el.rank] ?? 0) - (a.v[el.rank] ?? 0) : (a.v.mass ?? 1e99) - (b.v.mass ?? 1e99)))
   const list = only === 'pass' ? vis.filter(r => r.status === 'pass') : vis
   const sel = rows.find(r => r.m.id === q.m) || vis.find(r => r.status === 'pass') || vis[0] || rows[0]
-  const fatigueMode = mode !== 'static' && !el.noFat
+  const fatigueMode = mode !== 'static' && !el.noFat && !el.noMat
   const counts = Object.fromEntries(FAMILIES.map(f => [f.id, rows.filter(r => r.m.family === f.id).length]))
   const byFam = FAMILIES.map(f => { const rs = rows.filter(r => r.m.family === f.id); return { f, n: rs.length, pass: rs.filter(r => r.status === 'pass').length, stat: rs.filter(r => r.status === 'static' || r.status === 'partial').length } }).filter(x => x.n)
   const base = q.base && FAM_OF_BASE[q.base] ? q.base : sel && BASE_OF[sel.m.family] ? BASE_OF[sel.m.family] : 'Ti'
@@ -396,24 +454,26 @@ export default function MachineElements() {
         <div><div className="text-[11px] text-[var(--dim)] mb-1">1 · Element</div>
           <div className="seg flex-wrap" role="group" aria-label="Machine element">{EL.map(e => <button key={e.id} className={el.id === e.id ? 'on' : ''} aria-pressed={el.id === e.id} onClick={() => set({ el: e.id, mode: undefined, m: undefined })}>{e.label}</button>)}</div>
           <div className="text-[11.5px] text-[var(--dim)] mt-1">{el.what}. Closed-form analysis only: there is no finite-element model here.</div></div>
-        <div><div className="text-[11px] text-[var(--dim)] mb-1">2 · Load type</div>
-          <div className="seg flex-wrap" role="group" aria-label="Load type">{Object.entries(el.modes).map(([k, l]) => <button key={k} className={mode === k ? 'on' : ''} aria-pressed={mode === k} onClick={() => set({ mode: k })}>{l}</button>)}</div>
+        <div><div className="text-[11px] text-[var(--dim)] mb-1">2 · {el.modeLabel || 'Load type'}</div>
+          <div className="seg flex-wrap" role="group" aria-label={el.modeLabel || 'Load type'}>{Object.entries(el.modes).map(([k, l]) => <button key={k} className={mode === k ? 'on' : ''} aria-pressed={mode === k} onClick={() => set({ mode: k })}>{l}</button>)}</div>
           {el.noFat && <div className="text-[11.5px] text-[var(--dim)] mt-1">{el.noFat}</div>}</div>
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,340px)] gap-4 items-start">
           <div className="flex flex-col gap-3 min-w-0">
-            <div className="text-[11px] text-[var(--dim)]">3 · Dimensions, loads and factors (hover a label for guidance)</div>
+            <div className="text-[11px] text-[var(--dim)]">3 · {el.noMat ? 'Loads, dimensions and the values you enter' : 'Dimensions, loads and factors'} (hover a label for guidance)</div>
             {groups.map(g => (
               <fieldset key={g} className="min-w-0"><legend className="text-[11px] font-semibold mb-1">{g}</legend>
                 <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-x-3 gap-y-2">
                   {el.inputs.filter(i => shown(i, raw, mode) && (i[5]?.g || (i[5]?.fat ? 'Fatigue factors' : 'Target')) === g).map(i => <Field key={i[0]} spec={i} value={raw[i[0]]} onChange={v => setRaw(i[0], v)} />)}
                 </div></fieldset>))}
-            <div className="text-[11px] text-[var(--dim)] leading-relaxed flex gap-1.5"><Info size={12} className="mt-0.5 shrink-0" /><span><b style={{ color: 'var(--text)' }}>Temperature.</b> Every strength here is a room-temperature value. Enter a temperature factor for a hot or cold part; the elevated-temperature S/N curves of the handbook are parsed but not used.</span></div>
+            {el.tempNote && <div className="text-[11px] text-[var(--dim)] leading-relaxed flex gap-1.5"><Info size={12} className="mt-0.5 shrink-0" /><span><b style={{ color: 'var(--text)' }}>{el.tempNote[0]}</b> {el.tempNote[1]}</span></div>}
+            {!el.noMat && <div className="text-[11px] text-[var(--dim)] leading-relaxed flex gap-1.5"><Info size={12} className="mt-0.5 shrink-0" /><span><b style={{ color: 'var(--text)' }}>Temperature.</b> Every strength here is a room-temperature value. Enter a temperature factor for a hot or cold part; the elevated-temperature S/N curves of the handbook are parsed but not used.</span></div>}
           </div>
           <View3D el={el.id} inp={inp} family={sel?.m.family} />
         </div>
         {bad.length > 0 && <div className="text-[12px] text-amber-500 flex gap-1.5" role="alert"><AlertTriangle size={13} className="mt-0.5 shrink-0" />Check the inputs: {bad.join('; ')}.</div>}
       </div>
 
+      {el.noMat && !bad.length && <BearingCards el={el} inp={inp} raw={raw} />}
       {sel && !bad.length && (<>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           <div className="card p-3 sm:p-4 flex flex-col gap-2.5 min-w-0">
@@ -506,6 +566,82 @@ export default function MachineElements() {
       <Disclaimer />
     </div>
   )
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Result, plot and material note of an element that takes no material from the materials layer (rolling bearing, journal bearing).
+const fmtQ = x => (x == null || !isFinite(x) ? '–' : Math.abs(x) >= 1e7 ? `${(x / Math.pow(10, Math.floor(Math.log10(Math.abs(x))))).toFixed(2)} × 10^${Math.floor(Math.log10(Math.abs(x)))}` : Math.abs(x) < 1 && x !== 0 ? `${+x.toPrecision(3)}` : fmtNum(x))
+function BearingCards({ el, inp, raw }) {
+  const [plotId, setPlotId] = useState(null)
+  const [sweepK, setSweepK] = useState(null)
+  const v = CALC[el.id](inp)
+  const R = el.id === 'rolling', pct = x => `${+(x * 100).toPrecision(3)} %`
+  // checks: [label, value, required, passes]
+  const checks = R ? [...(v.Lsys_h != null && inp.Lreq > 0 ? [[`life at ${pct(inp.rel)} reliability`, `${fmtQ(v.Lsys_h)} h`, `${fmtQ(inp.Lreq)} h`, v.Lsys_h >= inp.Lreq]] : []), ...(v.s0 != null ? [['static safety C_0 / P_0', fmtQ(v.s0), fmtQ(inp.s0req || 1), v.s0 >= (inp.s0req || 1)]] : [])]
+    : [...(v.n_film != null ? [['minimum film thickness', `${fmtQ(v.hmin * 1e6)} µm`, `${fmtQ(inp.hreq * 1e6)} µm`, v.n_film >= 1]] : []), ...(v.n_p != null ? [['unit load p', `${fmtQ(v.p / MPA)} MPa`, `at most ${fmtQ(inp.pAllow / MPA)} MPa`, v.n_p >= 1]] : []), ...(v.n_pv != null ? [['p · V', `${fmtQ(v.pV / MPA)} MPa·m/s`, `at most ${fmtQ(inp.pvAllow / MPA)} MPa·m/s`, v.n_pv >= 1]] : [])]
+  const status = !checks.length ? null : checks.every(c => c[3]) ? 'pass' : 'fail'
+  const warn = []
+  if (R) {
+    if (String(raw.C) === String(el.inputs.find(i => i[0] === 'C')[3])) warn.push('C is still the placeholder this page starts with, not the rating of a real bearing: enter the basic dynamic load rating from the catalogue of your bearing.')
+    if (inp.Fa > 0 && inp.Y === 0) warn.push('There is an axial load but Y = 0, so it does not enter the equivalent load. Enter X and Y for your bearing and load ratio.')
+    if (inp.rel > 0.9) warn.push('Above 90 % reliability the two-parameter Weibull line is an extrapolation into the early failures, where measured lives are longer than it predicts (in a set of 2500 bearings the fit was good between 10 and 60 % failed; NASA/TP-2013-215305, p. 6). The value shown is therefore on the low side, and it is not the a_1 table of ISO 281, which is not an open source.')
+    if (v.CP < 1) warn.push('The equivalent load exceeds the dynamic rating: far outside the range of the life equation.')
+    if (inp.mode === 'roller') warn.push('Roller bearings: the exponent 10/3 of the standards is used. NASA/TP-2013-215305 argues that it under-predicts the life of modern roller bearings (field data fitted p = 5.2).')
+    if (v.s0 == null) warn.push('No static rating C_0 entered: the static check is not made.')
+    else if (!(inp.P0 > 0) && inp.Fa > 0) warn.push('The static check uses the dynamic equivalent load P. With an axial load the static factors of the catalogue differ from X and Y: enter P_0.')
+  } else {
+    if (v.ld > 1) warn.push(`Length / diameter = ${fmtQ(v.ld)}: the short-bearing solution “applies best to bearings having a length-diameter ratio up to 1” (NACA Report 1157). Above that it overstates the eccentricity less and less reliably; treat the result as indicative.`)
+    if (v.n > 0.9) warn.push(`Eccentricity ratio ${fmtQ(v.n)}: the film is very thin (${fmtQ(v.hmin * 1e6)} µm). Roughness, misalignment and shaft deflection, none of which is in this model, decide whether the surfaces touch.`)
+    if (v.n < 0.1) warn.push('Eccentricity ratio below 0.1: a lightly loaded journal runs almost centred. Oil whirl (instability) is not assessed here.')
+    if (!checks.length) warn.push('No limit entered, so there is no verdict: the numbers are computed, not judged. Enter the film thickness, unit load or p·V you accept.')
+  }
+  const plot = el.plots.find(p => p.id === plotId) || el.plots[0]
+  const sk = el.sweep.includes(sweepK) ? sweepK : el.sweep[0], sSpec = el.inputs.find(i => i[0] === sk)
+  const x0 = +raw[sk] > 0 ? +raw[sk] : sSpec[3] || 1, xs = Array.from({ length: 61 }, (_, i) => x0 * Math.pow(10, -0.45 + 0.9 * i / 60))
+  const vs = xs.map(x => CALC[el.id]({ ...inp, [sk]: x * sSpec[4] }))
+  let ys = plot.ys.filter(([k]) => vs.some(q => q[k] != null && isFinite(q[k])))
+  if (R && plot.id === 'life' && inp.rel === 0.9 && (inp.a23 ?? 1) === 1 && (inp.nb ?? 1) === 1) ys = ys.slice(0, 1)     // the second line would lie on the first
+  const hl = plot.hline && inp[plot.hline] > 0 ? inp[plot.hline] / (plot.hscale || 1) : null
+  const chart = { series: ys.map(([k, name]) => ({ name, pts: xs.map((x, i) => [x, vs[i][k] == null || !isFinite(vs[i][k]) ? null : vs[i][k] / (plot.scale || 1)]) })), xLabel: `${sSpec[1]} (${sSpec[2] || '–'})`, yLabel: plot.yLabel, logY: !!plot.logY, hline: hl, vline: x0, fmtY: fmtQ }
+  return (<>
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+      <div className="card p-3 sm:p-4 flex flex-col gap-2.5 min-w-0">
+        <div className="flex items-start gap-2 flex-wrap">
+          <div className="min-w-0"><div className="text-[11px] text-[var(--dim)]">4 · Result</div>
+            <div className="font-semibold text-[14px] leading-tight">{el.label}{R ? `, ${inp.mode === 'roller' ? 'roller' : 'ball'}` : ', short-bearing solution'}</div>
+            <div className="text-[11px] text-[var(--dim)]">{R ? 'from the ratings you entered; no material data are used' : 'full oil film; no material data are used'}</div></div>
+          {status && <span className="ml-auto"><Verdict s={status} title={status === 'pass' ? 'every limit you entered is met' : 'at least one limit you entered is not met'} /></span>}
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          {el.tiles.filter(([k]) => v[k] != null && isFinite(v[k])).map(([k, l, u, s]) => <div key={k} className="stat !py-2 min-w-0"><div className="v !text-[19px] break-words">{fmtQ(v[k] / s)}{u && <span className="text-[11px] font-normal text-[var(--dim)]"> {u}</span>}</div><div className="k">{l}</div></div>)}
+        </div>
+        {checks.length > 0 && <div className="flex flex-col gap-1 text-[12px]" role="list" aria-label="Checks against the limits you entered">{checks.map(([l, val, req, ok]) => <div key={l} role="listitem" className="flex items-start gap-1.5">{ok ? <Check size={14} className="text-emerald-500 mt-0.5 shrink-0" aria-label="met" /> : <X size={14} className="text-red-500 mt-0.5 shrink-0" aria-label="not met" />}<span>{l}: <span className="mono">{val}</span> <span className="text-[var(--dim)]">(need {req})</span></span></div>)}</div>}
+        <div className="overflow-x-auto" role="region" aria-label="Computed values" tabIndex={0}>
+          <table className="w-full text-[12px]"><tbody>
+            {el.outs.filter(([k]) => v[k] != null && typeof v[k] === 'number' && isFinite(v[k]) && (k !== 'Lsys_h' || inp.nb > 1)).map(([k, l, u, s], i) => <tr key={k + i} className="border-t border-[var(--border)]"><td className="py-1 pr-2">{l}</td><td className="py-1 text-right mono whitespace-nowrap">{fmtQ(v[k] / s)} <span className="text-[var(--dim)]">{u}</span></td></tr>)}
+          </tbody></table>
+        </div>
+        {!R && <div className="text-[11.5px] leading-relaxed rounded-lg border border-[var(--border)] p-2.5" role="note"><b>Petroff check.</b> A centred journal with no load would have the friction coefficient <span className="mono">{fmtQ(v.f0)}</span> and lose <span className="mono">{fmtQ(v.power0)}</span> W (Petroff). Under load the short-bearing solution multiplies this by 1/√(1 − n²) = <span className="mono">{fmtQ(v.fr)}</span>. Without end leakage (Sommerfeld, an infinitely long bearing) the same Sommerfeld number would give n = <span className="mono">{fmtQ(v.n_long)}</span> instead of <span className="mono">{fmtQ(v.n)}</span>: end leakage is why a bearing of ordinary length runs so much more eccentric.</div>}
+        {R && <div className="text-[11.5px] leading-relaxed rounded-lg border border-[var(--border)] p-2.5" role="note"><b>What the life means.</b> L10 is the life that 90 % of a large group of identical bearings reaches before the first sign of rolling-contact fatigue; 10 % fail earlier and the median bearing lasts about {fmtQ(weibullFactor(0.5, v.e))} times longer. It says nothing about wear, lubricant failure, contamination, corrosion or cage failure, which end many bearings first.</div>}
+        {warn.map((f, i) => <div key={i} className="text-[11px] text-amber-500 flex gap-1.5"><AlertTriangle size={12} className="mt-0.5 shrink-0" /><span>{f}</span></div>)}
+        <div className="text-[10.5px] text-[var(--dim)] leading-snug flex gap-1.5"><BookOpen size={11} className="mt-0.5 shrink-0" /><span>{el.src}. Sources, pages, quotations and what is derived: docs/MACHINE_ELEMENTS.md.</span></div>
+      </div>
+      <div className="card p-3 sm:p-4 flex flex-col gap-2 min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="text-[11px] text-[var(--dim)] mr-auto">5 · Play with one input</div>
+          <div className="seg text-[12px] flex-wrap" role="group" aria-label="Plot">{el.plots.map(p => <button key={p.id} className={plot.id === p.id ? 'on' : ''} aria-pressed={plot.id === p.id} onClick={() => setPlotId(p.id)}>{p.label}</button>)}</div>
+        </div>
+        <label className="flex items-center gap-1.5 text-[12px] min-w-0"><span className="text-[var(--dim)] shrink-0">vary</span>
+          <select className="sel !py-1 min-w-0" value={sk} onChange={e => setSweepK(e.target.value)}>{el.sweep.map(k => <option key={k} value={k}>{el.inputs.find(i => i[0] === k)[1]}</option>)}</select></label>
+        {chart.series.length ? <LinePlot {...chart} /> : <div className="text-[12px] text-[var(--dim)] py-10 text-center">Nothing to plot: this quantity needs an input that is not set.</div>}
+        <div className="text-[11px] text-[var(--dim)] leading-relaxed">{plot.note}</div>
+      </div>
+    </div>
+    <div className="card p-3 sm:p-4 flex flex-col gap-1.5 text-[12px] leading-relaxed" role="note">
+      <div className="text-[11px] text-[var(--dim)]">6 · Materials</div>
+      <div><b>{el.matNote[0]}</b> {el.matNote[1]}</div>
+    </div>
+  </>)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

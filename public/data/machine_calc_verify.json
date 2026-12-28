@@ -2,8 +2,8 @@
  "status": "PASS",
  "mismatches": 0,
  "date": "2026-12-29",
- "worked_examples": 207,
- "vectors": 320,
- "outputs_compared": 5110,
+ "worked_examples": 304,
+ "vectors": 400,
+ "outputs_compared": 6927,
  "all_mutants_killed": true
 }
