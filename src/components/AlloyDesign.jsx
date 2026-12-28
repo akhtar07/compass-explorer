@@ -271,8 +271,8 @@ function Matrix({ f0 }) {
                 if (i === j) return <td key={b} className="rounded-md bg-[var(--panel2)] w-[120px] h-[74px]" />
                 const e = edge(a, b)
                 const st = (w, x, y) => (w === undefined ? 'no grid' : w.v == null ? `${x} in ${y}: —` : w.txt === 'full' ? `${x} in ${y}: full` : `${x} in ${y}: ${w.txt}%${w.kind !== 'solvus' ? ` (${w.kind})` : ''}`)
-                const solTxt = e.kind === 'assessed' ? (j > i ? st(e.sAB, b, a) : st(e.sBA, a, b)) : ''
-                const solTip = e.kind === 'assessed' ? (j > i ? e.sAB : e.sBA)?.lines?.join('. ') : undefined
+                const solTxt = e.kind === 'assessed' ? st(e.sAB, b, a) : ''
+                const solTip = e.kind === 'assessed' ? e.sAB?.lines?.join('. ') : undefined
                 return (
                   <td key={b} onClick={() => e.p && openPair(e.p.pair)} className={`rounded-md align-top p-1.5 w-[120px] h-[74px] ${e.p ? 'cursor-pointer hover:ring-2 hover:ring-[var(--accent)]' : ''}`}
                     style={{ border: `1px ${e.kind === 'pred' ? 'dashed' : 'solid'} var(--border)`, background: 'var(--panel)' }}>
@@ -292,7 +292,7 @@ function Matrix({ f0 }) {
               })}</tr>))}</tbody>
         </table>
         <div className="text-[11px] text-[var(--dim)] mt-2 leading-relaxed">
-          Dots: phase-behaviour classes of the binary (CALPHAD labels v2.1; on dashed cells the MAGPIE + hull prediction for unassessed systems, filled = in the conformal set at α = 0.1 with certainty, ring = uncertain). Upper triangle: single-phase extent of the column element in the row element (the phase the row element has at half its melting point; “full” = continuous in some phase; the kind of boundary is named when it is not a solvus, hover for every phase), Miedema equiatomic ΔH. Lower triangle: the same for the row element in the column element, DFT-stable compounds (MP · OQMD · JARVIS) and the lowest-energy one. Binary behaviour does not determine multicomponent phase stability; it is the starting screen. Click an assessed cell for its full page.
+          Dots: phase-behaviour classes of the binary (CALPHAD labels v2.1; on dashed cells the MAGPIE + hull prediction for unassessed systems, filled = in the conformal set at α = 0.1 with certainty, ring = uncertain). Every cell: single-phase extent of the column element in the row element, so read along a row for what that base dissolves (the phase the row element has at half its melting point; “full” = continuous in some phase; the kind of boundary is named when it is not a solvus, hover for every phase). Upper triangle also: Miedema equiatomic ΔH. Lower triangle also: DFT-stable compounds (MP · OQMD · JARVIS) and the lowest-energy one. Binary behaviour does not determine multicomponent phase stability; it is the starting screen. Click an assessed cell for its full page.
         </div>
       </div>
       <MPCompounds els={E} />
