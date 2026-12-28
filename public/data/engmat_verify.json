@@ -1,0 +1,14 @@
+{
+ "status": "PASS",
+ "mismatches": 0,
+ "values": 11411,
+ "materials": 666,
+ "by_source": {
+  "mil_tables": 190,
+  "mil_kic": 26,
+  "tilit": 286,
+  "wood": 111,
+  "element": 67
+ },
+ "date": "2026-12-28"
+}

@@ -3,3 +3,10 @@ dist
 .DS_Store
 *.local
 *.bak
+
+# large public PDFs are pinned by URL + sha256 (scripts/fetch_design_raw.sh), not stored in git
+raw/design/**/*.pdf
+# licence-evidence page captures and sources checked but not used stay local (quoted in docs/DATA_LICENCES_design.md)
+raw/design/fan_hea/
+raw/design/nist_cryo/
+raw/design/**/*.html
