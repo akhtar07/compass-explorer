@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FlaskConical, Boxes, Triangle, Database, Grid3x3, BookOpen, ScatterChart, UploadCloud, Compass, Sun, Moon, Search, LineChart, BarChart3, Github, ArrowLeft, ChevronLeft, ChevronRight, ArrowUp, Pin, Wrench, PencilRuler, Lightbulb, GitCompare, X, Link2, Check, Shuffle, Keyboard } from 'lucide-react'
+import { FlaskConical, Boxes, Triangle, Database, Grid3x3, BookOpen, ScatterChart, UploadCloud, Compass, Sun, Moon, Search, LineChart, BarChart3, Github, ArrowLeft, ChevronLeft, ChevronRight, ArrowUp, Pin, Wrench, PencilRuler, Lightbulb, GitCompare, X, Link2, Check, Shuffle, Keyboard, Cog } from 'lucide-react'
 import { AppProvider, useApp, shareUrl } from './lib/app'
 import Selector from './components/Selector'
 import CommandPalette from './components/CommandPalette'
@@ -16,6 +16,7 @@ const AlloyDesign = lazy(() => import('./components/AlloyDesign'))
 const AlloySpace = lazy(() => import('./components/AlloySpace'))
 const PhaseMaps = lazy(() => import('./components/PhaseMaps'))
 const DataPage = lazy(() => import('./components/DataPage'))
+const MachineElements = lazy(() => import('./components/MachineElements'))
 const ComponentDesigner = lazy(() => import('./components/DesignPages').then(m => ({ default: m.ComponentDesigner })))
 const CaseStudies = lazy(() => import('./components/DesignPages').then(m => ({ default: m.CaseStudies })))
 
@@ -28,7 +29,7 @@ export const GROUPS = [
     { id: 'design', key: 'd', label: 'Alloy Design', icon: FlaskConical }, { id: 'space', key: 'x', label: 'Alloy Space', icon: Boxes }, { id: 'maps', key: 'p', label: 'Phase Maps', icon: Triangle }] },
   // Design: engineering-materials selection. `ashby` keeps its old route id, so #/ashby still opens the Materials chart
   { id: 'engineer', label: 'Design', icon: PencilRuler, hue: '#f59e0b', tabs: [
-    { id: 'ashby', key: 'a', label: 'Materials chart', icon: LineChart }, { id: 'designer', key: 'o', label: 'Component designer', icon: Wrench }, { id: 'cases', key: 'i', label: 'Case studies', icon: Lightbulb }] },
+    { id: 'ashby', key: 'a', label: 'Materials chart', icon: LineChart }, { id: 'designer', key: 'o', label: 'Component designer', icon: Wrench }, { id: 'machine', key: 'n', label: 'Machine elements', icon: Cog }, { id: 'cases', key: 'i', label: 'Case studies', icon: Lightbulb }] },
   { id: 'model', label: 'Model', icon: BarChart3, hue: '#34d399', tabs: [
     { id: 'descriptors', key: 'c', label: 'Descriptors', icon: BookOpen }, { id: 'benchmark', key: 'b', label: 'Benchmark', icon: BarChart3 }] },
   { id: 'data', label: 'Data', icon: Database, hue: '#f472b6', tabs: [{ id: 'data', key: 't', label: 'Data', icon: Database }] },
@@ -164,6 +165,7 @@ function Shell() {
             {route.tab === 'map' && <ClassMap pairs={pairs} dft={dft} />}
             {route.tab === 'ashby' && <AshbyChart elements={elements} pairs={pairs} dft={dft} />}
             {route.tab === 'designer' && <ComponentDesigner />}
+            {route.tab === 'machine' && <MachineElements />}
             {route.tab === 'cases' && <CaseStudies />}
             {route.tab === 'design' && <AlloyDesign />}
             {route.tab === 'space' && <AlloySpace />}
@@ -175,7 +177,7 @@ function Shell() {
               <div className="card p-8 text-center text-sm text-[var(--dim)]">No system “{route.pair}” in the {nPairs}-pair set. <button className="link" onClick={() => navigate('search', route.pair)}>Search for it</button></div>
             )}
             {route.tab === 'compare' && <ComparePage />}
-            {!['search', 'table', 'descriptors', 'benchmark', 'map', 'ashby', 'designer', 'cases', 'upload', 'pair', 'compare', 'design', 'space', 'maps', 'data'].includes(route.tab) && (
+            {!['search', 'table', 'descriptors', 'benchmark', 'map', 'ashby', 'designer', 'machine', 'cases', 'upload', 'pair', 'compare', 'design', 'space', 'maps', 'data'].includes(route.tab) && (
               <div className="card p-8 text-center text-sm text-[var(--dim)]">Unknown page “{route.tab}”. <button className="link" onClick={() => navigate('search')}>Go home</button> or <button className="link" onClick={() => setPalette(true)}>jump to something</button>.</div>
             )}
             </Suspense>

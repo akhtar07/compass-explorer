@@ -165,3 +165,19 @@ the present eleven. A twelfth colour should not be generated (none passes): grou
 family, as glasses are grouped with ceramics, or reuse a hue with a different marker and say so here.
 A new source also needs its file pinned in `PIN`, an entry in `meta.sources`, a section in the verifier that
 re-derives every value by another parsing route, and a row in the table of verdicts above.
+
+## Machine elements page (`machine.json`, `src/lib/machine.js`)
+
+Full list of sources, pages and derivations: `docs/MACHINE_ELEMENTS.md`. Summary of what is stored and under what terms:
+
+| What | Source | Terms | Stored in the repository |
+|---|---|---|---|
+| Best-fit S/N equations (166 figures), test conditions, alloying-element sentences | MIL-HDBK-5J, the PDF already pinned for `engmat.json` (same sha256) | Distribution Statement A, approved for public release | constants and short quotations in `public/data/machine.json`; the PDF stays in gitignored `raw/` |
+| Formulas for shafts, springs, bolted joints, flywheels, gears, notch sensitivity | NASA RP-1123, TM X-73305, TM-106943, RP-1228, TN D-8185, RP-1152, the 1983 gearset paper, NACA TN 2805 (all NASA Technical Reports Server, public) | US government works or NTRS "public use permitted" | formulas only, in code; no file, chart or table. Third-party charts and AGMA-derived tables reproduced inside these reports are not digitized or transcribed |
+| Lamé cylinder, shrink fit, column and Hertz line-contact formulas | AFFDL-TR-69-42, Stress Analysis Manual (1969) | US Air Force report distributed by NTIS; licence evidence weaker than for NASA | **formulas only**: the scan and its charts are not stored |
+| Bergsträsser spring factor | Čakmak et al., Engineering Modelling 35 (2022) 57 | CC BY 4.0, attributed on the page and here | one formula |
+| Check of the Lamé hoop stress | Wikipedia, "Cylinder stress" | CC BY-SA 4.0 | nothing: cross-check only |
+| Qualitative strengthening notes | NIST SP 958 (2001); Marenych and Kostryzhev, Metals 10 (2020) 1358 (CC BY 4.0); Wang et al., Entropy 20 (2018) 878 (CC BY 4.0); NASA TM-103796 | US government works and CC BY 4.0, attributed next to each note | own wording with citation |
+| Titanium alloy compositions used for "alloy this base" | Salvador et al., Zenodo (already in `engmat.json`) | CC BY 4.0 | as before |
+
+Textbooks (Shigley, Norton, Juvinall, Peterson, Wahl, Timoshenko and Goodier) are credited in general terms; nothing is transcribed from them.

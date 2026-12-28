@@ -8,7 +8,8 @@ export const useApp = () => useContext(AppCtx)
 // ---------------- hash router ----------------
 // Routes:  #/            search (home)      #/search?q=Al-La
 //          #/table  #/map  #/ashby  #/descriptors  #/benchmark  #/upload
-//          #/pair/Ag-Al   #/compare/Ag-Al,Al-Ti   #/space?e=Co,Cr   #/design?f=CoCrFeNi (designer preloaded)
+//          #/pair/Ag-Al   #/compare/Ag-Al,Al-Ti   #/space?e=Co,Cr   #/design?f=CoCrFeNi (designer preloaded)   #/design?s=Ti (solubility map of a base metal)
+//          #/machine?el=shaft&m=<material id>   (Machine elements)
 //          #/table?a=Ti&b=Al&m=classify   #/map?x=D2&y=D7&c=class&hl=Ti   #/maps?s=Co-Cr-Ni   #/maps?v=rel
 export function parseHash(h) {
   const s = (h || '').replace(/^#\/?/, '')
@@ -24,7 +25,7 @@ export function toHash(tab, extra) {
   if (tab === 'pair') return `#/pair/${encodeURIComponent(extra)}`
   if (tab === 'compare') return `#/compare/${extra.map(encodeURIComponent).join(',')}`
   if (tab === 'search') return extra ? `#/search?q=${encodeURIComponent(extra)}` : '#/'
-  if (tab === 'design' && extra) return `#/design?f=${encodeURIComponent(extra)}`
+  if (tab === 'design' && typeof extra === 'string' && extra) return `#/design?f=${encodeURIComponent(extra)}`
   // any other page: a plain object becomes the query string (#/table?a=Ti&b=Al, #/map?x=D2&y=D7, #/maps?s=Co-Cr-Ni)
   if (extra && typeof extra === 'object' && !Array.isArray(extra)) {
     const q = Object.entries(extra).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')

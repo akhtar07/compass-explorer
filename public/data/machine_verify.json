@@ -1,4 +1,7 @@
 {
+ "status": "PASS",
+ "mismatches": 0,
+ "date": "2026-12-29",
  "ok": true,
  "n_checks": 956,
  "n_fail": 0,

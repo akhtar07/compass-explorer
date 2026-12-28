@@ -50,11 +50,13 @@ export default function AlloyDesign() {
 
 // ---------------------------------------------------------------- solubility map
 function SolventMap() {
-  const { elements, pairIndex, openPair, theme } = useApp()
+  const { elements, pairIndex, openPair, theme, route } = useApp()
   const sol = useSolubility()
   const un = useUnassessed()
   const ct = useChartTheme()
-  const [solvent, setSolvent] = useState('Fe')
+  const s0 = route.params.s   // #/design?s=Ti: base metal chosen on another page (Machine elements)
+  const [solvent, setSolvent] = useState(s0 && elements[s0] ? s0 : 'Fe')
+  useEffect(() => { if (s0 && elements[s0]) setSolvent(s0) }, [s0])   // eslint-disable-line
   const [src, setSrc] = useState('calphad')
   const ex = useExpt()
   const hb = src === 'handbook'

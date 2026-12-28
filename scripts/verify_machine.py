@@ -522,7 +522,12 @@ def main():
     for fn, *_ in V: by[fn] = by.get(fn, 0) + 1
     print(f'B. shared vectors: {len(V)} cases ({", ".join(f"{k} {v}" for k, v in by.items())}), {nkeys} outputs compared, {len(bad)} mismatches')
     fails += len(bad)
-    if '--mutate' in sys.argv: fails += mutate()
+    killed = None
+    if '--mutate' in sys.argv: mf = mutate(); fails += mf; killed = mf == 0
+    if '--mutate' in sys.argv:      # the stamp shown on the Data page is written only by a full run
+        import datetime
+        json.dump(dict(status='PASS' if not fails else 'FAIL', mismatches=fails, date=datetime.date.today().isoformat(), worked_examples=len(W), vectors=len(V), outputs_compared=nkeys, all_mutants_killed=killed),
+                  open(ROOT / 'public/data/machine_calc_verify.json', 'w'), indent=1)
     print('PASS' if not fails else 'FAIL'); sys.exit(1 if fails else 0)
 
 # ======================================================================= C. mutation test

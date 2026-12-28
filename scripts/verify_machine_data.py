@@ -162,7 +162,7 @@ for fig, want in (('2.3.1.3.8(a)', 47.4), ('3.2.3.1.8(a)', 23.2), ('3.7.6.1.8(a)
 e = CB['2.3.1.3.8(a)']['eqs'][0]
 ck('round trip: life at the 1e7 strength is 1e7', abs(e['A1'] - e['A2'] * math.log10(smax('2.3.1.3.8(a)', 1e7, -1) * 2 ** e['seq']['A3'] - e['A4']) - 7) < 1e-9)
 
-json.dump(dict(ok=not fails, n_checks=len(checks), n_fail=len(fails), failed=fails, tool=f'PyMuPDF {fitz.__doc__.split()[1] if fitz.__doc__ else ""}', checks=[c for c in checks if not c['ok']] or 'all passed'),
+json.dump(dict(status='PASS' if not fails else 'FAIL', mismatches=len(fails), date=__import__('datetime').date.today().isoformat(), ok=not fails, n_checks=len(checks), n_fail=len(fails), failed=fails, tool=f'PyMuPDF {fitz.__doc__.split()[1] if fitz.__doc__ else ""}', checks=[c for c in checks if not c['ok']] or 'all passed'),
           open(ROOT / 'public/data/machine_verify.json', 'w'), indent=1)
 print(f"verify_machine_data: {len(checks) - len(fails)}/{len(checks)} checks passed")
 print('PASS' if not fails else 'FAIL'); sys.exit(1 if fails else 0)

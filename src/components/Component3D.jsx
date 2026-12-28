@@ -6,7 +6,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 // One parametric primitive per component with its load arrows and supports; drag to orbit, scroll or pinch to zoom.
 // The picture is a schematic, not to scale. It renders on demand (no animation loop).
 
-function arrow(from, to, color) {
+export function arrow(from, to, color) {
   const d = new Vector3().subVectors(to, from), len = d.length()
   return new ArrowHelper(d.normalize(), from, len, color, Math.min(0.22, len * 0.35), Math.min(0.12, len * 0.2))
 }
@@ -48,8 +48,11 @@ function build(kind, mat, ink, soft) {
   return g
 }
 
-export default function Component3D({ kind, color, theme, onFail }) {
+// `builder(mat, ink, soft)` (optional) returns the Group to show instead of the stock primitive of `kind`; `sig` is a string that changes
+// whenever the builder's inputs change. The renderer and camera are kept while the object is swapped, so a live input does not cost a new WebGL context.
+export default function Component3D({ kind, color, theme, onFail, builder, sig }) {
   const host = useRef(null)
+  const st = useRef(null)
   useEffect(() => {
     const el = host.current
     let renderer
@@ -60,19 +63,26 @@ export default function Component3D({ kind, color, theme, onFail }) {
     renderer.domElement.setAttribute('aria-hidden', 'true'); renderer.domElement.style.display = 'block'; renderer.domElement.style.touchAction = 'none'
     scene.add(new HemisphereLight(0xffffff, theme === 'light' ? 0x9aa4c0 : 0x1a2340, 1.15))
     const key = new DirectionalLight(0xffffff, 1.6); key.position.set(3, 5, 4); scene.add(key)
-    const ink = theme === 'light' ? 0x141d36 : 0xe8ebf3, soft = theme === 'light' ? 0xb9c6e0 : 0x35426b
-    const mat = new MeshStandardMaterial({ color: new Color(color), metalness: 0.35, roughness: 0.45 })
-    const obj = build(kind, mat, ink, soft); scene.add(obj)
     const controls = new OrbitControls(cam, renderer.domElement); controls.enablePan = false; controls.minDistance = 2.5; controls.maxDistance = 12; controls.target.set(0, 0.1, 0)
     const draw = () => renderer.render(scene, cam)
     controls.addEventListener('change', draw)
     const fit = () => { const w = el.clientWidth || 300, h = el.clientHeight || 260; renderer.setSize(w, h, false); renderer.domElement.style.width = '100%'; renderer.domElement.style.height = '100%'; cam.aspect = w / h; cam.updateProjectionMatrix(); controls.update(); draw() }
     const ro = new ResizeObserver(fit); ro.observe(el); fit()
+    st.current = { scene, draw, obj: null }
     return () => {
+      st.current = null
       ro.disconnect(); controls.dispose()
       scene.traverse(o => { o.geometry?.dispose?.(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose?.()) })
       renderer.dispose(); renderer.forceContextLoss?.(); renderer.domElement.remove()
     }
-  }, [kind, color, theme])   // eslint-disable-line
+  }, [theme])   // eslint-disable-line
+  useEffect(() => {
+    const s = st.current; if (!s) return
+    if (s.obj) { s.scene.remove(s.obj); s.obj.traverse(o => { o.geometry?.dispose?.(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose?.()) }) }
+    const ink = theme === 'light' ? 0x141d36 : 0xe8ebf3, soft = theme === 'light' ? 0xb9c6e0 : 0x35426b
+    const mat = new MeshStandardMaterial({ color: new Color(color), metalness: 0.35, roughness: 0.45 })
+    try { s.obj = builder ? builder(mat, ink, soft) : build(kind, mat, ink, soft) } catch (e) { console.warn('3D view', e); s.obj = new Group() }
+    s.scene.add(s.obj); s.draw()
+  }, [kind, color, theme, sig])   // eslint-disable-line
   return <div ref={host} className="w-full h-full" />
 }

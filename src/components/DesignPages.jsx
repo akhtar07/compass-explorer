@@ -282,6 +282,7 @@ export function ComponentDesigner() {
     <div className="flex flex-col gap-3">
       <div className="card p-3 sm:p-4 flex flex-col gap-3">
         <div className="flex items-center gap-2 text-[10.5px] uppercase tracking-[.12em] text-[var(--dim)]"><Wrench size={13} className="text-[var(--accent)]" /> Component designer · rank materials by an Ashby performance index</div>
+        <div className="text-[11.5px] text-[var(--dim)]">Need stresses, fatigue life and a factor of safety for a real part (shaft, spring, bolted joint, pressure cylinder, flywheel, column, gear)? <button className="link" onClick={() => navigate('machine')}>Machine elements <ArrowRight size={11} className="inline" /></button> sizes it and links the passing materials to alloy design.</div>
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-3 items-start">
           <div className="flex flex-col gap-2.5 min-w-0">
             <div><div className="text-[11px] text-[var(--dim)] mb-1">1 · Component</div>

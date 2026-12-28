@@ -28,6 +28,7 @@ const FILES = [
   ['multieq.json, multigrid/<system>.json', 'equiatomic phase fractions from 600 to 2600 K of every 4-, 5- and 6-element alloy of the 16 elements most used in measured multi-principal-element alloys (binary-only extrapolation)', 'multicomp/mc_multi_batch.py (PARAM Rudra) → build_multicomp_site.py → verify_multicomp_site.py', ['calphad', 'mp']],
   ['mcvalid.json', 'tests of the binary-only extrapolation: phase groups of measured alloys (protocol fixed before scoring, multicomp/LEDGER.md) and liquidus temperatures of measured metallic glasses, with system-clustered bootstrap intervals', 'multicomp/mc_validate_score.py, mc_analysis.py, mc_liquidus_score.py → build_multicomp_site.py', ['calphad', 'borg', 'machaka', 'afflerbach', 'schultz']],
   ['engmat.json', 'engineering materials of the Design pages: steels, aluminium, titanium, nickel/cobalt, magnesium and copper alloys, beryllium, woods and pure elements, each property with value or range, basis (minimum, typical, range, measured, estimate), source and table locator; no ceramics, polymers or foams (no open source has passed the licence check)', 'scripts/build_engmat.py → scripts/verify_engmat.py (licence evidence: docs/DATA_LICENCES_design.md)', ['milhdbk', 'tilit', 'woodhb', 'nuss', 'pymatgen_el']],
+  ['machine.json', 'Machine elements page: the 166 best-fit S/N equations of MIL-HDBK-5J (constants, equivalent-stress form, test conditions), the explicit table that maps 23 of them to 26 material records, and the alloying elements the handbook names for each base metal, each with page and quoted sentence. The formulas of the page are in src/lib/machine.js (sources and derivations: docs/MACHINE_ELEMENTS.md)', 'build_machine.py', ['milhdbk']],
 ]
 const SRC = {
   milhdbk: ['MIL-HDBK-5J, Metallic Materials and Elements for Aerospace Vehicle Structures (U.S. DoD, 31 January 2003; superseded by MMPDS)', 'U.S. Government work, Distribution Statement A: approved for public release, distribution is unlimited', 'https://everyspec.com/MIL-HDBK/MIL-HDBK-0001-0099/MIL_HDBK_5J_139/'],
@@ -109,6 +110,8 @@ export default function DataPage() {
         <Stamp name="mpea_verify" label="Measured multicomponent alloys (verify_mpea_data.py)" />
         <Stamp name="alloyspace_verify" label="Alloy space and Materials Project multinary compounds (verify_alloyspace.py)" />
         <Stamp name="multicomp_verify" label="Binary-extrapolated phase maps and their validation (verify_multicomp_site.py)" />
+        <Stamp name="machine_verify" label="Fatigue S/N equations and alloying-element quotes of the Machine elements page, re-read from the handbook PDF by a second parser (scripts/verify_machine_data.py)" />
+        <Stamp name="machine_calc_verify" label="Machine-element formulas: independent Python re-implementation against the JavaScript and the worked examples of the sources, with mutation test (scripts/verify_machine.py --mutate)" />
         <Stamp name="engmat_verify" label="Engineering materials of the Design pages, re-read from the source PDFs by word position (scripts/verify_engmat.py)" />
         <Stamp name="bmg_verify" label="Measured metallic glasses (verify_bmg_data.py)" />
         <Stamp name="multi_verify" label="Multicomponent designer inputs, checked against matminer YangSolidSolution (verify_multi_data.py)" />
