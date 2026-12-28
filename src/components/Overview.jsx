@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react'
-import { Grid3x3, ArrowRight, Shuffle, FlaskConical, ScatterChart, BarChart3, Triangle, Database, Search, AlertTriangle, Target } from 'lucide-react'
+import React, { lazy, Suspense, useMemo, useState } from 'react'
+import { Grid3x3, ArrowRight, Shuffle, FlaskConical, ScatterChart, BarChart3, Triangle, Database, Search, AlertTriangle, Target, PencilRuler } from 'lucide-react'
 import { CLASSES, CLASS_COLOR, CLASS_LABEL } from '../lib/util'
 import { useApp } from '../lib/app'
+const EngChart = lazy(() => import('./EngChart'))   // the mini chart and its data arrive after the landing page has painted
 
 // Landing overview shown on the Search page while no query or filter is active. Everything is computed in the
 // browser from the files the page has already loaded (pairs.json, elements.json, dft_by_system.json, meta.json):
@@ -207,12 +208,41 @@ function Surprises({ pairs, meta }) {
   )
 }
 
+// entry to the Design group: a live mini materials chart drawn from engmat.json (nothing is typed in here)
+function DesignEntry() {
+  const { navigate, useLazy } = useApp()
+  const data = useLazy('engmat')
+  const go = () => navigate('designer')
+  return (
+    <section aria-label="Design a component" className="card entry p-4 grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] gap-4 items-center" style={{ borderTop: '3px solid #f59e0b' }}>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-2 font-semibold text-[15px]">
+          <span className="w-7 h-7 rounded-lg chip-grad flex items-center justify-center shrink-0"><PencilRuler size={15} className="text-[var(--accent)]" /></span>
+          Design a component
+        </div>
+        <p className="text-[12.5px] text-[var(--dim)] leading-relaxed">Pick a tie, beam, panel, shaft, column, pressure vessel or spring, state what must not happen, and rank {data ? data.meta.n : ''} engineering materials by the matching Ashby performance index. Every value carries its basis, source and table reference; a material without the needed property is reported as not assessable.</p>
+        <div className="flex flex-wrap gap-2 mt-1">
+          <button className="px-3 py-1.5 rounded-lg text-[12.5px] font-medium chip-grad inline-flex items-center gap-1.5" onClick={go}>Open the designer <ArrowRight size={13} className="arrow" /></button>
+          <button className="pill hover:border-[var(--border-strong)]" onClick={() => navigate('ashby')}>Materials chart</button>
+          <button className="pill hover:border-[var(--border-strong)]" onClick={() => navigate('cases')}>Case studies</button>
+        </div>
+        <div className="text-[11px] text-[var(--faint)]">First-pass screening, not design allowables.</div>
+      </div>
+      <div className="min-w-0 cursor-pointer" onClick={() => navigate('ashby')} title="Open the materials chart">
+        {data ? <Suspense fallback={<div className="skeleton" style={{ height: 230 }} />}><EngChart data={data} xKey="rho" yKey="E" height={230} compact /></Suspense>
+          : <div className="skeleton" style={{ height: 230 }} role="status" aria-label="Loading the materials chart" />}
+      </div>
+    </section>
+  )
+}
+
 export default function Overview({ pairs, elements, dft }) {
   const { meta } = useApp()
   const stats = useElementStats(pairs, dft)
   return (
     <div className="flex flex-col gap-4 fade-up">
       <StartHere pairs={pairs} meta={meta} />
+      <DesignEntry />
       <ElementAtlas elements={elements} stats={stats} />
       <Surprises pairs={pairs} meta={meta} />
     </div>

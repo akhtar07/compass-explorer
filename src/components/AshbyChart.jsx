@@ -4,6 +4,7 @@ import { Chart as ChartJS, LinearScale, LogarithmicScale, PointElement, LineElem
 import { LineChart, Tag, Download, Search, X, Info, AlertTriangle, ExternalLink } from 'lucide-react'
 import { CLASSES, CLASS_COLOR, CLASS_LABEL, dominantClass } from '../lib/util'
 import { useApp, useChartTheme } from '../lib/app'
+import { EngLayer } from './DesignPages'
 ChartJS.register(LinearScale, LogarithmicScale, PointElement, LineElement, Tooltip, Legend)
 
 // Ashby-style materials-selection chart, three layers. Every coordinate of a point comes from ONE source record:
@@ -158,10 +159,15 @@ function downloadCSV(name, header, rows) {
 }
 
 // =====================================================================================================
+const LAYERS = ['eng', 'compounds', 'systems', 'elements']
 export default function AshbyChart({ elements, pairs, dft }) {
-  const [mode, setMode] = useState('compounds')
+  const { route, navigate } = useApp()
+  // #/ashby opens the engineering-materials layer; #/ashby?l=compounds|systems|elements the three COMPASS layers
+  const mode = LAYERS.includes(route.params.l) ? route.params.l : 'eng'
+  const setMode = l => navigate('ashby', l === 'eng' ? {} : { l })
   const seg = (
-    <div className="seg self-end">
+    <div className="seg seg-wrap self-end" role="group" aria-label="Chart layer">
+      <button className={mode === 'eng' ? 'on' : ''} onClick={() => setMode('eng')}>Engineering materials</button>
       <button className={mode === 'compounds' ? 'on' : ''} onClick={() => setMode('compounds')}>DFT compounds</button>
       <button className={mode === 'systems' ? 'on' : ''} onClick={() => setMode('systems')}>Binary systems</button>
       <button className={mode === 'elements' ? 'on' : ''} onClick={() => setMode('elements')}>Pure elements</button>
@@ -169,6 +175,7 @@ export default function AshbyChart({ elements, pairs, dft }) {
   )
   return (
     <div className="flex flex-col gap-4">
+      {mode === 'eng' && <EngLayer seg={seg} />}
       {mode === 'compounds' && <CompoundAshby pairs={pairs} seg={seg} />}
       {mode === 'systems' && <SystemAshby pairs={pairs} dft={dft} seg={seg} />}
       {mode === 'elements' && <ElementAshby elements={elements} seg={seg} />}

@@ -27,8 +27,14 @@ const FILES = [
   ['ternindex.json, terngrid/<A-B-C>.json', 'isothermal sections (600, 800, 1000, 1200 °C; 0.025 grid) of every ternary whose three binaries are assessed, extrapolated from the binary assessments only (no ternary parameters or compounds), with the edge-consistency result, reliability tier, Materials Project stable ternary compounds and measured ternary alloys', 'multicomp/mc_db.py, mc_gate.py, mc_section.py, mc_ternary_batch.py (PARAM Rudra) → build_multicomp_site.py → verify_multicomp_site.py', ['calphad', 'mp', 'borg', 'machaka']],
   ['multieq.json, multigrid/<system>.json', 'equiatomic phase fractions from 600 to 2600 K of every 4-, 5- and 6-element alloy of the 16 elements most used in measured multi-principal-element alloys (binary-only extrapolation)', 'multicomp/mc_multi_batch.py (PARAM Rudra) → build_multicomp_site.py → verify_multicomp_site.py', ['calphad', 'mp']],
   ['mcvalid.json', 'tests of the binary-only extrapolation: phase groups of measured alloys (protocol fixed before scoring, multicomp/LEDGER.md) and liquidus temperatures of measured metallic glasses, with system-clustered bootstrap intervals', 'multicomp/mc_validate_score.py, mc_analysis.py, mc_liquidus_score.py → build_multicomp_site.py', ['calphad', 'borg', 'machaka', 'afflerbach', 'schultz']],
+  ['engmat.json', 'engineering materials of the Design pages: steels, aluminium, titanium, nickel/cobalt, magnesium and copper alloys, woods and pure elements, each property with value or range, basis (minimum, typical, range, measured, estimate), source and table locator; no ceramics, polymers or foams (no open source has passed the licence check)', 'scripts/build_engmat.py → scripts/verify_engmat.py (licence evidence: docs/DATA_LICENCES_design.md)', ['milhdbk', 'tilit', 'woodhb', 'nuss', 'pymatgen_el']],
 ]
 const SRC = {
+  milhdbk: ['MIL-HDBK-5J, Metallic Materials and Elements for Aerospace Vehicle Structures (U.S. DoD, 31 January 2003; superseded by MMPDS)', 'U.S. Government work, Distribution Statement A: approved for public release, distribution is unlimited', 'https://everyspec.com/MIL-HDBK/MIL-HDBK-0001-0099/MIL_HDBK_5J_139/'],
+  tilit: ['Salvador et al., A compilation of experimental data on the mechanical properties and microstructural features of Ti-alloys (Zenodo, 2021)', 'CC BY 4.0', 'https://doi.org/10.5281/zenodo.5727737'],
+  woodhb: ['Forest Products Laboratory, Wood Handbook, FPL-GTR-282 (USDA Forest Service, 2021), chapter 5, Table 5-3a', 'U.S. Government publication with no copyright notice (one chapter author is not a federal employee; see the licence notes in the repository)', 'https://www.fpl.fs.usda.gov/documnts/fplgtr/fplgtr282/chapter_05_fpl_gtr282.pdf'],
+  nuss: ['Nuss and Eckelman, Life cycle assessment of metals: a scientific synthesis, PLoS ONE 9(7), e101298 (2014), Table S38', 'CC BY 4.0', 'https://doi.org/10.1371/journal.pone.0101298'],
+  pymatgen_el: ['element properties of this site (ashby_elements.json, pymatgen periodic-table compilation)', 'pymatgen is MIT-licensed', 'https://pymatgen.org'],
   calphad: ['CALPHAD assessments (TDB files) computed with pycalphad', 'the assessment cited on each system page; pycalphad is MIT-licensed', 'https://pycalphad.org'],
   paper: ['the accompanying paper\'s result files', 'cite the paper (below)', null],
   mp: ['Materials Project', 'CC BY 4.0', 'https://next-gen.materialsproject.org/about/terms'],
@@ -57,6 +63,30 @@ function Stamp({ name, label }) {
   )
 }
 
+// raw files behind engmat.json with their sha256 pins (read from the file's own meta block, written by the builder)
+function EngmatFiles() {
+  const d = useApp().useLazy('engmat')
+  if (!d) return <div className="skeleton h-32" role="status" aria-label="Loading" />
+  const m = d.meta
+  return (
+    <div className="card p-4 overflow-x-auto">
+      <div className="text-xs font-semibold mb-1">Engineering materials (engmat.json): pinned source files</div>
+      <div className="text-[11.5px] text-[var(--dim)] mb-2 max-w-4xl leading-relaxed">{m.n} materials, built {m.built}. Builder scripts/build_engmat.py refuses to run if a source file does not match its sha256; verifier scripts/verify_engmat.py re-reads the same files by a different route. Not included: ceramics, polymers, foams and composites (no open, redistributable source has passed the licence check), {m.dropped?.mil_table_not_parsed?.n} handbook tables the parser could not read in full, and prices.</div>
+      <table className="w-full text-[11.5px]">
+        <thead className="text-[var(--dim)]"><tr><th className="text-left font-normal py-1">source</th><th className="text-left font-normal">licence</th><th className="text-left font-normal">raw file</th><th className="text-left font-normal">sha256</th></tr></thead>
+        <tbody>{Object.entries(m.sources).map(([k, s]) => (
+          <tr key={k} className="border-t border-[var(--border)] align-top">
+            <td className="py-1.5 pr-3 min-w-[220px]">{s.cite}{s.note ? <div className="text-[10.5px] text-[var(--dim)]">{s.note}</div> : null}</td>
+            <td className="py-1.5 pr-3 min-w-[150px]">{s.licence}</td>
+            <td className="py-1.5 pr-3 mono text-[10.5px] break-all min-w-[150px]">{s.file}</td>
+            <td className="py-1.5 mono text-[10.5px] break-all min-w-[150px]">{s.sha256}</td>
+          </tr>))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 export default function DataPage() {
   const { meta, pairs, useLazy } = useApp()
   const un = useLazy('unassessed')
@@ -79,6 +109,7 @@ export default function DataPage() {
         <Stamp name="mpea_verify" label="Measured multicomponent alloys (verify_mpea_data.py)" />
         <Stamp name="alloyspace_verify" label="Alloy space and Materials Project multinary compounds (verify_alloyspace.py)" />
         <Stamp name="multicomp_verify" label="Binary-extrapolated phase maps and their validation (verify_multicomp_site.py)" />
+        <Stamp name="engmat_verify" label="Engineering materials of the Design pages, re-read from the source PDFs by word position (scripts/verify_engmat.py)" />
         <Stamp name="bmg_verify" label="Measured metallic glasses (verify_bmg_data.py)" />
         <Stamp name="multi_verify" label="Multicomponent designer inputs, checked against matminer YangSolidSolution (verify_multi_data.py)" />
         <Stamp name="expt_verify" label="Handbook solubilities and measured formation enthalpies (verify_expt_data.py)" />
@@ -104,6 +135,7 @@ export default function DataPage() {
         </tbody></table>
         <div className="text-[11px] text-[var(--dim)] mt-2">Redistributed third-party values remain under their source's terms; attribute the source when you reuse them. Price values derive from Wikipedia text and are shared under CC BY-SA 4.0.</div>
       </div>
+      <EngmatFiles />
       <div className="card p-4">
         <div className="text-xs font-semibold mb-2">How to cite</div>
         <pre className="mono text-[11px] bg-[var(--panel2)] rounded-lg p-3 overflow-x-auto whitespace-pre-wrap">{bib}</pre>

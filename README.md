@@ -30,7 +30,19 @@ Live: https://akhtar07.github.io/compass-explorer/
   calibration, block ablation, label-definition variants, study-bias controls, subsets and
   assessment-year strata, single-database hulls, leave-one-family-out, conformal coverage,
   other learners and the descriptor-correction ladder.
-- **Classification map**, **Ashby chart**, **Descriptors**, **Upload**.
+- **Classification map**, **Descriptors**, **Upload**.
+- **Design** (engineering-materials selection, first-pass screening only):
+  - *Materials chart* (`#/ashby`): log-log property chart of the engineering materials in `engmat.json` (points,
+    range bars and ellipses, family envelopes, a draggable index line with a pass count), plus the three earlier
+    layers at `#/ashby?l=compounds|systems|elements`.
+  - *Component designer* (`#/designer?c=beam&k=stiffness&o=mass&m=<id>`): tie, beam, panel, shaft, column, pressure
+    vessel or spring; stiffness, strength or fracture constraint; mass or embodied-CO2 objective (cost is disabled:
+    no price source has passed the licence gate). Materials are ranked by the Ashby performance index evaluated at
+    both ends of every property range; overlapping intervals tie; a material lacking a needed property is "not
+    assessable", never passed. Schematic 3D view (`three`, loaded only here; static SVG without WebGL or under
+    `prefers-reduced-motion`) and an illustrative textbook sizing.
+  - *Case studies* (`#/cases`): six presets that open the designer.
+  Logic: `src/lib/design.js`; licence evidence, index derivations and palette check: `docs/DATA_LICENCES_design.md`.
 
 ## Data (`public/data/`, all generated)
 | file | builder | content |
@@ -62,6 +74,12 @@ $PY build_multicomp_site.py                    # needs ../multicomp/out (final r
 $PY verify_ashby_data.py                       # independent re-derivation of every Ashby value; exits 1 on any mismatch
 for v in verify_*.py; do $PY $v 32; done        # every layer (verify_core_data.py: labels, D9-D12, sets, ladder, SHAP, reading T)
 ```
+Design layer (its own raw directory `raw/design/`, sha256-pinned in the builder):
+```bash
+bash scripts/fetch_design_raw.sh               # the two PDFs that are too large for git; checks their sha256
+$PY -I scripts/build_engmat.py                 # public/data/engmat.json (needs pdftotext)
+$PY -I scripts/verify_engmat.py                # re-reads the PDFs by word position; writes engmat_verify.json; exits 1 on any mismatch
+```
 `build_site_data.py` refuses to run unless the stored runs reproduce the paper's macro-F1.
 
 ## Run / deploy
@@ -72,10 +90,11 @@ npm run build && npm run preview
 GitHub Actions builds and publishes `dist/` to GitHub Pages on every push to `main`.
 
 ## Navigation
-Four top-level groups (`GROUPS` in `src/App.jsx`), each with a sub-tab bar: **Binary systems** (Search,
-Elements, Map, Ashby, Upload), **Multicomponent** (Alloy Design, Alloy Space, Phase Maps), **Model** (Descriptors,
+Five top-level groups (`GROUPS` in `src/App.jsx`), each with a sub-tab bar and its own accent stripe: **Binary systems** (Search,
+Elements, Map, Upload), **Multicomponent** (Alloy Design, Alloy Space, Phase Maps), **Design** (Materials chart,
+Component designer, Case studies), **Model** (Descriptors,
 Benchmark) and **Data**. Every page keeps its own route:
-`#/`, `#/search?q=Ti`, `#/table`, `#/map`, `#/ashby`, `#/descriptors`, `#/benchmark`,
+`#/`, `#/search?q=Ti`, `#/table`, `#/map`, `#/ashby`, `#/designer`, `#/cases`, `#/descriptors`, `#/benchmark`,
 `#/upload`, `#/pair/Ag-Rh`, `#/compare/Ag-Al,Cu-Ni`, `#/maps?s=Co-Cr-Ni`. View state lives in the address, so any
 view can be shared: `#/table?a=Ti&b=Al` (element, partner; `m=accuracy|heatmap`), `#/map?x=D13&y=D7&c=stable&hl=Ti`,
 `#/maps?v=rel`, `#/maps?v=multi&s=Al-Co-Cr-Fe`, `#/space?e=Co,Cr,Ni`, `#/design?f=CoCrFeNi`.

@@ -1,0 +1,74 @@
+# Licence gate for the Design pages (engmat.json)
+
+Checked first-hand on 2026-12-28. A source is used only if its own licence or terms text, read from the source
+itself, allows redistribution. Quoted lines are verbatim. Raw files live in `raw/design/<source>/`; PDFs and
+captured licence pages are not committed (see `.gitignore`), their sha256 is listed here and
+`scripts/fetch_design_raw.sh` re-downloads the two PDFs the builder reads.
+
+## Verdicts
+
+| Source | Verdict | Evidence |
+|---|---|---|
+| MIL-HDBK-5J, Metallic Materials and Elements for Aerospace Vehicle Structures (U.S. DoD, 31 January 2003) | USED | Cover page (pdftotext, page 1): "DISTRIBUTION STATEMENT A. Approved for public release; distribution is unlimited." Dated 31 January 2003, superseding MIL-HDBK-5H; superseded by MMPDS. URL https://everyspec.com/MIL-HDBK/MIL-HDBK-0001-0099/download.php?spec=MIL_HDBK_5J.139.pdf (1733 pages). Values are labelled "minimum design allowables (2003, superseded)". |
+| Salvador, Maia, da Costa, Escobar, de Oliveira, "A compilation of experimental data on the mechanical properties and microstructural features of Ti-alloys", Zenodo, doi:10.5281/zenodo.5727737 (2021-11-25) | USED | Zenodo record metadata (`raw/design/zenodo_ti/record.json`): licence id "cc-by-4.0". |
+| Nuss and Eckelman, PLoS ONE 9(7), e101298 (2014), supplement S1, Table S38 | USED | Article page: "© 2014 Nuss, Eckelman. This is an open-access article distributed under the terms of the Creative Commons Attribution License, which permits unrestricted use, distribution, and reproduction in any medium, provided the original author and source are credited." (links to creativecommons.org/licenses/by/4.0/). |
+| USDA Forest Products Laboratory, Wood Handbook, FPL-GTR-282 (2021), chapter 5, Table 5-3a | USED, WITH A CAVEAT | Front matter carries no copyright notice and no explicit public-domain sentence. Citation line: "Forest Products Laboratory. 2021. Wood handbook: wood as an engineering material. General Technical Report FPL-GTR-282. Madison, WI: U.S. Department of Agriculture, Forest Service". Chapter 5 authors: "C. Adam Senalik, Research General Engineer; Benjamin Farber, Research Associate, Mississippi State University" (one author is not a federal employee). Treated as a U.S. Government publication. The FPL site was unreachable on the day, so the PDF was taken from web.archive.org snapshot 20240213203805 of https://www.fpl.fs.usda.gov/documnts/fplgtr/fplgtr282/chapter_05_fpl_gtr282.pdf. The owner should confirm; `INCLUDE_WOOD = False` in `scripts/build_engmat.py` drops the family. |
+| pure elements (this site's `public/data/ashby_elements.json`) | USED | Already served by the site (pymatgen compilation, MIT); see the Data page. Read only, not modified. |
+| NIST cryogenic material properties (trc.nist.gov/cryogenics) | NOT USED (ambiguous) | Index page: "These correlations were developed as part of a past NIST Standard Reference Data (SRD) project." nist.gov/oism/copyrights: "With the exception of material marked as copyrighted, information presented on NIST sites are considered public information and may be distributed or copied." NIST SRD statement: the Standard Reference Data Act (15 U.S.C. 290e) "empowers the Secretary of Commerce to secure copyright ... in Standard Reference Data". The pages carry no explicit mark either way. Consequence: thermal conductivity only for pure elements. |
+| Fan et al., Sci. Data (2023), doi:10.1038/s41597-022-01911-4; data doi:10.24435/materialscloud:d6-pf | LICENCE PASSES, NOT INGESTED | Materials Cloud record rights: "Creative Commons Attribution 4.0 International"; article CC BY 4.0. The spreadsheet has free-text cells ("5.34±0.07", "295 (200K)") and mixes indentation, J-integral and K_Q tests; it needs curation rules before any value is served. File hashed (below), not parsed into the site. |
+| USGS Mineral Commodity Summaries | NOT USED | The USGS copyright page returned HTTP 202 with an empty body on every attempt; the terms were not confirmed first-hand. Consequence: the cost objective is shown disabled. |
+| MatWeb, MakeItFrom, Granta / EduPack, ICE database, Cambridge Materials Data Book | NEVER USED | Proprietary or not redistributable; not opened for data. |
+
+## Omitted, for the owner to decide
+
+- Ceramics, polymers, foams, composites: no open, redistributable source of mechanical properties passed the gate.
+  Options: keep omitted; add cited Wikipedia rows (CC BY-SA); ask a publisher.
+- Thermal conductivity of alloys (NIST question above). Prices (USGS not confirmed).
+- High-entropy-alloy toughness (Fan et al.): licence fine, curation pending.
+- 25 MIL-HDBK-5J design tables the parser could not read completely (listed in `engmat.json` meta.dropped) and the
+  two laminate tables of section 7.5 (not metals).
+
+## Raw files (sha256)
+
+```
+a288e744c9362f05ac35837c4d7bb04cf99efd4c546d2c5bf56b147e77206f5c  milhdbk5j/MIL_HDBK_5J.pdf            (not in git)
+724c99666ad364c4bd13022b5b1db09bb391166eace37bd920fee1f8d2d23204  wood_handbook/chapter_05_fpl_gtr282.pdf   (not in git)
+e9a4002abf6903751c8f084d4712b881185ea3444dc910fa10ababc1cceb57b7  wood_handbook/front_matter_fpl_gtr282.pdf (not in git, licence evidence)
+a8d0c541349444a78fdacb5c3abf616383905281bbd7f166777a03dea3cc7110  zenodo_ti/dax-ti-static.csv
+3782b81fd9a066e278f1fd4dfd48e17cb4363b16c4a337b22b669e39c69de5f9  zenodo_ti/record.json
+7068c697d699c9472866bbcfab789608298955493c9a25e4f264fbc118bf634a  zenodo_ti/table1-static.md
+0aca52620929bf0d71f888fc7ab21d63d6a8a6604ed1050dd193dced4a11cec4  nuss_eckelman/pone.0101298.s001
+6aab31f31acdc80f7c379fb8057901e7171de3e3d1a06ae959ad9c07aeb351df  fan_hea/fan_hea_toughness_v3.xlsx        (not in git, not ingested)
+```
+
+## Software added
+
+| Package | Version | Licence | Use |
+|---|---|---|---|
+| three | 0.188.0 | MIT | 3D component view, loaded only when the designer shows it |
+| @fontsource-variable/inter | 6.0.1 | SIL OFL 1.1 (LICENSE file in the package) | self-hosted text font; replaces the Google Fonts request |
+| @fontsource-variable/jetbrains-mono | 6.0.1 | SIL OFL 1.1 | self-hosted monospace font |
+
+## Performance indices
+
+Cited to M. F. Ashby, Materials Selection in Mechanical Design, 4th ed. (Butterworth-Heinemann, 2011), Appendix B.
+Read first-hand (not copied) in Ashby's open Ansys teaching unit "Material selection"
+(https://www.ansys.com/content/dam/web/academic/education-resources/2025r1/material-selection-lecture-unit-pptselen25.pdf):
+tie strength σ/ρ; beam stiffness E^1/2/ρ; column buckling E^1/2/ρ; beam strength σ^2/3/ρ.
+The others were re-derived here and NOT checked against the printed table; they should be checked against the book:
+
+- tie, stiffness: δ = FL/(AE), m = ALρ, so m ∝ ρ/E.
+- panel (width and length fixed, thickness free): stiffness ∝ E t³ so m ∝ ρ/E^1/3; strength σ ∝ 1/t² so m ∝ ρ/σ^1/2.
+- solid round shaft: stiffness ∝ G d⁴ so m ∝ ρ/G^1/2; strength τ ∝ 1/d³ so m ∝ ρ/σ^2/3.
+- thin-walled pressure vessel: t = pR/σ so m ∝ ρ/σ; yield before break K_Ic/σ; leak before break K_Ic²/σ.
+- spring: elastic energy per volume σ²/(2E); per mass σ²/(2Eρ).
+- CO₂ objective: mass × CO₂ per kg, so ρ is replaced by ρ·CO₂ in the mass index.
+
+## Family colours
+
+Eight categorical slots in fixed order (steel, Al, Ti, Ni/Co, Mg, Cu, wood, element), checked with the dataviz
+palette validator in both themes: light `#257de0 #f47230 #00b894 #f2a600 #ee7fac #008a17 #6a4ce2 #ec4647` on
+`#ffffff`: all checks pass, with the warning that four slots are under 3:1 against the surface ("relief required");
+dark `#338ced #e76624 #00a888 #d28e05 #e24d8b #0aac23 #9887ef #eb6263` on `#121a30`: all checks pass. Because of
+that warning and because eight hues cannot all be told apart pairwise, every family also has its own marker shape,
+a text label on its envelope, and the table below the chart. The four phase-class colours are not reused.

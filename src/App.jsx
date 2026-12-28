@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FlaskConical, Boxes, Triangle, Database, Grid3x3, BookOpen, ScatterChart, UploadCloud, Compass, Sun, Moon, Search, LineChart, BarChart3, Github, ArrowLeft, ChevronLeft, ChevronRight, ArrowUp, Pin, GitCompare, X, Link2, Check, Shuffle, Keyboard } from 'lucide-react'
+import { FlaskConical, Boxes, Triangle, Database, Grid3x3, BookOpen, ScatterChart, UploadCloud, Compass, Sun, Moon, Search, LineChart, BarChart3, Github, ArrowLeft, ChevronLeft, ChevronRight, ArrowUp, Pin, Wrench, PencilRuler, Lightbulb, GitCompare, X, Link2, Check, Shuffle, Keyboard } from 'lucide-react'
 import { AppProvider, useApp, shareUrl } from './lib/app'
 import Selector from './components/Selector'
 import CommandPalette from './components/CommandPalette'
@@ -16,17 +16,22 @@ const AlloyDesign = lazy(() => import('./components/AlloyDesign'))
 const AlloySpace = lazy(() => import('./components/AlloySpace'))
 const PhaseMaps = lazy(() => import('./components/PhaseMaps'))
 const DataPage = lazy(() => import('./components/DataPage'))
+const ComponentDesigner = lazy(() => import('./components/DesignPages').then(m => ({ default: m.ComponentDesigner })))
+const CaseStudies = lazy(() => import('./components/DesignPages').then(m => ({ default: m.CaseStudies })))
 
-// top-level navigation: four groups; each page keeps its own route id, so every old #/<tab> link still works
+// top-level navigation: five groups (`hue` is the accent stripe of the group); each page keeps its own route id, so every old #/<tab> link still works
 export const GROUPS = [
-  { id: 'binary', label: 'Binary systems', icon: Search, also: ['pair', 'compare'], tabs: [
+  { id: 'binary', label: 'Binary systems', icon: Search, hue: '#38bdf8', also: ['pair', 'compare'], tabs: [
     { id: 'search', key: 's', label: 'Search', icon: Search }, { id: 'table', key: 'e', label: 'Elements', icon: Grid3x3 }, { id: 'map', key: 'm', label: 'Map', icon: ScatterChart },
-    { id: 'ashby', key: 'a', label: 'Ashby', icon: LineChart }, { id: 'upload', key: 'u', label: 'Upload', icon: UploadCloud }] },
-  { id: 'multi', label: 'Multicomponent', icon: FlaskConical, tabs: [
+    { id: 'upload', key: 'u', label: 'Upload', icon: UploadCloud }] },
+  { id: 'multi', label: 'Multicomponent', icon: FlaskConical, hue: '#a78bfa', tabs: [
     { id: 'design', key: 'd', label: 'Alloy Design', icon: FlaskConical }, { id: 'space', key: 'x', label: 'Alloy Space', icon: Boxes }, { id: 'maps', key: 'p', label: 'Phase Maps', icon: Triangle }] },
-  { id: 'model', label: 'Model', icon: BarChart3, tabs: [
+  // Design: engineering-materials selection. `ashby` keeps its old route id, so #/ashby still opens the Materials chart
+  { id: 'engineer', label: 'Design', icon: PencilRuler, hue: '#f59e0b', tabs: [
+    { id: 'ashby', key: 'a', label: 'Materials chart', icon: LineChart }, { id: 'designer', key: 'o', label: 'Component designer', icon: Wrench }, { id: 'cases', key: 'i', label: 'Case studies', icon: Lightbulb }] },
+  { id: 'model', label: 'Model', icon: BarChart3, hue: '#34d399', tabs: [
     { id: 'descriptors', key: 'c', label: 'Descriptors', icon: BookOpen }, { id: 'benchmark', key: 'b', label: 'Benchmark', icon: BarChart3 }] },
-  { id: 'data', label: 'Data', icon: Database, tabs: [{ id: 'data', key: 't', label: 'Data', icon: Database }] },
+  { id: 'data', label: 'Data', icon: Database, hue: '#f472b6', tabs: [{ id: 'data', key: 't', label: 'Data', icon: Database }] },
 ]
 // one list: sub-tab bar and quick-jump palette use the same names; `key` is the second key of the `g` shortcut
 export const TABS = GROUPS.flatMap(g => g.tabs.map(t => ({ ...t, group: g.tabs.length > 1 ? g.label : undefined })))
@@ -121,7 +126,7 @@ function Shell() {
             {GROUPS.map(g => {
               const Icon = g.icon
               return (
-                <button key={g.id} title={g.label} aria-label={g.label} aria-current={group?.id === g.id ? 'page' : undefined} onClick={() => navigate(g.tabs[0].id)} className={`tab ${group?.id === g.id ? 'on' : ''}`}>
+                <button key={g.id} title={g.label} aria-label={g.label} aria-current={group?.id === g.id ? 'page' : undefined} onClick={() => navigate(g.tabs[0].id)} className={`tab ${group?.id === g.id ? 'on' : ''}`} style={{ '--tab-hue': g.hue }}>
                   <Icon size={15} /> <span className="hidden lg:inline">{g.label}</span>
                 </button>
               )
@@ -135,6 +140,7 @@ function Shell() {
           <a href={REPO} target="_blank" rel="noreferrer" title="Source on GitHub" aria-label="Source on GitHub" className="tab !hidden sm:!inline-flex"><Github size={16} /></a>
           <button onClick={toggleTheme} title="Toggle light / dark mode (t)" aria-label="Toggle light / dark mode" className="tab">{theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}</button>
         </div>
+        <div className="group-stripe" aria-hidden="true" style={{ '--tab-hue': group?.hue || 'var(--accent)' }} />
       </header>
 
       <main id="main" tabIndex={-1} className="max-w-[1400px] w-full mx-auto px-4 md:px-5 py-5 flex-1 outline-none">
@@ -145,7 +151,7 @@ function Shell() {
         ) : (
           <>
             {group && group.tabs.length > 1 && (
-              <div className="subnav mb-4" role="tablist" aria-label={group.label}>
+              <div className="subnav mb-4" role="tablist" aria-label={group.label} style={{ '--tab-hue': group.hue }}>
                 {group.tabs.map(t => { const I = t.icon; return <button key={t.id} role="tab" title={`${t.label} (g then ${t.key})`} aria-selected={activeTab === t.id} className={activeTab === t.id ? 'on' : ''} onClick={() => navigate(t.id)}><I size={14} />{t.label}</button> })}
               </div>
             )}
@@ -157,6 +163,8 @@ function Shell() {
             {route.tab === 'benchmark' && <Benchmark />}
             {route.tab === 'map' && <ClassMap pairs={pairs} dft={dft} />}
             {route.tab === 'ashby' && <AshbyChart elements={elements} pairs={pairs} dft={dft} />}
+            {route.tab === 'designer' && <ComponentDesigner />}
+            {route.tab === 'cases' && <CaseStudies />}
             {route.tab === 'design' && <AlloyDesign />}
             {route.tab === 'space' && <AlloySpace />}
             {route.tab === 'maps' && <PhaseMaps />}
@@ -167,7 +175,7 @@ function Shell() {
               <div className="card p-8 text-center text-sm text-[var(--dim)]">No system “{route.pair}” in the {nPairs}-pair set. <button className="link" onClick={() => navigate('search', route.pair)}>Search for it</button></div>
             )}
             {route.tab === 'compare' && <ComparePage />}
-            {!['search', 'table', 'descriptors', 'benchmark', 'map', 'ashby', 'upload', 'pair', 'compare', 'design', 'space', 'maps', 'data'].includes(route.tab) && (
+            {!['search', 'table', 'descriptors', 'benchmark', 'map', 'ashby', 'designer', 'cases', 'upload', 'pair', 'compare', 'design', 'space', 'maps', 'data'].includes(route.tab) && (
               <div className="card p-8 text-center text-sm text-[var(--dim)]">Unknown page “{route.tab}”. <button className="link" onClick={() => navigate('search')}>Go home</button> or <button className="link" onClick={() => setPalette(true)}>jump to something</button>.</div>
             )}
             </Suspense>

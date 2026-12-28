@@ -15,7 +15,7 @@
   --border-strong: #35426b;
   --text: #e8ebf3;
   --dim: #9aa4c0;
-  --faint: #5f6a8c;
+  --faint: #7f8aab;
   --input: #0f172b;
   --header: rgba(10,15,30,.72);
   --cell: #151d34;
@@ -41,18 +41,18 @@ html.light {
   --border-strong: #b9c6e0;
   --text: #141d36;
   --dim: #55627f;
-  --faint: #8a95b0;
+  --faint: #606b87;   /* 5.3:1 on white, 4.7:1 on --panel2 */
   --input: #ffffff;
   --header: rgba(255,255,255,.72);
   --cell: #e7edf9;
   --cell-data: #c9d8f4;
-  --accent: #0284c7;
+  --accent: #0369a1;  /* 5.9:1 on white, 5.3:1 on --panel2 */
   --accent2: #6d28d9;
-  --accent3: #059669;
-  --accent-rgb: 2,132,199;
+  --accent3: #047857;
+  --accent-rgb: 3,105,161;
   --shadow: 0 8px 24px rgba(70,95,160,.10);
   --shadow-lg: 0 24px 60px rgba(70,95,160,.18);
-  --ring: 0 0 0 3px rgba(2,132,199,.22);
+  --ring: 0 0 0 3px rgba(3,105,161,.24);
   color-scheme: light;
 }
 
@@ -258,3 +258,13 @@ button.kbd:hover { color: var(--text); border-color: var(--accent); }
 .seg.flex-wrap > button { flex-shrink: 1; }
 /* phones: a grid cell may shrink below its widest child (tables, charts), which then wraps or scrolls inside it */
 @media (max-width: 480px) { .grid > * { min-width: 0; } }
+
+/* ---- 2026-12 Design group: accent stripe per nav group, tabular numerals, motion, form controls ---- */
+.group-stripe { height: 3px; background: linear-gradient(90deg, var(--tab-hue), color-mix(in srgb, var(--tab-hue) 35%, transparent) 60%, transparent); transition: background .18s ease; }
+.tab.on::after { background: var(--tab-hue, var(--accent)); }
+.subnav > button.on { border-bottom-color: var(--tab-hue, var(--accent)); }
+table, .stat .v, .mono, input[type=number] { font-variant-numeric: tabular-nums; }
+.card, .pill, .entry, .seg > button, .subnav > button, .tab { transition-duration: .17s; }
+.card.entry { transition: transform .17s ease, border-color .17s ease, box-shadow .17s ease; }
+.card.entry:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); box-shadow: var(--shadow); }
+button:disabled { cursor: not-allowed; }
