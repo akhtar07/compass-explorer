@@ -3,6 +3,7 @@ import { Search, X, Atom, FlaskConical, Boxes, Gem, Sparkles, SlidersHorizontal,
 import { CLASSES, CLASS_COLOR, CLASS_LABEL, dominantClass } from '../lib/util'
 import { useApp, shareUrl } from '../lib/app'
 import Overview from './Overview'
+import { PredSet } from './Evidence'
 
 // ONE-STOP EXPLORER. A single instant-search box understands an element
 // ("La" / "lanthanum"), a pair ("Al-La"), a phase behaviour ("immiscible",
@@ -433,7 +434,7 @@ export default function Selector({ pairs, elements, axes, dft, initialQuery = ''
                   ))}
                 </div>
                 <ProbBar prob={p.prob} />
-                {p.pred?.length > 0 && <div className="text-[10px] text-[var(--dim)] mt-1">MAGPIE + hull (out-of-fold) → {p.pred.map(c => CLASS_LABEL[c].split(' ')[0]).join(', ')}</div>}
+                {p.conformal && <div className="mt-1"><PredSet set={p.conformal} oof compact /></div>}
                 <DftBadges d={d} />
                 {reasons?.length > 0 && <div className="text-[11px] text-[var(--dim)] leading-snug mt-1">{reasons.join(' · ')}</div>}
               </div>

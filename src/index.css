@@ -269,3 +269,10 @@ table, .stat .v, .mono, input[type=number] { font-variant-numeric: tabular-nums;
 .card.entry { transition: transform .17s ease, border-color .17s ease, box-shadow .17s ease; }
 .card.entry:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); box-shadow: var(--shadow); }
 button:disabled { cursor: not-allowed; }
+
+/* design brief: one line under the header while the address carries a brief (b=) */
+.brief-bar { border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
+.brief-items { display: flex; flex: 1 1 auto; gap: 4px 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.brief-items::-webkit-scrollbar { display: none; }
+.brief-item + .brief-item::before { content: '·'; margin: 0 7px; color: var(--faint); }
+.brief-item { color: var(--text); }

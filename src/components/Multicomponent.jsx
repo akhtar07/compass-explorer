@@ -2,11 +2,14 @@ import React from 'react'
 import { Atom, BookOpen } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { useExpt } from './ExptPanel'
+import { Ev } from './Evidence'
 
 // Empirical multicomponent screen (multi.json from build_multi_data.py, checked by verify_multi_data.py against
 // matminer's YangSolidSolution). The formulas mirror build_multi_data.params(); the builder's reference alloys are
 // rendered with data-check attributes so the smoke test can compare the browser arithmetic with Python.
 export const useMulti = () => useApp().useLazy('multi')
+// alloyrecs.json (build_alloyrecs.py -> verify_alloyrecs.py): conventional-alloy records with compositions, and the dilute-alloy threshold
+export const useAlloyRecs = () => useApp().useLazy('alloyrecs')
 
 export function parseFormula(f) {
   const out = {}
@@ -43,6 +46,8 @@ const f = (v, d = 2) => (v == null ? '–' : v.toFixed(d))
 
 export function CompositionScreen({ comp }) {
   const M = useMulti()
+  const AR = useAlloyRecs()
+  const { pairIndex, navigate } = useApp()
   if (!M) return <div className="card p-4"><div className="skeleton h-32" /></div>
   const E = Object.keys(comp).filter(e => comp[e] > 0)
   if (E.length < 2) return null
@@ -53,6 +58,12 @@ export function CompositionScreen({ comp }) {
   const yzOk = p.Omega == null || p.delta == null ? null : p.Omega >= yz.Omega_min && p.delta <= yz.delta_max
   const guoTxt = p.VEC == null ? null : p.VEC >= guo.fcc_min ? 'FCC' : p.VEC < guo.bcc_max ? 'BCC' : 'FCC + BCC'
   const pbEls = E.filter(e => PB.has(e)), fEls = E.filter(e => FB.has(e))
+  // dilute-alloy guard: the rules were scored on multi-principal-element alloys; above the threshold they are not applied
+  const totC = E.reduce((a, e) => a + comp[e], 0)
+  const top = E.reduce((a, e) => (comp[e] > comp[a] ? e : a), E[0])
+  const DL = AR?.meta?.dilute
+  const dilute = DL ? comp[top] / totC > DL.threshold : null
+  const hitNote = `Scored on ${H.n_rows_used} published rows (Machaka et al. 2021): precision ${(100 * H.yz_precision).toFixed(0)} %, recall ${(100 * H.yz_recall).toFixed(0)} % for solid solutions.`
   const rows = [
     ['ΔS_mix (ideal)', `${f(p.dS)} J/(mol K)`, `= ${f(p.dS / M.meta.R)} R`],
     ['ΔH_mix (Miedema, liquid)', p.dH == null ? `missing pairs: ${p.missing.join(', ')}` : `${f(p.dH)} kJ/mol`, 'Σ 4 ΔH_ij c_i c_j'],
@@ -74,8 +85,19 @@ export function CompositionScreen({ comp }) {
           <tr key={k} className="border-t border-[var(--border)]"><td className="py-1 pr-2 text-[var(--dim)]">{k}</td><td className="py-1 mono text-right">{v}</td><td className="py-1 pl-2 text-[10.5px] text-[var(--dim)]">{n}</td></tr>))}
         </tbody></table>
         <table className="w-full"><tbody>
-          <tr className="border-t border-[var(--border)]" title={yz.cite}><td className="py-1 pr-2">{yz.name}<div className="text-[10.5px] text-[var(--dim)]">{yz.text}</div></td><td className="py-1 text-right">{verdict(yzOk, yzOk ? 'solid solution' : 'compounds likely')}</td></tr>
-          <tr className="border-t border-[var(--border)]" title={guo.cite}><td className="py-1 pr-2">{guo.name}<div className="text-[10.5px] text-[var(--dim)]">{guo.text}</div></td><td className="py-1 text-right mono">{guoTxt ?? '–'}</td></tr>
+          {dilute == null ? <tr className="border-t border-[var(--border)]"><td colSpan={2} className="py-2"><div className="skeleton h-10" /></td></tr> : dilute ? (
+            <tr className="border-t border-[var(--border)]" data-testid="dilute-guard"><td colSpan={2} className="py-1.5 leading-relaxed">
+              <div><Ev k="rule" /> <b>Not applied: this is a dilute alloy.</b> {top} is {(100 * comp[top] / totC).toFixed(1)} at.% of it, above the {(100 * DL.threshold).toFixed(0)} at.% limit used here. {yz.name} and {guo.name} were scored on multi-principal-element alloys: of the {DL.all.n_rows.toLocaleString()} measured rows served on this page, {DL.all.n_above} ({(100 * DL.all.share).toFixed(1)} %) have a largest atomic fraction above that limit, so the rules have no measured record in this range and no verdict is shown.</div>
+              <div className="mt-1">Read the binary windows of {top} with each addition instead:</div>
+              <div className="flex flex-wrap gap-1.5 mt-1">
+                {E.filter(e => e !== top).map(e => { const p = pairIndex[`${top}-${e}`]; return p ? <button key={e} className="pill hover:border-[var(--border-strong)]" onClick={() => navigate('pair', p.pair)}>{top}–{e}: window</button> : <span key={e} className="pill opacity-70" title="No CALPHAD assessment: no window">{top}–{e}: not assessed</span> })}
+                <button className="pill hover:border-[var(--border-strong)]" onClick={() => navigate('design', { s: top, v: 'finder' })}>Solute finder for {top}</button>
+              </div>
+            </td></tr>
+          ) : <>
+          <tr className="border-t border-[var(--border)]" title={yz.cite}><td className="py-1 pr-2"><Ev k="rule" note={hitNote} /> {yz.name}<div className="text-[10.5px] text-[var(--dim)]">{yz.text}</div></td><td className="py-1 text-right">{verdict(yzOk, yzOk ? 'solid solution' : 'compounds likely')}</td></tr>
+          <tr className="border-t border-[var(--border)]" title={guo.cite}><td className="py-1 pr-2"><Ev k="rule" note={`Names the observed structure of ${(100 * H.guo_accuracy).toFixed(0)} % of ${H.guo_n} solid-solution rows.`} /> {guo.name}<div className="text-[10.5px] text-[var(--dim)]">{guo.text}</div></td><td className="py-1 text-right mono">{guoTxt ?? '–'}</td></tr>
+          </>}
           <tr className="border-t border-[var(--border)]"><td colSpan={2} className="py-1.5 text-[10.5px] text-[var(--dim)] leading-relaxed">
             Observed on {H.n_rows_used} published rows of Machaka et al. 2021 (CC BY 4.0; this page's tables): Yang &amp; Zhang flags {(100 * H.yz_recall).toFixed(0)}% of the solid-solution rows, and {(100 * H.yz_precision).toFixed(0)}% of the rows it flags are solid solutions; among the {H.guo_n} solid-solution rows the VEC rule names the observed FCC / BCC / FCC + BCC class for {(100 * H.guo_accuracy).toFixed(0)}%.{H.distinct && <> Counting each distinct composition and observed phase once ({H.distinct.n} pairs; many alloys are reported repeatedly): {(100 * H.distinct.yz_recall).toFixed(0)}%, {(100 * H.distinct.yz_precision).toFixed(0)}% and {(100 * H.distinct.guo_accuracy).toFixed(0)}% of {H.distinct.guo_n}.</>}
           </td></tr>
@@ -161,6 +183,7 @@ export function MeasuredAlloys({ comp, setComp }) {
       <div className="flex flex-wrap items-center gap-2">
         <BookOpen size={14} className="text-[var(--accent)]" />
         <div className="text-sm font-semibold">Measured alloys in this element space</div>
+        <Ev k="measured" />
         <span className="text-[11px] text-[var(--dim)]">{D.meta.n_rows.toLocaleString()} published measurements · Borg et al. 2020 and Machaka et al. 2021, CC BY 4.0</span>
         <div className="seg text-[11px] ml-auto">
           {[['exact', 'same elements'], ['within', 'only these elements (3+)'], ['contains', 'containing all of these']].map(([k, l]) =>
@@ -189,6 +212,74 @@ export function MeasuredAlloys({ comp, setComp }) {
       {vis.length > 300 && <div className="text-[11px] text-[var(--dim)]">First 300 shown; the CSV has all {vis.length}.</div>}
       <div className="text-[11px] text-[var(--dim)] leading-relaxed">
         Nominal compositions; one row per published measurement or condition, nothing merged. Phase labels are those of each dataset (Borg: microstructure, e.g. BCC+Laves; Machaka: BCC_SS, FCC_SS, FCC_PLUS_BCC, Im = contains an intermetallic). The two datasets overlap in part. Mechanical values: HV Vickers hardness, YS / UTS in MPa, ε elongation; comp. / tens. = compression / tension test. Click the source for the original paper.
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- conventional (dilute) alloy records with a composition
+// alloyrecs.json: the 312 titanium-alloy records of engmat.json in atomic fractions (MIL-HDBK-5J nominal compositions and
+// the Salvador et al. 2021 literature set). The MPEA table above holds no dilute alloy, so without this a composition
+// such as Ti90Al5V5 found nothing.
+export function ConventionalAlloys({ comp, setComp }) {
+  const D = useAlloyRecs()
+  const [scope, setScope] = React.useState('within')
+  if (!D) return <div className="card p-4"><div className="skeleton h-20" /></div>
+  const E = Object.keys(comp).filter(e => comp[e] > 0).sort()
+  const S = new Set(E)
+  const tot = E.reduce((s, e) => s + comp[e], 0)
+  const c0 = Object.fromEntries(E.map(e => [e, comp[e] / tot]))
+  const inScope = r => {
+    const ks = Object.keys(r.c)
+    if (scope === 'exact') return ks.length === E.length && ks.every(e => S.has(e))
+    if (scope === 'within') return ks.every(e => S.has(e))
+    return E.every(e => e in r.c)
+  }
+  const dist = r => { const u = new Set([...Object.keys(r.c), ...E]); let d = 0; u.forEach(e => { d += Math.abs((r.c[e] || 0) - (c0[e] || 0)) }); return d / 2 }
+  const vis = D.rows.filter(inScope).map(r => ({ r, d: dist(r) })).sort((a, b) => a.d - b.d)
+  const fmtc = c => Object.entries(c).map(([e, x]) => `${e}${(x * 100).toFixed(1).replace(/\.0$/, '')}`).join(' ')
+  const pv = q => (!q ? '–' : q.v != null ? String(Math.round(q.v)) : `${Math.round(q.lo)}–${Math.round(q.hi)}`)
+  const srcN = { mil: 'MIL-HDBK-5J', tilit: 'Salvador 2021' }
+  const bases = Object.keys(D.meta.n_by_family)
+  const exportCSV = () => {
+    const q = v => (v == null ? '' : `"${String(v).replace(/"/g, '""')}"`)
+    const head = ['record', 'source', 'composition_at_frac', 'composition_mass_frac', 'condition', 'phases_as_published', 'sy_MPa', 'sy_basis', 'uts_MPa', 'uts_basis', 'E_GPa', 'doi', 'distance_to_target']
+    const lines = vis.map(({ r, d }) => [r.name, srcN[r.s] || r.s, fmtc(r.c), Object.entries(r.w).map(([e, x]) => `${e}${x}`).join(' '), (r.cond || []).join('; '), (r.ph || []).join('; '), pv(r.sy), r.sy?.basis, pv(r.uts), r.uts?.basis, pv(r.E), r.doi, d.toFixed(4)].map(q).join(','))
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([[head.join(','), ...lines].join('\n')], { type: 'text/csv' })); a.download = `conventional_alloys_${E.join('')}_${scope}.csv`; a.click()
+  }
+  return (
+    <div className="card p-4 flex flex-col gap-2" data-testid="conv-alloys">
+      <div className="flex flex-wrap items-center gap-2">
+        <BookOpen size={14} className="text-[var(--accent)]" />
+        <div className="text-sm font-semibold">Conventional alloy records in this element space</div>
+        <Ev k="measured" />
+        <span className="text-[11px] text-[var(--dim)]">{D.meta.n} records with a composition ({D.meta.n_by_source.mil} MIL-HDBK-5J tables, {D.meta.n_by_source.tilit} published measurements of Salvador et al. 2021, CC BY 4.0): titanium alloys only</span>
+        <div className="seg text-[11px] ml-auto">
+          {[['exact', 'same elements'], ['within', 'only these elements'], ['contains', 'containing all of these']].map(([k, l]) =>
+            <button key={k} className={scope === k ? 'on' : ''} onClick={() => setScope(k)}>{l}</button>)}
+        </div>
+        <button className="pill" onClick={exportCSV}>CSV</button>
+      </div>
+      <div className="text-[12px]"><span data-testid="conv-count">{vis.length}</span> records. Sorted by composition distance to the current alloy (half the summed |Δc|, atomic fractions); <b>load</b> puts a composition into the designer.{!E.some(e => bases.includes(e.toLowerCase())) && vis.length === 0 ? ' No open composition set is pinned for alloys of the other base metals, so nothing can be listed for them.' : ''}</div>
+      {vis.length > 0 && <div className="overflow-x-auto max-h-[380px] overflow-y-auto">
+        <table className="w-full text-[11.5px]" style={{ minWidth: 720 }}>
+          <thead className="text-[var(--dim)] sticky top-0 bg-[var(--panel)]"><tr>
+            <th className="text-left font-normal">alloy</th><th className="text-left font-normal">composition (at.%)</th><th className="text-right font-normal">dist.</th><th className="text-left font-normal pl-2">condition</th>
+            <th className="text-right font-normal">σ<sub>y</sub> MPa</th><th className="text-right font-normal">UTS MPa</th><th className="text-left font-normal pl-2">basis</th><th className="text-left font-normal">source</th><th /></tr></thead>
+          <tbody>{vis.slice(0, 200).map(({ r, d }) => (
+            <tr key={r.id} className="border-t border-[var(--border)] align-top">
+              <td className="py-1 pr-2">{r.name}</td><td className="py-1 mono pr-2">{fmtc(r.c)}</td><td className="py-1 mono text-right">{d.toFixed(2)}</td>
+              <td className="py-1 pl-2">{[...(r.cond || []), ...(r.ph || [])].join(', ')}</td>
+              <td className="py-1 mono text-right">{pv(r.sy)}</td><td className="py-1 mono text-right">{pv(r.uts)}</td>
+              <td className="py-1 pl-2">{(r.sy || r.uts) && <span className="text-[10.5px] text-[var(--dim)]" title={D.meta.basis[(r.sy || r.uts).basis]}>{(r.sy || r.uts).basis}</span>}</td>
+              <td className="py-1 whitespace-nowrap">{r.doi ? <a className="text-[var(--accent)]" href={`https://doi.org/${r.doi}`} target="_blank" rel="noreferrer">{srcN[r.s]}</a> : srcN[r.s] || r.s}</td>
+              <td className="py-1"><button className="pill !py-0 text-[10.5px]" onClick={() => setComp(Object.fromEntries(Object.entries(r.c).map(([e, x]) => [e, +(x * 100).toFixed(2)])))}>load</button></td>
+            </tr>))}</tbody>
+        </table>
+      </div>}
+      {vis.length > 200 && <div className="text-[11px] text-[var(--dim)]">First 200 shown; the CSV has all {vis.length}.</div>}
+      <div className="text-[11px] text-[var(--dim)] leading-relaxed">
+        The same records as on the Design pages (engmat.json), with the composition converted to atomic fractions. MIL-HDBK-5J: nominal wt.% from the alloy name, titanium balance, strengths are design minimums of the table (a range covers its product forms and thicknesses). Salvador et al.: one published measurement per row with its DOI, composition from the source's at.% formula. Strength depends on condition and product form; these are records to compare with, not predictions for the composition typed above.
       </div>
     </div>
   )

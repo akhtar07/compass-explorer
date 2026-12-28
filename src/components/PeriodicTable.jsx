@@ -3,6 +3,7 @@ import { Grid3x3, ArrowUpRight, RotateCcw, Atom } from 'lucide-react'
 import { viridis, textOn, prettyProp, fmt, CLASSES, CLASS_COLOR, CLASS_LABEL,
          sgToStructure, STRUCT_COLOR, STRUCT_ORDER, setLabel } from '../lib/util'
 import { useApp, useBenchmark, useUnassessed } from '../lib/app'
+import { Ev, PredSet } from './Evidence'
 import PairDetail from './PairDetail'
 
 export default function PeriodicTable({ elements, pairs, groups, labels, dft }) {
@@ -89,7 +90,8 @@ export default function PeriodicTable({ elements, pairs, groups, labels, dft }) 
     }
     const u = getUn(selA, sym)
     if (u) {
-      const labs = CLASSES.filter((c, j) => u.MAGh.p[j] >= 0.5)
+      // colour only the classes the conformal set holds with certainty; an undecided pair stays neutral (hatched)
+      const labs = CLASSES.filter((c, j) => u.MAGh.set[j] === 1)
       const n = labs.length || 1
       const stops = labs.length ? labs.map((c, i) => `${CLASS_COLOR[c]}55 ${(i*100/n).toFixed(1)}% ${((i+1)*100/n).toFixed(1)}%`).join(', ') : 'var(--cell) 0 100%'
       return { bg: `repeating-linear-gradient(45deg, transparent 0 3px, rgba(0,0,0,.18) 3px 4px), linear-gradient(135deg, ${stops})`, fg: 'var(--text)', dashed: true }
@@ -233,7 +235,7 @@ export default function PeriodicTable({ elements, pairs, groups, labels, dft }) 
         : <div className="card p-4 text-[var(--dim)] text-sm">No CALPHAD assessment and no prediction for <b>{selA}–{selB}</b>.</div>)}
       {mode === 'classify' && selA && !selB && (
         <div className="card p-4 text-[var(--dim)] text-sm">
-          Solid cells are elements with a CALPHAD-assessed <b>{selA}</b>–X system, coloured by its labels. Hatched cells have no assessment: their colour is the model's prediction (MAGPIE + hull), with a conformal set on click. Grey = neither.
+          Solid cells are elements with a CALPHAD-assessed <b>{selA}</b>–X system, coloured by its labels. Hatched cells have no assessment: their colour shows the classes that are in the conformal set of the model (MAGPIE + hull) with certainty, and a hatched cell with no colour is undecided; click one for the full set. Grey = neither.
         </div>
       )}
     </div>
@@ -327,7 +329,8 @@ function UnassessedCard({ pairKey, u, meta }) {
     <div className="card glow p-4 fade-up">
       <div className="flex items-center gap-2 flex-wrap mb-2">
         <h3 className="text-lg font-extrabold tracking-tight">{pairKey}</h3>
-        <span className="badge" style={{ background: 'var(--panel3)', color: 'var(--dim)' }}>no CALPHAD assessment · model prediction</span>
+        <span className="badge" style={{ background: 'var(--panel3)', color: 'var(--dim)' }}>no CALPHAD assessment</span>
+        <PredSet set={u.MAGh.set} alpha={meta.alpha} />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {[['MAGh', 'MAGPIE + hull'], ['C9h', 'COMPASS-9 + hull']].map(([m, name]) => (

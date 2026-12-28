@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FlaskConical, Boxes, Triangle, Database, Grid3x3, BookOpen, ScatterChart, UploadCloud, Compass, Sun, Moon, Search, LineChart, BarChart3, Github, ArrowLeft, ChevronLeft, ChevronRight, ArrowUp, Pin, Wrench, PencilRuler, Lightbulb, GitCompare, X, Link2, Check, Shuffle, Keyboard, Cog } from 'lucide-react'
+import { FlaskConical, Boxes, Triangle, Database, Grid3x3, BookOpen, ScatterChart, UploadCloud, Compass, Sun, Moon, Search, LineChart, BarChart3, Github, ArrowLeft, ChevronLeft, ChevronRight, ArrowUp, Pin, Wrench, PencilRuler, Lightbulb, GitCompare, X, Link2, Check, Shuffle, Keyboard, Cog, ClipboardList, Droplets } from 'lucide-react'
 import { AppProvider, useApp, shareUrl } from './lib/app'
 import Selector from './components/Selector'
 import CommandPalette from './components/CommandPalette'
@@ -144,6 +144,8 @@ function Shell() {
         <div className="group-stripe" aria-hidden="true" style={{ '--tab-hue': group?.hue || 'var(--accent)' }} />
       </header>
 
+      {ready && <BriefBar />}
+
       <main id="main" tabIndex={-1} className="max-w-[1400px] w-full mx-auto px-4 md:px-5 py-5 flex-1 outline-none">
         {error ? (
           <div role="alert" className="card p-8 text-center text-sm text-[var(--dim)]">Data failed to load: {error}. <button className="link" onClick={() => window.location.reload()}>Reload</button></div>
@@ -205,8 +207,28 @@ function Shell() {
   )
 }
 
+// One-line design brief (only while the address carries one): what the part needs, carried along the alloy pages.
+function BriefBar() {
+  const { brief, setBrief, navigate, route } = useApp()
+  if (!brief) return null
+  const items = [brief.part && `${brief.part}${brief.ml ? ` · ${brief.ml}` : ''}`, ...(brief.load || []), ...(brief.req || []), brief.fs != null && `FoS ≥ ${brief.fs}`, brief.mn && `material ${brief.mn}`,
+    brief.base && `base ${brief.base}${brief.sol?.length ? ` + ${brief.sol.join(', ')}` : ''}`].filter(Boolean)
+  return (
+    <div className="brief-bar" role="region" aria-label="Design brief" data-testid="brief-bar">
+      <div className="max-w-[1400px] mx-auto px-4 md:px-5 py-1.5 flex items-center gap-2 text-[11.5px]">
+        <ClipboardList size={13} className="text-[var(--accent)] shrink-0" />
+        <span className="font-semibold shrink-0">Brief</span>
+        <span className="brief-items min-w-0" data-testid="brief-text">{items.map((t, i) => <span key={i} className="brief-item">{t}</span>)}</span>
+        {route.tab !== 'machine' && brief.el && <button className="pill shrink-0 hover:border-[var(--border-strong)]" data-testid="brief-back" title="Back to the part in Machine elements, with the same loads, material and base"
+          onClick={() => navigate('machine', { el: brief.el, mode: brief.mode, m: brief.m, base: brief.base })}><ArrowLeft size={11} /><span className="hidden min-[420px]:inline">Back to the </span>part</button>}
+        <button className="tab !p-1 shrink-0" onClick={() => setBrief(null)} title="Drop the brief (the pages then behave as without one)" aria-label="Drop the design brief"><X size={13} /></button>
+      </div>
+    </div>
+  )
+}
+
 function PairPage({ pair, step }) {
-  const { pairs, dft, back, pinned, togglePin, navigate } = useApp()
+  const { pairs, dft, back, pinned, togglePin, navigate, brief } = useApp()
   const [copied, setCopied] = useState(false)
   const share = () => {
     navigator.clipboard?.writeText(shareUrl()).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })
@@ -224,6 +246,9 @@ function PairPage({ pair, step }) {
           <button onClick={() => step(1)} className="tab !p-1.5" title="Next system (j)" aria-label="Next system"><ChevronRight size={15} /></button>
         </span>
         <div className="ml-auto flex items-center gap-2 flex-wrap">
+          <button onClick={() => document.getElementById('window-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="pill hover:border-[var(--border-strong)]" title="Single-phase range, solution-treatment window and second phase at a composition and temperature"><Droplets size={12} /> Window</button>
+          {[pair.A, pair.B].map(e => <button key={`d${e}`} onClick={() => navigate('design', { s: e, v: 'finder' })} className="pill hover:border-[var(--border-strong)]" title={`Alloy Design: every element in ${e}, ranked, with composition windows`}><FlaskConical size={12} /> alloy {e}</button>)}
+          <button onClick={() => navigate('machine', brief?.el ? { el: brief.el, mode: brief.mode, m: brief.m, base: brief.base } : undefined)} className="pill hover:border-[var(--border-strong)]" title={brief?.el ? 'Back to the part of the design brief' : 'Machine elements: size a part and see which materials carry it'}><Cog size={12} /> {brief?.el ? 'the part' : 'Machine elements'}</button>
           {[pair.A, pair.B].map(e => <button key={e} onClick={() => navigate('table', { a: e })} className="pill hover:border-[var(--border-strong)]" title={`Colour the periodic table by ${e}'s behaviour with every partner`}>all {e}–X</button>)}
           <button onClick={() => togglePin(pair.pair)} aria-pressed={isPinned} className="pill hover:border-[var(--border-strong)]"
             style={isPinned ? { borderColor: 'var(--accent)', color: 'var(--accent)' } : {}}>

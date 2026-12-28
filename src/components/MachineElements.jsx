@@ -5,6 +5,7 @@ import { FAMILIES, FAM, famColor, lo, hi, fmtNum } from '../lib/design'
 import { CALC, END_FIXITY, columnStress, diskStress, lameR, lameT, snReversed, weibullFactor } from '../lib/machine'
 import { CLASS_COLOR, CLASS_LABEL } from '../lib/util'
 import { FamilyLegend, BasisBadge, Marker } from './EngChart'
+import { Ev, PredSet } from './Evidence'
 import { Disclaimer, DesignSkeleton, MaterialCard, useEngmat } from './DesignPages'
 
 const Machine3D = lazy(() => import('./Machine3D'))   // three.js: fetched only when a 3D view is shown
@@ -366,13 +367,14 @@ function Field({ spec, value, onChange }) {
 
 export default function MachineElements() {
   const data = useEngmat()
-  const { route, navigate, useLazy } = useApp()
+  const { route, navigate, useLazy, brief } = useApp()
   const MD = useLazy('machine')
   const q = route.params
   const el = ELM[q.el] || EL[0]
   const mode = el.modes[q.mode] ? q.mode : Object.keys(el.modes)[0]
   const set = patch => navigate('machine', { el: el.id, mode, m: q.m, base: q.base, ...patch }, true)
-  const [rawAll, setRawAll] = useState(() => Object.fromEntries(EL.map(e => [e.id, defaults(e)])))
+  // a design brief in the address (b=) carries the inputs that differ from the defaults, so a link back to the part restores the loads
+  const [rawAll, setRawAll] = useState(() => { const d = Object.fromEntries(EL.map(e => [e.id, defaults(e)])); if (brief?.el && d[brief.el] && brief.in && typeof brief.in === 'object') d[brief.el] = { ...d[brief.el], ...Object.fromEntries(Object.entries(brief.in).filter(([k]) => k in d[brief.el])) }; return d })
   const raw = rawAll[el.id]
   const setRaw = (k, v) => setRawAll(a => ({ ...a, [el.id]: { ...a[el.id], [k]: v } }))
   const [hidden, setHidden] = useState(new Set(['wood', 'element', 'polymer']))
@@ -560,7 +562,12 @@ export default function MachineElements() {
           </div>
         </div>
 
-        <AlloyBase base={base} setBase={b => set({ base: b })} sel={sel} data={data} MD={MD} />
+        <AlloyBase base={base} setBase={b => set({ base: b })} sel={sel} data={data} MD={MD} mkBrief={extra => {
+          const d0 = defaults(el)
+          const req = [sel.v.req_sy != null ? `σ_y ≥ ${fmtNum(sel.v.req_sy / MPA)} MPa` : null, fatigueMode && sel.v.req_S != null ? `fatigue strength ≥ ${fmtNum(sel.v.req_S / MPA)} MPa` : null, el.id === 'column' && sel.v.req_E != null ? `E ≥ ${fmtNum(sel.v.req_E / GPA)} GPa` : null].filter(Boolean)
+          const load = el.inputs.filter(i => i[5]?.g === 'Loads' && shown(i, raw, mode) && raw[i[0]] !== '' && Number(raw[i[0]]) !== 0).slice(0, 4).map(i => `${i[0]} = ${raw[i[0]]}${i[2] ? ` ${i[2]}` : ''}`)
+          return { v: 1, el: el.id, part: el.label, mode, ml: el.modes[mode], load, req, fs: inp.FS, m: sel.m.id, mn: BASE_OF[sel.m.family] === base ? sel.m.name : undefined, in: Object.fromEntries(Object.entries(raw).filter(([k, x]) => x !== d0[k])), ...extra }
+        }} />
         <details className="card p-3 sm:p-4"><summary className="cursor-pointer text-[12px] font-semibold">Every property of {sel.m.name}, with basis and source</summary><div className="mt-2"><MaterialCard m={sel.m} data={data} /></div></details>
       </>)}
       <Disclaimer />
@@ -655,14 +662,20 @@ const NOTES = {
 const SHORT = { partial: 'precipitation (age) hardening candidate', isomorphous: 'solid-solution strengthening only', intermetallic: 'intermetallic: strengthens as a fine dispersion, embrittles in bulk' }
 const ClassChip = ({ c, faint }) => <span className="badge" style={{ background: `color-mix(in srgb, ${CLASS_COLOR[c]} ${faint ? 12 : 24}%, transparent)`, border: `1px ${faint ? 'dashed' : 'solid'} color-mix(in srgb, ${CLASS_COLOR[c]} 70%, transparent)`, color: 'var(--text)' }}>{CLASS_LABEL[c] || c}</span>
 
-function AlloyBase({ base, setBase, sel, data, MD }) {
-  const { pairIndex, navigate, useLazy } = useApp()
+function AlloyBase({ base, setBase, sel, data, MD, mkBrief }) {
+  const { pairIndex, navigate, useLazy, brief, setBrief } = useApp()
   const TI = useLazy('ternindex')
   const A = MD.alloying[base]
   const els = Object.keys(A.elements)
   const matEls = (sel.m.principal || []).filter(e => e !== base && els.includes(e))
   const [pick, setPick] = useState([])
-  useEffect(() => { setPick(BASE_OF[sel.m.family] === base && matEls.length ? matEls.slice(0, 3) : els.filter(e => pairIndex[`${base}-${e}`]).slice(0, 2)) }, [base, sel.m.id])   // eslint-disable-line
+  const first = useRef(true)   // on arrival with a brief for this base, its ticked elements are restored once
+  useEffect(() => { const fromBrief = first.current && brief?.base === base && Array.isArray(brief.sol) && brief.sol.length ? brief.sol.filter(e => els.includes(e)).slice(0, 5) : null; first.current = false; setPick(fromBrief?.length ? fromBrief : BASE_OF[sel.m.family] === base && matEls.length ? matEls.slice(0, 3) : els.filter(e => pairIndex[`${base}-${e}`]).slice(0, 2)) }, [base, sel.m.id])   // eslint-disable-line
+  // the design brief that travels with the links below; while one is active it follows the part, the loads and the ticked elements
+  const briefNow = () => mkBrief({ base, sol: pick.filter(e => pairIndex[`${base}-${e}`]) })
+  const briefKey = JSON.stringify(briefNow())
+  useEffect(() => { if (brief) setBrief(JSON.parse(briefKey)) }, [briefKey, !!brief])   // eslint-disable-line
+  const go = (tab, extra) => navigate(tab, extra, false, briefNow())
   const toggle = e => setPick(p => (p.includes(e) ? p.filter(x => x !== e) : p.length < 5 ? [...p, e] : p))
   const inPairs = pick.filter(e => pairIndex[`${base}-${e}`])
   const formula = inPairs.length ? `${base}${Math.round(100 - 5 * inPairs.length)}${inPairs.map(e => `${e}5`).join('')}` : null
@@ -689,16 +702,16 @@ function AlloyBase({ base, setBase, sel, data, MD }) {
         <div className="overflow-x-auto" role="region" aria-label={`Alloying elements of ${base} with the phase behaviour of each binary`} tabIndex={0}>
           <div className="sm:hidden text-[10.5px] text-[var(--dim)] mb-1">Wide table: swipe sideways to see every column.</div>
           <table className="w-full text-[12px]">
-            <thead className="text-[var(--dim)]"><tr><th className="text-left font-normal py-1">use</th><th className="text-left font-normal">element</th><th className="text-left font-normal pl-2">CALPHAD label</th><th className="text-left font-normal pl-2">out-of-fold prediction</th><th className="text-left font-normal pl-2 min-w-[190px]">what the label offers (notes below)</th><th className="text-left font-normal pl-2 min-w-[200px]">why this element is listed</th></tr></thead>
+            <thead className="text-[var(--dim)]"><tr><th className="text-left font-normal py-1">use</th><th className="text-left font-normal">element</th><th className="text-left font-normal pl-2"><Ev k="assessed" /> CALPHAD label</th><th className="text-left font-normal pl-2">out-of-fold conformal set</th><th className="text-left font-normal pl-2 min-w-[190px]">what the label offers (notes below)</th><th className="text-left font-normal pl-2 min-w-[200px]">why this element is listed</th></tr></thead>
             <tbody>{els.map(e => {
               const p = pairIndex[`${base}-${e}`], ev = A.elements[e], c = A.comp?.[e]
               const differ = p && [...p.truth].sort().join() !== [...p.pred].sort().join()
               return (
                 <tr key={e} className="border-t border-[var(--border)] align-top">
                   <td className="py-1.5"><input type="checkbox" aria-label={`Use ${e}`} disabled={!p} checked={pick.includes(e)} onChange={() => toggle(e)} /></td>
-                  <td className="py-1.5 font-semibold whitespace-nowrap">{p ? <button className="link" onClick={() => navigate('pair', p.pair)} title="Open the system page">{base}–{e}</button> : `${base}–${e}`}</td>
+                  <td className="py-1.5 font-semibold whitespace-nowrap">{p ? <button className="link" onClick={() => go('pair', p.pair)} title="Open the system page, carrying this part as a design brief">{base}–{e}</button> : `${base}–${e}`}</td>
                   <td className="py-1.5 pl-2">{p ? <span className="inline-flex flex-wrap gap-1 items-center">{p.truth.map(c2 => <ClassChip key={c2} c={c2} />)}<span className="text-[10.5px] text-[var(--dim)]">{p.tdb}{p.year ? `, ${p.year}` : ''}</span></span> : <span className="text-[var(--dim)]">not in the binary data</span>}</td>
-                  <td className="py-1.5 pl-2">{p ? <span className="inline-flex flex-wrap gap-1 items-center">{p.pred.map(c2 => <ClassChip key={c2} c={c2} faint />)}{differ && <span className="badge" style={{ border: '1px solid #f59e0b', color: 'var(--text)' }} title="The model prediction, made without this system in training, differs from the CALPHAD label"><AlertTriangle size={10} className="text-amber-500" />differs</span>}</span> : <span className="text-[var(--dim)]">–</span>}</td>
+                  <td className="py-1.5 pl-2">{p ? <span className="inline-flex flex-wrap gap-1 items-center"><PredSet set={p.conformal} oof compact />{differ && <span className="badge" style={{ border: '1px solid #f59e0b', color: 'var(--text)' }} title="The model prediction, made without this system in training, differs from the CALPHAD label"><AlertTriangle size={10} className="text-amber-500" />differs</span>}</span> : <span className="text-[var(--dim)]">–</span>}</td>
                   <td className="py-1.5 pl-2 text-[11px] leading-snug">{p ? p.truth.map(c2 => <div key={c2}>{SHORT[c2] || <span className="text-[var(--dim)]">{(CLASS_LABEL[c2] || c2).toLowerCase()}: no note (no open source read)</span>}</div>) : <span className="text-[var(--dim)]">–</span>}</td>
                   <td className="py-1.5 pl-2 text-[10.5px] text-[var(--dim)] leading-snug">{ev.filter(k => k !== 'comp').slice(0, 2).map(k => <div key={k}>“{A.evidence[k].quote}” (MIL-HDBK-5J, PDF p. {A.evidence[k].page}: {A.evidence[k].covers})</div>)}{c && <div>In {c.n_lit} of 286 published Ti alloys (Salvador et al., Zenodo, CC BY 4.0){c.n_mil ? ` and ${c.n_mil} handbook tables` : ''}, {c.w_lo}–{c.w_hi} wt.%.</div>}</td>
                 </tr>) })}</tbody>
@@ -711,11 +724,12 @@ function AlloyBase({ base, setBase, sel, data, MD }) {
       <div className="flex flex-col gap-1.5">
         <div className="text-[11.5px]"><b>Carry on in the alloy pages</b> with {base}{inPairs.length ? ` + ${inPairs.join(', ')}` : ''} (tick up to five elements above):</div>
         <div className="flex flex-wrap gap-1.5">
-          <button className="pill hover:border-[var(--border-strong)]" onClick={() => navigate('design', { s: base })}>Alloy Design: solubility of every element in {base} <ArrowRight size={11} /></button>
-          {formula && <button className="pill hover:border-[var(--border-strong)]" onClick={() => navigate('design', formula)}>Multicomponent designer, prefilled {formula} <ArrowRight size={11} /></button>}
-          {inPairs.length >= 2 && <button className="pill hover:border-[var(--border-strong)]" onClick={() => navigate('space', { e: [base, ...inPairs].join(',') })}>Alloy Space: {[base, ...inPairs].join('-')} <ArrowRight size={11} /></button>}
-          {hasTern && <button className="pill hover:border-[var(--border-strong)]" onClick={() => navigate('maps', { s: tern })}>Phase map {tern} <ArrowRight size={11} /></button>}
-          <button className="pill hover:border-[var(--border-strong)]" onClick={() => navigate('table', { a: base })}>{base} with every partner <ArrowRight size={11} /></button>
+          <button className="pill hover:border-[var(--border-strong)]" onClick={() => go('design', { s: base, v: 'finder' })}>Solute finder: every element in {base}, with composition windows <ArrowRight size={11} /></button>
+          <button className="pill hover:border-[var(--border-strong)]" onClick={() => go('design', { s: base })}>Solubility map of {base} <ArrowRight size={11} /></button>
+          {formula && <button className="pill hover:border-[var(--border-strong)]" onClick={() => go('design', { f: formula })}>Multicomponent designer, prefilled {formula} <ArrowRight size={11} /></button>}
+          {inPairs.length >= 2 && <button className="pill hover:border-[var(--border-strong)]" onClick={() => go('space', { e: [base, ...inPairs].join(',') })}>Alloy Space: {[base, ...inPairs].join('-')} <ArrowRight size={11} /></button>}
+          {hasTern && <button className="pill hover:border-[var(--border-strong)]" onClick={() => go('maps', { s: tern })}>Phase map {tern} <ArrowRight size={11} /></button>}
+          <button className="pill hover:border-[var(--border-strong)]" onClick={() => go('table', { a: base })}>{base} with every partner <ArrowRight size={11} /></button>
         </div>
         <div className="text-[11px] text-[var(--dim)] leading-relaxed">The designer is prefilled with 5 at.% of each ticked element as a starting point to edit, not a recommendation. {tern && !hasTern ? `No phase map exists for ${tern}. ` : ''}Phase Maps are extrapolated from binary assessments only (no ternary parameters, no ternary compounds); in the site’s own validation they were no better than the majority guess, so read them as a sketch of the binaries, not as a ternary diagram.</div>
       </div>

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { Ev } from './Evidence'
 import { FAMILIES, FAM, famColor, lo, hi, mid, fmtProp, fmtNum, hull, BASIS_COLOR, BASIS_LABEL, evalIndex, indexText, isMix, lcaText } from '../lib/design'
 import { useApp } from '../lib/app'
 
@@ -194,6 +195,8 @@ export function LcaBadge({ p, both = false, title }) {
 }
 export function BasisBadge({ basis, title }) {
   if (!basis) return null
+  // "measured" and "estimate" are two of the six site-wide evidence grades and use that badge; the others are kinds of handbook value
+  if (basis === 'measured' || basis === 'estimate') return <Ev k={basis} note={title}>{BASIS_LABEL[basis]}</Ev>
   return <span className="badge" title={title} style={{ background: `color-mix(in srgb, ${BASIS_COLOR[basis]} 20%, transparent)`, color: 'var(--text)', border: `1px solid color-mix(in srgb, ${BASIS_COLOR[basis]} 55%, transparent)` }}>{BASIS_LABEL[basis] || basis}</span>
 }
 

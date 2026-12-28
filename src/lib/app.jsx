@@ -21,17 +21,28 @@ export function parseHash(h) {
   if (seg[0] === 'compare') return { tab: 'compare', list: (seg[1] || '').split(',').filter(Boolean).map(decodeURIComponent), params }
   return { tab: seg[0], params }
 }
-export function toHash(tab, extra) {
-  if (tab === 'pair') return `#/pair/${encodeURIComponent(extra)}`
-  if (tab === 'compare') return `#/compare/${extra.map(encodeURIComponent).join(',')}`
-  if (tab === 'search') return extra ? `#/search?q=${encodeURIComponent(extra)}` : '#/'
-  if (tab === 'design' && typeof extra === 'string' && extra) return `#/design?f=${encodeURIComponent(extra)}`
+// Design brief: the part, its load case, the required properties and the chosen material, carried through the address
+// as one parameter (b = base64url JSON) along the alloy pages, so that a copied link restores it. No brief, no parameter.
+export function encodeBrief(o) {
+  try { return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') } catch { return '' }
+}
+export function decodeBrief(t) {
+  if (!t) return null
+  try { const o = JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g, '+').replace(/_/g, '/'))))); return o && typeof o === 'object' && !Array.isArray(o) ? o : null } catch { return null }
+}
+const withBrief = (h, b) => (b ? `${h}${h.includes('?') ? '&' : '?'}b=${b}` : h)
+// `b`: encoded brief to append (the caller passes the active one, so every route keeps it)
+export function toHash(tab, extra, b) {
+  if (tab === 'pair') return withBrief(`#/pair/${encodeURIComponent(extra)}`, b)
+  if (tab === 'compare') return withBrief(`#/compare/${extra.map(encodeURIComponent).join(',')}`, b)
+  if (tab === 'search') return extra ? withBrief(`#/search?q=${encodeURIComponent(extra)}`, b) : b ? `#/search?b=${b}` : '#/'
+  if (tab === 'design' && typeof extra === 'string' && extra) return withBrief(`#/design?f=${encodeURIComponent(extra)}`, b)
   // any other page: a plain object becomes the query string (#/table?a=Ti&b=Al, #/map?x=D2&y=D7, #/maps?s=Co-Cr-Ni)
   if (extra && typeof extra === 'object' && !Array.isArray(extra)) {
-    const q = Object.entries(extra).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
-    return q ? `#/${tab}?${q}` : `#/${tab}`
+    const q = Object.entries(extra).filter(([k, v]) => k !== 'b' && v != null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
+    return withBrief(q ? `#/${tab}?${q}` : `#/${tab}`, b)
   }
-  return `#/${tab}`
+  return withBrief(`#/${tab}`, b)
 }
 
 export function AppProvider({ children }) {
@@ -48,13 +59,26 @@ export function AppProvider({ children }) {
     const on = () => setRoute(parseHash(window.location.hash))
     window.addEventListener('hashchange', on); return () => window.removeEventListener('hashchange', on)
   }, [])
-  const navigate = useCallback((tab, extra, replace = false) => {
-    const h = toHash(tab, extra)
+  // the active brief travels with every navigation; pass `brief` (an object to start or replace it, null to drop it) to change it
+  const navigate = useCallback((tab, extra, replace = false, brief) => {
+    const b = brief === undefined ? parseHash(window.location.hash).params.b : brief ? encodeBrief(brief) : ''
+    const h = toHash(tab, extra, b)
     if (window.location.hash === h) return
     if (replace) { history.replaceState(null, '', h); setRoute(parseHash(h)); return }
     window.location.hash = h
   }, [])
   const openPair = useCallback(key => navigate('pair', key), [navigate])
+  const brief = useMemo(() => decodeBrief(route.params.b), [route.params.b])
+  // rewrite the brief of the current view in place (no history entry): an object replaces it, null removes it
+  const setBrief = useCallback(o => {
+    const cur = window.location.hash, [path, query = ''] = cur.replace(/^#/, '').split('?')
+    const p = new URLSearchParams(query); p.delete('b')
+    const rest = [...p.entries()].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
+    let h = `#${path || '/'}${rest ? `?${rest}` : ''}`
+    if (o) h = withBrief(h, encodeBrief(o))
+    if (h === cur) return
+    history.replaceState(null, '', h); setRoute(parseHash(h))
+  }, [])
   const back = useCallback(() => { if (history.length > 1) history.back(); else navigate('search') }, [navigate])
 
   // core data
@@ -103,10 +127,10 @@ export function AppProvider({ children }) {
 
   const value = useMemo(() => ({
     theme, setTheme, toggleTheme: () => setTheme(t => t === 'light' ? 'dark' : 'light'),
-    route, navigate, openPair, back,
+    route, navigate, openPair, back, brief, setBrief,
     ...(core || {}), ready: !!core, error: err, pairIndex,
     useLazy, useLazyIf, pinned, togglePin, unpin, clearPins,
-  }), [theme, route, navigate, openPair, back, core, err, pairIndex, lazy, pinned, togglePin, unpin, clearPins])
+  }), [theme, route, navigate, openPair, back, brief, setBrief, core, err, pairIndex, lazy, pinned, togglePin, unpin, clearPins])
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>
 }
 

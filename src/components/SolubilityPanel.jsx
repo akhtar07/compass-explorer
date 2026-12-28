@@ -4,15 +4,28 @@ import { Chart as ChartJS, LinearScale, PointElement, LineElement, Tooltip, Lege
 import { Droplets } from 'lucide-react'
 import { useApp, useChartTheme } from '../lib/app'
 import { useExpt, hbSol, hbRef } from './ExptPanel'
+import { Ev } from './Evidence'
+import { KIND, headline } from '../lib/windows'
 ChartJS.register(LinearScale, PointElement, LineElement, Tooltip, Legend)
 
 // Terminal solid solubility (solvus / solidus side of each terminal phase) read from the same pycalphad grid as
 // the label, plus the classical rules next to it. Data: solubility.json (build_solubility.py, verify_solubility.py).
 export const useSolubility = () => useApp().useLazy('solubility')
+export const useWindows = () => useApp().useLazy('windows')
 export const pct = v => (v == null ? '–' : v * 100 < 0.001 ? '<0.001' : v * 100 >= 10 ? (v * 100).toFixed(1) : v * 100 >= 0.1 ? (v * 100).toFixed(2) : (v * 100).toPrecision(2))
 
+// what bounds the solid solution of a side, per kind of boundary (windows.json): never one bare "maximum solubility"
+function extent(w, conv, u) {
+  if (!w) return '…'
+  const h = headline(w)
+  if (!h || (!h.cont && !h.best)) return 'no solid terminal phase'
+  const parts = (h.cont || []).map(p => `continuous in ${p.ph}, ${conv(p.cont[0]).toFixed(0)} to ${conv(p.cont[1]).toFixed(0)} ${u}`)
+  if (h.at) for (const k of 'vtglu') if (h.at.max?.[k]) parts.push(`${h.at.ph} ${KIND[k].label}: up to ${pct(h.at.max[k][0])} at.% at ${conv(h.at.max[k][1]).toFixed(0)} ${u}`)
+  return parts.join('; ')
+}
+
 export default function SolubilityPanel({ pair }) {
-  const sol = useSolubility()
+  const sol = useSolubility(), win = useWindows()
   const { theme } = useApp()
   const ct = useChartTheme()
   const [unit, setUnit] = useState('C')
@@ -46,8 +59,7 @@ export default function SolubilityPanel({ pair }) {
   }
   const inDG = s.dr_A != null && s.dX != null ? (Math.max(s.dr_A, s.dr_B) <= 15 && s.dX <= 0.4) : null
   const rows = [
-    ['Max. solubility of ' + B + ' in ' + A, s.maxA ? `${pct(s.maxA[0])} at.% at ${conv(s.maxA[1]).toFixed(0)} ${unit === 'C' ? '°C' : 'K'}` : 'no single-phase terminal solid'],
-    ['Max. solubility of ' + A + ' in ' + B, s.maxB ? `${pct(s.maxB[0])} at.% at ${conv(s.maxB[1]).toFixed(0)} ${unit === 'C' ? '°C' : 'K'}` : 'no single-phase terminal solid'],
+    ...[['A', A, B], ['B', B, A]].map(([sd, base, x]) => [`${x} in ${base}: single-phase range`, extent(win?.sys?.[pair.pair]?.[sd], conv, unit === 'C' ? '°C' : 'K')]),
     ['Melting onset at the ' + A + ' / ' + B + ' end', `${conv(s.TmA).toFixed(0)} / ${conv(s.TmB).toFixed(0)} ${unit === 'C' ? '°C' : 'K'}`],
     ['Continuous solid solution', s.iso ? 'yes, at some temperature' : 'no'],
     ['Intermediate phases (database names)', s.inter.length ? s.inter.join(', ') : 'none'],
@@ -65,13 +77,14 @@ export default function SolubilityPanel({ pair }) {
       <div className="flex items-center gap-2">
         <Droplets size={14} className="text-[var(--accent)]" />
         <div className="text-sm font-semibold">Terminal solid solubility</div>
+        <Ev k="assessed" note={`Equilibrium grid of ${pair.tdb || 'the assessment'}.`} />
         <div className="seg ml-auto text-[11px]"><button className={unit === 'C' ? 'on' : ''} onClick={() => setUnit('C')}>°C</button><button className={unit === 'K' ? 'on' : ''} onClick={() => setUnit('K')}>K</button></div>
       </div>
       <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
         <div style={{ height: 280 }}><Scatter key={theme} data={data} options={options} /></div>
         <div className="flex flex-col gap-3 text-[12px]">
           <table className="w-full"><tbody>
-            {rows.map(([k, v]) => <tr key={k} className="border-t border-[var(--border)]"><td className="py-1 pr-2 text-[var(--dim)]">{k}</td><td className="py-1 mono text-right">{v}</td></tr>)}
+            {rows.map(([k, v]) => <tr key={k} className="border-t border-[var(--border)] align-top"><td className="py-1 pr-2 text-[var(--dim)]">{k}</td><td className="py-1 mono text-right">{v}</td></tr>)}
           </tbody></table>
           {hb && <div>
             <div className="text-[11px] font-semibold mb-1">Literature compilation (Goodall 2019, CC BY 4.0)</div>
@@ -94,7 +107,7 @@ export default function SolubilityPanel({ pair }) {
         </div>
       </div>
       <div className="text-[11px] text-[var(--dim)] leading-relaxed">
-        Curves: the composition of each terminal solid phase at the end of its single-phase field (the tie-line end), from the pycalphad equilibrium grid of the assessment ({pair.tdb || 'database'}); this is the solvus below the eutectic/peritectic and the solidus side above it. Missing where that terminal phase is not a single solid phase. Radii: pymatgen metallic radii; ΔX: Pauling; Miedema: the paper's implementation. Filled dot = rule satisfied, open = not.
+        Curves: the composition of each terminal solid phase at the end of its single-phase field (the tie-line end), from the pycalphad equilibrium grid of the assessment ({pair.tdb || 'database'}); each point is a solvus, a transus, a miscibility-gap edge or a solidus point, and the curve is empty where the solid solution is continuous or the end is molten: the table names which, for the phase each metal has at half its melting point, and the window card below draws every kind separately. Radii: pymatgen metallic radii; ΔX: Pauling; Miedema: the paper's implementation. Filled dot = rule satisfied, open = not.
       </div>
     </div>
   )

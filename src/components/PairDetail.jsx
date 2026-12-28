@@ -12,6 +12,8 @@ import { useApp, useChartTheme, usePredictions, useAttribution } from '../lib/ap
 import { nearestSystems } from '../lib/metrics'
 import PhaseDiagram from './PhaseDiagram'
 import SolubilityPanel from './SolubilityPanel'
+import WindowCard from './WindowCard'
+import { Ev, PredSet } from './Evidence'
 import ExptPanel from './ExptPanel'
 ChartJS.register(RadialLinearScale, PointElement, LineElement, Filler, Tooltip, Legend)
 
@@ -166,6 +168,7 @@ export default function PairDetail({ pair, allPairs, dft }) {
             <>
               <Block title="Out-of-fold prediction · XGBoost on MAGPIE + hull (leave-one-element-out, p ≥ 0.5)">
                 {pair.pred.length ? pair.pred.map(c => <Chip key={c} c={c} />) : <span className="text-[var(--dim)] text-sm">none above threshold</span>}
+                <PredSet set={pair.conformal} oof note="The α switch below shows the set at other levels." />
                 {sameSet(pair.pred, pair.truth)
                   ? <span className="badge" style={{ background: alpha('#22c55e', 0.15), color: '#22c55e' }}><CheckCircle2 size={11} /> exact match</span>
                   : <span className="badge" style={{ background: alpha('#f59e0b', 0.15), color: '#f59e0b' }}><XCircle size={11} /> differs from label</span>}
@@ -243,6 +246,7 @@ export default function PairDetail({ pair, allPairs, dft }) {
       {learn && <ProvenancePanel pair={pair} />}
 
       <SolubilityPanel pair={pair} />
+      <WindowCard pair={pair} />
       <ExptPanel pair={pair} />
       {d && <DftPanel pair={pair} d={d} />}
     </div>
