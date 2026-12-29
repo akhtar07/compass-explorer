@@ -100,7 +100,8 @@ export function PartCostStat({ id, mass }) {
 // Component designer: cost of the sized component (USD from the cost property laid over the record)
 export function SizedCostStat({ usd }) {
   const cost = useCost()
-  if (!cost || usd == null) return null
+  if (!cost) return null
+  if (usd == null) return <div className="stat" data-testid="sized-cost" data-cost="none"><div className="v !text-[17px] text-[var(--dim)]">no estimate</div><div className="k">Material cost: this record has no composition to price (only pure elements and titanium alloys carry a raw-material estimate)</div></div>
   return <div className="stat" data-testid="sized-cost"><div className="v mono !text-[17px] flex flex-wrap items-center gap-x-1.5">{fmtUSD(usd)} · {fmtINR(usd * cost.meta.fx.mean)} <Ev k="estimate" note={`Mass times the raw-material estimate. ${cost.meta.label}.`} /></div><div className="k">Rough material cost (mass × raw-material estimate; element prices only)</div></div>
 }
 // under a chart or ranking that uses the cost axis: what it is, who has one, the dated note

@@ -38,6 +38,21 @@ COMPOUND = {'Li': ('Li2CO3', 'carbonate'), 'Mn': ('Mn', 'manganese content'), 'T
             'Ce': ('CeO2', 'oxide'), 'Pr': ('Pr6O11', 'oxide'), 'Tb': ('Tb4O7', 'oxide')}
 SESQUI = ['La', 'Nd', 'Sm', 'Eu', 'Gd', 'Dy', 'Ho', 'Er', 'Yb', 'Lu']
 for s in SESQUI: COMPOUND[s] = (s + '2O3', 'oxide')
+# which price series of which chapter stands for an element: stated again here. Exactly one Price series of the chapter may
+# contain the phrase (in "commodity | description"), and it must be the served record.
+PICK = {'Al': ('ALUMINUM', 'ingot'), 'Sb': ('ANTIMONY', 'metal'), 'As': ('ARSENIC', 'metal'), 'Be': ('BERYLLIUM', 'master alloy'), 'Bi': ('BISMUTH', 'Price, average'),
+        'Cd': ('CADMIUM', 'metal'), 'Cs': ('CESIUM', '99.8% (metal basis) cesium'), 'Cr': ('CHROMIUM', 'Chromium metal'), 'Co': ('COBALT', 'U.S. spot'), 'Cu': ('COPPER', 'U.S. producer'),
+        'Ga': ('GALLIUM', 'unit value of imports'), 'Ge': ('GERMANIUM', 'Germanium metal'), 'Au': ('GOLD', 'troy ounce'), 'In': ('INDIUM', 'U.S. warehouse'),
+        'Fe': ('IRON AND STEEL SCRAP', 'heavy melting'), 'Pb': ('LEAD', 'North American'), 'Li': ('LITHIUM', 'lithium carbonate'), 'Mg': ('MAGNESIUM METAL', 'U.S. spot'),
+        'Mn': ('MANGANESE', 'metric ton unit'), 'Hg': ('MERCURY', 'unit value of imports'), 'Mo': ('MOLYBDENUM', 'Price, average'), 'Ni': ('NICKEL', 'Dollars per metric ton'),
+        'Nb': ('NIOBIUM (COLUMBIUM)', 'ferroniobium'), 'Re': ('RHENIUM', 'Metal, 99'), 'Rb': ('RUBIDIUM', '99.75% (metal basis) rubidium'), 'Sc': ('SCANDIUM', 'Scandium metal'),
+        'Se': ('SELENIUM', ': United States'), 'Si': ('SILICON', ': Silicon metal'), 'Ag': ('SILVER', 'bullion'), 'S': ('SULFUR', 'elemental sulfur'), 'I': ('IODINE', 'crude iodine'),
+        'Ta': ('TANTALUM', 'Ta2O5'), 'Te': ('TELLURIUM', ': United States'), 'Tl': ('THALLIUM', 'metal'), 'Sn': ('TIN', 'New York dealer'),
+        'Ti': ('TITANIUM AND TITANIUM DIOXIDE', 'Titanium sponge metal'), 'W': ('TUNGSTEN', 'tungsten trioxide'), 'V': ('VANADIUM', 'vanadium pentoxide'), 'Y': ('YTTRIUM', 'Yttrium metal'),
+        'Zn': ('ZINC', 'North American'), 'Zr': ('ZIRCONIUM AND HAFNIUM', 'Zirconium, sponge'), 'Hf': ('ZIRCONIUM AND HAFNIUM', 'Hafnium, unwrought')}
+for s, nm in (('Pd', 'Palladium'), ('Pt', 'Platinum'), ('Ir', 'Iridium'), ('Rh', 'Rhodium'), ('Ru', 'Ruthenium')): PICK[s] = ('PLATINUM-GROUP METALS', ': ' + nm)
+for s, nm in (('La', 'Lanthanum'), ('Ce', 'Cerium'), ('Pr', 'Praseodymium'), ('Nd', 'Neodymium'), ('Sm', 'Samarium'), ('Eu', 'Europium'), ('Gd', 'Gadolinium')): PICK[s] = ('RARE EARTHS', f': {nm} oxide')
+for s, nm in (('Tb', 'Terbium'), ('Dy', 'Dysprosium'), ('Ho', 'Holmium'), ('Er', 'Erbium'), ('Yb', 'Ytterbium'), ('Lu', 'Lutetium')): PICK[s] = ('RARE EARTHS (Heavy)', f': {nm} oxide')
 
 EL = json.load(open(DATA / 'elements.json'))
 ENG = json.load(open(DATA / 'engmat.json'))
@@ -149,6 +164,10 @@ def run_all(J, js=True):
         name = US_NAME.get(EL[s]['name'], EL[s]['name']).lower()
         text = ' '.join((r[cCH], r[cCO], r[cDE])).lower()
         chk(any(w in text for w in [name] + ALIAS.get(s, [])), f'{s}: the record does not name {name}')
+        if s not in PICK: bad.append(f'{s}: the verifier has no series stated for this element')
+        else:
+            hit = [k for k in SER if k[0] == PICK[s][0] and PICK[s][1] in f'{k[1]} | {k[2]}']
+            chk(len(hit) == 1 and hit[0] == (r[cCH], r[cCO], r[cDE], r[cUN]), f'{s}: the served record is not the series the verifier picks ({PICK[s][1]!r}: {len(hit)} match)')
         # year rule: the latest year of the series that has a plain number
         ser = SER[(r[cCH], r[cCO], r[cDE], r[cUN])]
         yrs = {int(x[cYR]): number(x[cVA]) for _, x in ser if x[cYR].isdigit()}
@@ -327,6 +346,24 @@ if __name__ == '__main__':
             ('material removed', lambda M: M['materials'].pop('tilit:3')),
             ('est_els dropped', lambda M: next(d for d in M['materials'].values() if d.get('est_els')).pop('est_els')),
         ]
+        def wrong_row(s, phrase):
+            # a consistent wrong choice: another price series of the same chapter, with every value and every material recomputed from it
+            def f(M):
+                e = M['elements'][s]; ch = e['row']['chapter']
+                k = [k for k in SER if k[0] == ch and phrase in f'{k[1]} | {k[2]}']; assert len(k) == 1, (s, phrase, len(k))
+                i, r = max(((i, r) for i, r in SER[k[0]] if number(r[cVA]) is not None), key=lambda t: int(t[1][cYR]))
+                g, cur = grams_per_unit(r[cUN], r[cDE]); p = number(r[cVA]) * cur / (g / 1000.0); rate = M['meta']['fx']['mean']
+                e['row'] = dict(n=i, chapter=r[cCH], commodity=r[cCO], detail=r[cDE], unit=r[cUN], value=r[cVA], notes=r[cNO])
+                e.update(year=int(r[cYR]), usgs_estimated=r[cNO].lstrip().startswith('Estimated'), kg_per_unit=g / 1000.0, unit_used=r[cUN].strip(), usd_kg_raw=round(p, 6), usd_kg=sig2(p), inr_kg=sig2(p * rate))
+                for m in ENG['materials']:
+                    d = M['materials'].get(m['id'])
+                    if d and s in m.get('comp', {}):
+                        raw = sum(w * M['elements'][x]['usd_kg_raw'] for x, w in m['comp'].items() if x in M['elements'])
+                        d.update(usd_kg_raw=round(raw, 6), usd_kg=sig2(raw), inr_kg=sig2(raw * rate))
+            return f
+        MUT += [('Ti consistently built from the TiO2 pigment row', wrong_row('Ti', 'TiO2 pigment')), ('Zr consistently built from the imported zircon row', wrong_row('Zr', 'Imported')),
+                ('Y consistently built from the Y2O3 row', wrong_row('Y', 'Y2O3')), ('Re consistently built from the ammonium perrhenate row', wrong_row('Re', 'Ammonium perrhenate')),
+                ('Mg consistently built from the European series', wrong_row('Mg', 'European free market')), ('Cu consistently built from the LME series', wrong_row('Cu', 'London Metal Exchange'))]
         res, miss = [], []
         for name, f in MUT:
             Mx = copy.deepcopy(SERVED); f(Mx); k = len(run_all(Mx, js=False)[0]); res.append(k > 0)
