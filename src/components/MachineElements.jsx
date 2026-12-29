@@ -249,6 +249,23 @@ function evaluate(el, inp, m, MD) {
   return { m, v, mat, fat, nS, nF, status, why, gov: isFinite(gov) ? gov : null }
 }
 const ORDER = { pass: 0, partial: 1, static: 2, fail: 3, na: 4 }
+// The need of a design brief, evaluated exactly as this page evaluates it (the defaults of the element merged with the
+// inputs the brief carries): the inputs as shown, every material record with its status, and the count per family of
+// section 7. Used by the design thread (steps 1 and 2), so the numbers there are the numbers of this page.
+export function needOf(brief, data, MD) {
+  const el = ELM[brief?.el]
+  if (!el || !data || !MD) return null
+  const mode = el.modes[brief.mode] ? brief.mode : Object.keys(el.modes)[0]
+  const d = defaults(el), raw = { ...d, ...Object.fromEntries(Object.entries(brief.in && typeof brief.in === 'object' ? brief.in : {}).filter(([k]) => k in d)) }
+  const inp = { ...toSI(el, raw), mode }
+  const inputs = el.inputs.filter(i => shown(i, raw, mode)).map(i => ({ k: i[0], label: i[1], unit: i[2], v: i[5]?.sel ? i[5].sel.find(o => o[0] === raw[i[0]])?.[1] ?? raw[i[0]] : raw[i[0]], changed: raw[i[0]] !== d[i[0]], group: i[5]?.g || (i[5]?.fat ? 'Fatigue factors' : 'Target') }))
+  let rows = []
+  try { rows = el.noMat ? [] : data.materials.map(m => evaluate(el, inp, m, MD)) } catch { rows = [] }
+  const fatigueMode = mode !== 'static' && !el.noFat && !el.noMat
+  const byFam = FAMILIES.map(f => { const rs = rows.filter(r => r.m.family === f.id); return { f, n: rs.length, pass: rs.filter(r => r.status === 'pass').length, stat: rs.filter(r => r.status === 'static' || r.status === 'partial').length } }).filter(x => x.n)
+  return { id: el.id, label: el.label, modeLabel: el.modes[mode], inputs, fatigueMode, FS: inp.FS, rows, byFam, sel: rows.find(r => r.m.id === brief.m) || null, nPass: rows.filter(r => r.status === 'pass').length }
+}
+export const STATUS_LABEL = { pass: 'pass', partial: 'elastic only', static: 'static only', fail: 'fail', na: 'not assessable' }
 const STATUS = { pass: ['pass', '#10b981', Check], partial: ['elastic only', '#f59e0b', Minus], static: ['static only', '#f59e0b', Minus], fail: ['fail', '#ef4444', X], na: ['not assessable', '#94a3b8', Minus] }
 function Verdict({ s, title }) {
   const [label, col, I] = STATUS[s]
@@ -567,7 +584,7 @@ export default function MachineElements() {
           <div className="text-[11px] text-[var(--dim)]">7 · Families that pass, and the base metal to alloy</div>
           <div className="overflow-x-auto" role="region" aria-label="Pass counts by family" tabIndex={0}>
             <table className="w-full text-[12px]"><thead className="text-[var(--dim)]"><tr><th className="text-left font-normal py-1">family</th><th className="text-right font-normal">pass</th>{fatigueMode && <th className="text-right font-normal pl-2">static only</th>}<th className="text-right font-normal pl-2">records</th><th className="text-left font-normal pl-3">base metal</th></tr></thead>
-              <tbody>{byFam.map(({ f, n, pass, stat }) => <tr key={f.id} className="border-t border-[var(--border)]"><td className="py-1 pr-2 whitespace-nowrap"><span className="inline-flex items-center gap-1.5"><FamDot id={f.id} />{f.label}</span></td><td className="text-right mono">{pass}</td>{fatigueMode && <td className="text-right mono pl-2">{stat}</td>}<td className="text-right mono pl-2">{n}</td>
+              <tbody>{byFam.map(({ f, n, pass, stat }) => <tr key={f.id} className="border-t border-[var(--border)]" data-fam={f.id} data-pass={pass}><td className="py-1 pr-2 whitespace-nowrap"><span className="inline-flex items-center gap-1.5"><FamDot id={f.id} />{f.label}</span></td><td className="text-right mono">{pass}</td>{fatigueMode && <td className="text-right mono pl-2">{stat}</td>}<td className="text-right mono pl-2">{n}</td>
                 <td className="pl-3">{BASE_OF[f.id] ? <button className="pill hover:border-[var(--border-strong)]" aria-pressed={base === BASE_OF[f.id]} style={base === BASE_OF[f.id] ? { borderColor: 'var(--accent)', color: 'var(--accent)' } : undefined} onClick={() => { setBaseOnly(BASE_OF[f.id]); document.getElementById('alloy-base')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>alloy {BASE_OF[f.id]} <ArrowRight size={11} /></button> : <span className="text-[var(--dim)] text-[11px]">–</span>}</td></tr>)}</tbody></table>
           </div>
         </div>
@@ -688,10 +705,11 @@ function AlloyBase({ base, setBase, sel, data, MD, mkBrief, own }) {
   const els = Object.keys(A.elements)
   const matEls = (sel.m.principal || []).filter(e => e !== base && els.includes(e))
   const [pick, setPick] = useState([])
+  const [pickFor, setPickFor] = useState(null)   // the base the ticks were chosen for: after a change of base the old ticks are not written to the brief
   const first = useRef(true)   // on arrival with a brief for this base, its ticked elements are restored once
   const [inited, setInited] = useState(false)
   const touched = useRef(false)   // the user changed the base or the ticks on this page
-  useEffect(() => { const fromBrief = first.current && brief?.base === base && Array.isArray(brief.sol) && brief.sol.length ? brief.sol.filter(e => els.includes(e)).slice(0, 5) : null; first.current = false; setPick(fromBrief?.length ? fromBrief : BASE_OF[sel.m.family] === base && matEls.length ? matEls.slice(0, 3) : els.filter(e => pairIndex[`${base}-${e}`]).slice(0, 2)); setInited(true) }, [base, sel.m.id])   // eslint-disable-line
+  useEffect(() => { const fromBrief = first.current && brief?.base === base && Array.isArray(brief.sol) && brief.sol.length ? brief.sol.filter(e => els.includes(e)).slice(0, 5) : null; first.current = false; setPick(fromBrief?.length ? fromBrief : BASE_OF[sel.m.family] === base && matEls.length ? matEls.slice(0, 3) : els.filter(e => pairIndex[`${base}-${e}`]).slice(0, 2)); setPickFor(base); setInited(true) }, [base, sel.m.id])   // eslint-disable-line
   // The design brief that travels with the links below. This page owns the need (part, loads, requirement, material) and
   // merges it into the active brief; every other field (service conditions, windows, a base or solutes chosen in the design
   // thread that this page does not list) is kept. Base and solutes are rewritten only once they are changed here.
@@ -699,6 +717,7 @@ function AlloyBase({ base, setBase, sel, data, MD, mkBrief, own }) {
     // a need written by the Component designer is not replaced by this page's part until something is changed here
     const cur = brief || {}, need = own() ? mkBrief({}) : {}
     if (!own() && !touched.current) return cur
+    if (pickFor !== base) return cur   // the ticks still belong to the previous base: wait for the defaults of this one
     if (cur.base && cur.base !== base && !touched.current) return { ...cur, ...need }
     const extras = cur.base === base && Array.isArray(cur.sol) ? cur.sol.filter(e => !els.includes(e)) : []
     const sol = [...pick.filter(e => pairIndex[`${base}-${e}`]), ...extras]

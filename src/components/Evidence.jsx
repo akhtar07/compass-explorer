@@ -1,8 +1,8 @@
 import React from 'react'
-import { BookCheck, Microscope, Compass, Ruler, Pencil, Calculator } from 'lucide-react'
+import { BookCheck, Microscope, Compass, Ruler, Pencil, Calculator, CircleOff } from 'lucide-react'
 import { CLASSES, CLASS_COLOR, CLASS_LABEL } from '../lib/util'
 
-// One evidence-grade badge for the whole site: the same six words, each with its own icon, colour and border style,
+// One evidence-grade badge for the whole site: the same seven words, each with its own icon, colour and border style,
 // so the grade is never carried by colour alone. Numbers quoted in a tooltip are passed in by the caller from the
 // served JSON (hit rates, macro-F1, tier accuracy); none is typed here.
 export const EVIDENCE = {
@@ -12,6 +12,7 @@ export const EVIDENCE = {
   rule: { label: 'Rule', icon: Ruler, color: '#f59e0b', border: 'dotted', text: 'An empirical rule from the literature, shown with its measured hit rate where one is served.' },
   sketch: { label: 'Sketch', icon: Pencil, color: '#ec4899', border: 'dashed', text: 'Extrapolated from the binary assessments only: no ternary interaction, no ternary compound.' },
   estimate: { label: 'Estimate', icon: Calculator, color: '#ef4444', border: 'dotted', text: 'Computed here from other served values (for example a rule of mixtures); not a measurement.' },
+  na: { label: 'Not assessed', icon: CircleOff, color: '#64748b', border: 'dashed', text: 'Recorded so that it is not forgotten, or outside the data: nothing on this site is computed from it, and it carries no pass or fail.' },
 }
 
 export function Ev({ k, note, children, className = '' }) {
@@ -26,7 +27,7 @@ export function Ev({ k, note, children, className = '' }) {
   )
 }
 
-// the six grades in one line (legend)
+// the grades in one line (legend)
 export function EvidenceLegend({ className = '' }) {
   return (
     <div className={`flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--dim)] ${className}`} data-testid="evidence-legend">

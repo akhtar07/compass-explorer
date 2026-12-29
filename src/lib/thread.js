@@ -4,6 +4,7 @@
 // this file through scripts/thread_harness.mjs and compares every item and number on constructed and seeded random briefs.
 import { sideView, limitAt, runAt, intervals, age, conditions, SK } from './windows.js'
 import { FAMILIES } from './design.js'
+import { fzSide, freezeAt, scheil, rankAt } from './freezing.js'
 
 export const STEPS = [
   { id: 'need', label: 'Need', q: 'What must the part do?' },
@@ -22,12 +23,12 @@ const K0 = 273.15
 export const ALT = { thr1: 'solubility threshold of 1 at.%', thr5: 'threshold of 5 at.%', thr10: 'threshold of 10 at.%', halfTm: 'reference temperature T_m/2' }
 
 // bundle of the served files, the same in the browser and in the test harness
-export function makeData({ pairs, unassessed, solubility, windows, elements, alloyrecs, mpea, engmat, machine, mcvalid, multi }) {
+export function makeData({ pairs, unassessed, solubility, windows, elements, alloyrecs, mpea, engmat, machine, mcvalid, multi, freezing }) {
   const pairIndex = {}
   ;(pairs || []).forEach(p => { pairIndex[p.pair] = p })
   const materials = {}
   ;(engmat?.materials || []).forEach(m => { materials[m.id] = m })
-  return { pairIndex, un: unassessed, sol: solubility, win: windows, elements, recs: alloyrecs, mpea, materials, basis: engmat?.meta?.basis || {}, engmeta: engmat?.meta || {}, machine, mcvalid, multi,
+  return { pairIndex, un: unassessed, sol: solubility, win: windows, elements, recs: alloyrecs, mpea, materials, basis: engmat?.meta?.basis || {}, engmeta: engmat?.meta || {}, machine, mcvalid, multi, fz: freezing,
     brittle: FAMILIES.filter(f => f.brittle).map(f => f.id) }
 }
 
@@ -88,6 +89,37 @@ export function compOf(D, brief) {
   if (!(sum < 1)) return null
   return { [base]: 1 - sum, ...c }
 }
+// Solidus of the thread's alloy for the service-temperature screen: the lowest binary solidus among the solutes whose
+// window composition is set in the brief (each solute alone in its binary with the base; where the solidus is the
+// invariant that ends the branch, the lower end of its bracket). read / unread: solutes with and without a reading.
+export function solidusOf(D, brief) {
+  const base = brief?.base, out = { Ts: null, by: null, c: null, bracket: null, read: [], unread: [] }
+  if (!base || !D.fz) return out
+  for (const s of (brief.sol || []).filter(x => x !== base)) {
+    const w = brief.win?.[s]
+    if (!w || !D.pairIndex[pk(base, s)]) continue
+    const e = freezeAt(fzSide(D.fz, pk(base, s), base), w[0])
+    const t = e.status === 'ok' ? e.TS[0] : null
+    if (t == null) { out.unread.push(s); continue }
+    out.read.push(s)
+    if (out.Ts == null || t < out.Ts) { out.Ts = t; out.by = s; out.c = w[0]; out.bracket = e.TS[1] > e.TS[0] ? e.TS : null }
+  }
+  return out
+}
+// homologous temperature of the service condition: against that solidus when one is read, else against the melting
+// point of the pure base (elements.json). flag: above the site's own screening line (freezing.json meta.hom_flag).
+export function homOf(D, brief) {
+  const ts = brief?.ts
+  if (ts == null || ts === '' || !isFinite(+ts)) return null
+  const so = solidusOf(D, brief), line = D.fz?.meta?.hom_flag ?? null
+  if (so.Ts != null) { const hom = (+ts + K0) / so.Ts; return { hom, ref: 'solidus', T: so.Ts, so, line, flag: line != null && hom > line } }
+  const Tm = brief.base ? D.elements[brief.base]?.MAGPIE_MeltingT : null
+  return Tm ? { hom: (+ts + K0) / Tm, ref: 'base', T: Tm, so, line, flag: null } : { hom: null, ref: null, T: null, so, line, flag: null }
+}
+// processes in which the liquid freezes in the part itself: the freezing range is listed for them
+export const FREEZE_PROC = ['cast', 'additive']
+export const rangeTxt = r => (r[1] == null ? `at least ${r[0].toFixed(0)}` : r[1] - r[0] < 0.05 ? r[0].toFixed(0) : `${r[0].toFixed(0)} to ${r[1].toFixed(0)}`)
+
 export const formulaOf = c => (c ? Object.entries(c).map(([e, x]) => `${e}${+(x * 100).toFixed(2)}`).join('') : null)
 
 // one binary edge: assessed (CALPHAD label), predicted (conformal set of the head model) or absent
@@ -138,7 +170,7 @@ export function verifyItems(brief, D) {
 
   // ---- need
   const m = b.m ? D.materials[b.m] : null
-  if (!b.part) add('no-need', '', 3, 'estimate', { what: 'No part was sized in this thread', why: 'Without a requirement nothing here says how strong or stiff the alloy must be: the thread then only screens phase behaviour.', check: 'Size the part in Machine elements or the Component designer, or state the required properties yourself.', src: 'this thread', link: ['machine'] })
+  if (!b.part) add('no-need', '', 3, 'na', { what: 'No part was sized in this thread', why: 'Without a requirement nothing here says how strong or stiff the alloy must be: the thread then only screens phase behaviour.', check: 'Size the part in Machine elements or the Component designer, or state the required properties yourself.', src: 'this thread', link: ['machine'] })
   if (m) {
     if (base && BASE_OF[m.family] !== base) add('need-other-family', m.id, 2, 'estimate', { what: `The requirement was computed with ${m.name}, which is not a ${base}-base record`, why: 'Required strength depends on the geometry only, but mass, factor of safety and fatigue strength were those of that material.', check: `Choose a ${base}-base record in Machine elements and read the factors again.`, src: 'engmat.json (scripts/build_engmat.py)', link: ['machine'] })
     const sy = m.props.sy
@@ -148,24 +180,30 @@ export function verifyItems(brief, D) {
       const fk = fatKind(D, m)
       if (fk === 'sn') { const fig = D.machine.by_id[m.id][0]; add('need-fatigue-mean', `${m.id}|${fig}`, 2, 'measured', { what: `Fatigue strength of ${m.name} is a best-fit (mean) S/N curve`, why: 'A mean curve of small axial specimens: half of the specimens failed below it, and it holds only for the stress ratios and lives that were tested.', check: 'S/N tests of the real product form and surface, or a design curve with a stated survival probability.', src: `MIL-HDBK-5J Fig. ${fig}`, link: ['machine'] }) }
       else if (fk === 'steel') add('need-fatigue-estimate', m.id, 1, 'estimate', { what: `No S/N curve is mapped to ${m.name}: its fatigue strength is the steel rule of NASA RP-1123`, why: 'The rule estimates the fatigue limit from the tensile strength; scatter between steels and heat treatments is large.', check: 'An S/N curve of this steel in its heat-treated condition.', src: 'NASA RP-1123 (1984), steel fatigue-limit rule', link: ['machine'] })
-      else add('need-fatigue-none', m.id, 0, 'estimate', { what: `${m.name} was not assessed for fatigue`, why: 'No open S/N curve is mapped to this record and no sourced rule exists for its family, so the cyclic load case was checked statically only.', check: 'S/N data for this alloy and condition; until then the fatigue check is open.', src: 'machine.json (scripts/build_machine.py)', link: ['machine'] })
+      else add('need-fatigue-none', m.id, 0, 'na', { what: `${m.name} was not assessed for fatigue`, why: 'No open S/N curve is mapped to this record and no sourced rule exists for its family, so the cyclic load case was checked statically only.', check: 'S/N data for this alloy and condition; until then the fatigue check is open.', src: 'machine.json (scripts/build_machine.py)', link: ['machine'] })
     }
     const co2 = m.props.co2
     if (co2?.lca === 'supply_mix') add('need-co2-mix', m.id, 3, 'estimate', { what: `CO₂ footprint of ${m.name} is a supply-mix value`, num: { co2: co2.v }, why: 'It includes recycled content of today’s market, so it is not comparable with the primary-production values of other records and is not ranked with them by default.', check: 'A life-cycle inventory for your own supply route.', src: `${co2.src}${co2.loc ? `, ${co2.loc}` : ''}`, link: ['designer'] })
     else if (co2?.basis === 'estimate') add('need-co2-estimate', m.id, 3, 'estimate', { what: `CO₂ footprint of ${m.name} is computed from its elements`, num: { co2: co2.v }, why: `Primary production of the elements, weighted by mass${co2.how ? ` (${co2.how})` : ''}: alloying, melting and forming are not included.`, check: 'A life-cycle inventory of the alloy product.', src: `${co2.src}${co2.loc ? `, ${co2.loc}` : ''}`, link: ['designer'] })
   }
-  // ---- service conditions: recorded, never assessed
-  if (b.ts != null && b.ts !== '' && isFinite(+b.ts)) {
-    const Tm = base ? D.elements[base]?.MAGPIE_MeltingT : null
-    const hom = Tm ? (+b.ts + K0) / Tm : null
-    add('service-temp', base || '', 1, 'estimate', { num: hom == null ? {} : { hom }, what: `Service temperature ${b.ts} °C is recorded, not assessed`, why: `Every strength here is a room-temperature value.${hom != null ? ` ${b.ts} °C is ${hom.toFixed(2)} of the melting point of pure ${base} (${Tm.toFixed(0)} K); creep and softening grow with that ratio, and an alloy melts below its base.` : ''}`, check: 'Elevated-temperature tensile and creep data for the alloy; the solidus of the alloy on its diagram.', src: 'elements.json (melting point)', link: ['thread', { step: 'need' }] })
+  // ---- service conditions: environment and process are recorded, never assessed; the temperature is set against the solidus when one is read
+  const H = homOf(D, b)
+  if (H) {
+    if (H.ref === 'solidus') {
+      const so = H.so, multi = sols.length > 1
+      add('service-temp', base, H.flag ? 0 : 1, multi ? 'sketch' : 'assessed', { num: { hom: H.hom, Ts: H.T, flag: H.flag }, what: `Service temperature ${b.ts} °C is ${H.hom.toFixed(2)} of the solidus read for the alloy${H.flag ? ': above the creep flag of this site' : ''}`,
+        why: `Solidus ${H.T.toFixed(0)} K: ${so.by} at ${pc(so.c)} at.% in its binary with ${base}${so.bracket ? ` (the alloy is fully solid somewhere between ${so.bracket[0].toFixed(0)} and ${so.bracket[1].toFixed(0)} K; the lower value is used)` : ''}${multi ? `, the lowest of the solutes read (${so.read.join(', ')})${so.unread.length ? `; not read for ${so.unread.join(', ')}` : ''}. Each solute is read alone: an alloy of several solutes starts to melt lower` : ''}. Every strength here is a room-temperature value. ${H.flag ? `The ratio is above ${H.line}` : `The ratio is not above ${H.line}`}, the line at which this site flags creep: a screening convention of this site, not a material property. Creep and softening are not computed.`,
+        check: 'Elevated-temperature tensile and creep data for the alloy; DSC for its solidus.', src: 'freezing.json (build_freezing.py); meta.hom_flag', link: ['thread', { step: 'base' }] })
+    } else {
+      add('service-temp', base || '', 1, 'na', { num: H.hom == null ? {} : { hom: H.hom }, what: `Service temperature ${b.ts} °C is recorded, not assessed`, why: `Every strength here is a room-temperature value.${H.hom != null ? ` ${b.ts} °C is ${H.hom.toFixed(2)} of the melting point of pure ${base} (${H.T.toFixed(0)} K); an alloy melts below its base. No solidus of the alloy was read${H.so.unread.length ? ` (${H.so.unread.join(', ')}: the grid does not resolve the liquidus of ${base} there, the first solid is not a solid of ${base}, or the liquid outlasts the branch)` : ': set a window composition in step 4'}.` : ''}`, check: 'Elevated-temperature tensile and creep data for the alloy; the solidus of the alloy on its diagram.', src: 'elements.json (melting point)', link: ['thread', { step: 'need' }] })
+    }
   }
-  if (b.env) add('service-env', '', 1, 'estimate', { what: `Environment “${b.env}” is recorded, not assessed`, why: 'The site holds no corrosion, oxidation or embrittlement data.', check: 'Corrosion or oxidation testing in that environment, or specialist data.', src: 'this thread', link: ['thread', { step: 'need' }] })
-  if (b.proc) add('service-process', '', 2, 'estimate', { what: `Process “${b.proc}” is recorded, not assessed`, why: 'Phase data here are equilibrium: cooling rate, segregation, texture and defects of a process are not in them.', check: 'Microstructure and properties of material made by that process.', src: 'this thread', link: ['thread', { step: 'need' }] })
+  if (b.env) add('service-env', '', 1, 'na', { what: `Environment “${b.env}” is recorded, not assessed`, why: 'The site holds no corrosion, oxidation or embrittlement data.', check: 'Corrosion or oxidation testing in that environment, or specialist data.', src: 'this thread', link: ['thread', { step: 'need' }] })
+  if (b.proc) add('service-process', '', 2, 'na', { what: `Process “${b.proc}” is recorded, not assessed`, why: 'Phase data here are equilibrium: cooling rate, segregation, texture and defects of a process are not in them.', check: 'Microstructure and properties of material made by that process.', src: 'this thread', link: ['thread', { step: 'need' }] })
 
   // ---- base and elements
   if (base === 'Fe') add('base-steel', 'Fe', 1, 'assessed', { what: 'Steels: carbon and nitrogen are not in the binary data', why: 'The strength of a steel comes from carbon; Fe–C is not among the assessed systems, so the Fe–X classes say nothing about hardenability, carbides or tempering.', check: 'A steel thermodynamic database (with C and N) and the heat-treatment data of the grade.', src: 'pairs.json element set', link: ['design', { s: 'Fe', v: 'finder' }] })
-  for (const s of sols) if (!D.elements[s]?.has_data) add('sol-nodata', s, 0, 'estimate', { what: `${s} is outside the element set`, why: 'No binary of it is assessed or predicted here.', check: `The published ${base}–${s} diagram.`, src: 'elements.json', link: ['table'] })
+  for (const s of sols) if (!D.elements[s]?.has_data) add('sol-nodata', s, 0, 'na', { what: `${s} is outside the element set`, why: 'No binary of it is assessed or predicted here.', check: `The published ${base}–${s} diagram.`, src: 'elements.json', link: ['table'] })
   for (const e of edgesOf(D, els.filter(x => D.elements[x]?.has_data))) {
     const link = e.kind === 'assessed' ? ['pair', e.k] : ['design', { v: 'unassessed' }]
     if (e.kind === 'pred') {
@@ -173,7 +211,7 @@ export function verifyItems(brief, D) {
       add(e.undecided ? 'edge-undecided' : 'edge-unassessed', e.k, e.undecided ? 0 : 1, 'predicted', { num: { set: e.set, alpha }, what: e.undecided ? `${e.k} is not assessed and the model cannot decide its class` : `${e.k} is not assessed: its class is a model output`,
         why: `No CALPHAD assessment is served for this pair. The conformal set (α = ${alpha}) of the MAGPIE + hull classifier ${e.undecided ? 'holds no class with certainty' : 'is shown instead of a label'}; out-of-fold macro-F1 of that model on the labelled systems is ${D.un.meta.oof_macro.MAGh}. No composition window can be given.`,
         check: 'Literature search for a published diagram first; then arc-melt, anneal and characterise (XRD, SEM-EDS) at the composition of interest.', src: 'unassessed.json (paper head model)', link })
-    } else if (e.kind === 'none') add('edge-nodata', e.k, 0, 'estimate', { what: `${e.k}: no label and no prediction`, why: 'The pair is in neither the assessed nor the predicted set.', check: 'The published diagram, or an experiment.', src: 'pairs.json, unassessed.json', link: ['table'] })
+    } else if (e.kind === 'none') add('edge-nodata', e.k, 0, 'na', { what: `${e.k}: no label and no prediction`, why: 'The pair is in neither the assessed nor the predicted set.', check: 'The published diagram, or an experiment.', src: 'pairs.json, unassessed.json', link: ['table'] })
     else {
       if (e.alt.length) add('edge-convention', e.k, 2, 'assessed', { num: { alt: e.alt }, what: `${e.k}: the class changes with the labelling convention`, why: `Served label: ${e.p.truth.join(' + ')}. With ${e.alt.map(t => `${ALT[t]}: ${e.p.labels_alt[t].join(' + ') || 'none'}`).join('; ')}. The class near your composition depends on where the threshold is put.`, check: 'Read the solvus on the window card at your composition; measure it (DSC, resistivity) if it decides the design.', src: `pairs.json labels_alt; assessment ${e.p.tdb || ''}${e.p.year ? `, ${e.p.year}` : ''}`, link })
       if (e.differs) add('edge-model-differs', e.k, 2, 'predicted', { what: `${e.k}: the out-of-fold prediction differs from the CALPHAD label`, why: `Label ${e.p.truth.join(' + ')}, prediction ${e.p.pred.join(' + ') || 'none'} (made with this system held out). Either an unusual system or an assessment worth a second look; the label is the reference.`, check: `Read the source of the assessment (${e.p.tdb || 'database'}${e.p.year ? `, ${e.p.year}` : ''}) and a second published diagram.`, src: 'pairs.json (truth, pred)', link })
@@ -198,6 +236,17 @@ export function verifyItems(brief, D) {
     if (w.v.w.phases.some(ph => ph.solo)) add('win-solo', k, 2, 'assessed', { what: `${k}: a terminal-phase name occurs for ${base} in this system only`, why: 'It is probably a degenerate vertex at the pure end, not an allotrope; ranges read for that phase may not be real.', check: 'Compare with the published diagram.', src, link })
     if (w.st.state === 'two phase') add('win-two-phase', k, 1, 'assessed', { num: { f: w.st.f, s: w.st.s }, what: `${k}: two phases at ${at}; equilibrium fraction of ${w.st.partner} ${(w.st.f * 100).toFixed(1)} %`, why: w.st.kind === 't' ? `The fraction is the lever rule at equilibrium, and the boundary is a transus: ${w.st.partner} is another terminal phase of ${base}, a transformation product and not a precipitate. Its morphology depends on the cooling path, which no equilibrium diagram contains.` : 'The fraction is the lever rule at equilibrium. Which precipitate actually forms (often a metastable one), its size and the time it takes are not in any equilibrium diagram, and they decide the hardening.', check: w.st.kind === 't' ? 'Microstructure after the intended heat treatment (phase fractions by XRD or metallography).' : 'Ageing curves (hardness against time) at that temperature, with TEM or XRD of the precipitate.', src, link })
     else if (w.st.state === 'beyond the first two-phase field' || w.st.state === 'beyond the single-phase field') add('win-beyond', k, 1, 'assessed', { num: { c0: w.c0 }, what: `${k}: ${at} lies beyond the first field of the ${base}-rich phase`, why: 'The window card reads only the terminal solid solution and its first partner.', check: 'Read the full phase diagram on the system page for that composition.', src, link })
+  }
+  // ---- freezing range, listed when the stated process freezes the liquid in the part
+  if (base && D.fz && FREEZE_PROC.includes(b.proc)) for (const s of sols) {
+    const k = pk(base, s), w = b.win?.[s]
+    if (!w || !D.pairIndex[k]) continue
+    const side = fzSide(D.fz, k, base), e = freezeAt(side, w[0])
+    if (e.status !== 'ok') continue
+    const sc = scheil(side, w[0]), R = rankAt(D.fz, base, w[0]), pos = R.pos(s)
+    add('freeze-range', k, 2, 'estimate', { num: { eq0: e.eq[0], eq1: e.eq[1], sch0: sc.range[0], sch1: sc.range[1], pos, n: R.n }, what: `${k}: freezing range at ${pc(w[0])} at.% ${s}: ${rangeTxt(e.eq)} K at equilibrium, ${rangeTxt(sc.range)} K by the Scheil estimate`,
+      why: `Process “${b.proc}”: the liquid freezes in the part. Among the ${R.n} partners of ${base} with a liquidus read at the same atomic fraction, this equilibrium range is number ${pos} (1 = widest). A wide range goes with hot tearing and segregation, but the site sets no limit for “wide”: cracking also depends on restraint, grain structure and the process, so this is a prompt, not a prediction. The Scheil estimate (no diffusion in the solid, complete mixing in the liquid) is an upper bound of the range.`,
+      check: 'A hot-tearing or weldability test of the alloy in that process; DSC for liquidus and solidus.', src: 'freezing.json (build_freezing.py); src/lib/freezing.js', link: ['pair', { pair: k, base }] })
   }
   // ---- more than one solute
   if (els.length >= 3) {

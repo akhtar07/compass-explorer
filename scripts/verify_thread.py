@@ -12,6 +12,8 @@ A. Constructed briefs, each built to fire one named trigger (found by searching 
 B. Seeded random briefs: the set of items (id, object), their priority order class, grade and every quoted number must agree.
 C. Condition counts for every base, the allotrope flag for every side, the window state on random settings, and the
    alloy-compare summary of random compositions.
+   Service temperature: the homologous temperature against the lowest binary solidus of the set windows (read from
+   freezing.json by the independent Python of verify_freezing.py), its flag and its grade; the freezing-range item.
 D. Mutation test (--mutate): each listed perturbation of thread.js must make A, B or C fail.
 
 Run: CUDA_VISIBLE_DEVICES="" python scripts/verify_thread.py [--mutate]
@@ -25,6 +27,9 @@ J = lambda n: json.load(open(DATA / f'{n}.json'))
 PAIRS = {p['pair']: p for p in J('pairs')}; UN = J('unassessed'); SOL = J('solubility'); WIN = J('windows'); EL = J('elements')
 RECS = J('alloyrecs'); MPEA = J('mpea'); ENG = J('engmat'); MACH = J('machine'); MCV = J('mcvalid')
 MAT = {m['id']: m for m in ENG['materials']}
+FZ = J('freezing')
+sys.path.insert(0, str(ROOT))
+import verify_freezing as VF   # the independent Python reading of freezing.json (liquidus, solidus, numerical Scheil, rank)
 SOLID = 'vtglu'
 FAM_BASE = {'steel': 'Fe', 'al': 'Al', 'ti': 'Ti', 'ni': 'Ni', 'mg': 'Mg', 'cu': 'Cu'}
 # brittle families: read from the family table of src/lib/design.js (the only place the flag lives)
@@ -167,13 +172,35 @@ def fat_kind(m):
     if m['id'] in MACH['by_id']: return 'sn'
     return 'steel' if m['family'] == 'steel' and m['props'].get('uts') else 'none'
 
+def solidus_of(b):
+    """lowest binary solidus among the solutes with a set window: (Ts, solute, read, unread)"""
+    base = b.get('base'); Ts = by = None; read = []; unread = []
+    for s in ([x for x in b.get('sol') or [] if x != base] if base else []):
+        w = (b.get('win') or {}).get(s); k = key(base, s)
+        if not w or k not in PAIRS: continue
+        e = VF.py_at(VF.side_of(FZ, k, base), w[0]) if k in FZ['sys'] else {'status': 'none'}
+        t = e['TS'][0] if e['status'] == 'ok' else None
+        if t is None: unread.append(s); continue
+        read.append(s)
+        if Ts is None or t < Ts: Ts, by = t, s
+    return Ts, by, read, unread
+def hom_of(b):
+    ts = b.get('ts')
+    if ts is None or ts == '': return None
+    Ts, by, read, unread = solidus_of(b); base = b.get('base'); line = FZ['meta']['hom_flag']
+    if Ts is not None:
+        h = (float(ts) + 273.15) / Ts
+        return dict(hom=h, ref='solidus', T=Ts, flag=h > line, by=by, read=read, unread=unread)
+    Tm = EL.get(base, {}).get('MAGPIE_MeltingT') if base else None
+    return dict(hom=(float(ts) + 273.15) / Tm, ref='base', T=Tm, flag=None, by=None, read=read, unread=unread) if Tm else dict(hom=None, ref=None, T=None, flag=None, by=None, read=read, unread=unread)
+
 def items(b):
     """expected items as {(id, key): (pri, grade, num)}"""
     out = {}
     def add(i, k, pri, grade, num=None): out[(i, k)] = (pri, grade, num or {})
     base = b.get('base'); sols = [s for s in b.get('sol') or [] if s != base]; els = [base] + sols if base else []
     m = MAT.get(b.get('m')) if b.get('m') else None
-    if not b.get('part'): add('no-need', '', 3, 'estimate')
+    if not b.get('part'): add('no-need', '', 3, 'na')
     if m:
         if base and FAM_BASE.get(m['family']) != base: add('need-other-family', m['id'], 2, 'estimate')
         sy = m['props'].get('sy')
@@ -183,22 +210,30 @@ def items(b):
             fk = fat_kind(m)
             if fk == 'sn': add('need-fatigue-mean', f"{m['id']}|{MACH['by_id'][m['id']][0]}", 2, 'measured')
             elif fk == 'steel': add('need-fatigue-estimate', m['id'], 1, 'estimate')
-            else: add('need-fatigue-none', m['id'], 0, 'estimate')
+            else: add('need-fatigue-none', m['id'], 0, 'na')
         co2 = m['props'].get('co2')
         if co2 and co2.get('lca') == 'supply_mix': add('need-co2-mix', m['id'], 3, 'estimate', {'co2': co2['v']})
         elif co2 and co2.get('basis') == 'estimate': add('need-co2-estimate', m['id'], 3, 'estimate', {'co2': co2['v']})
-    ts = b.get('ts')
-    if ts is not None and ts != '':
-        Tm = EL.get(base, {}).get('MAGPIE_MeltingT') if base else None
-        add('service-temp', base or '', 1, 'estimate', {'hom': (float(ts) + 273.15) / Tm} if Tm else {})
-    if b.get('env'): add('service-env', '', 1, 'estimate')
-    if b.get('proc'): add('service-process', '', 2, 'estimate')
+    H = hom_of(b)
+    if H:
+        if H['ref'] == 'solidus': add('service-temp', base, 0 if H['flag'] else 1, 'sketch' if len(sols) > 1 else 'assessed', {'hom': H['hom'], 'Ts': H['T'], 'flag': H['flag']})
+        else: add('service-temp', base or '', 1, 'na', {} if H['hom'] is None else {'hom': H['hom']})
+    if b.get('env'): add('service-env', '', 1, 'na')
+    if b.get('proc'): add('service-process', '', 2, 'na')
+    if base and b.get('proc') in ('cast', 'additive'):
+        for s in sols:
+            k = key(base, s); w = (b.get('win') or {}).get(s)
+            if not w or k not in PAIRS or k not in FZ['sys']: continue
+            br = VF.side_of(FZ, k, base); e = VF.py_at(br, w[0])
+            if e['status'] != 'ok': continue
+            sc = VF.py_scheil(br, w[0]); R = VF.py_rank(FZ, base, w[0])
+            add('freeze-range', k, 2, 'estimate', {'eq0': e['eq'][0], 'eq1': e['eq'][1], 'sch0': sc['range'][0], 'sch1': sc['range'][1], 'pos': next(r[2] for r in R['rows'] if r[0] == s), 'n': R['n']})
     if base == 'Fe': add('base-steel', 'Fe', 1, 'assessed')
     for s in sols:
-        if not EL.get(s, {}).get('has_data'): add('sol-nodata', s, 0, 'estimate')
+        if not EL.get(s, {}).get('has_data'): add('sol-nodata', s, 0, 'na')
     for e in edges([x for x in els if EL.get(x, {}).get('has_data')]):
         if e['kind'] == 'pred': add('edge-undecided' if e['undecided'] else 'edge-unassessed', e['k'], 0 if e['undecided'] else 1, 'predicted', {'set': e['set'], 'alpha': UN['meta']['alpha']})
-        elif e['kind'] == 'none': add('edge-nodata', e['k'], 0, 'estimate')
+        elif e['kind'] == 'none': add('edge-nodata', e['k'], 0, 'na')
         else:
             if e['alt']: add('edge-convention', e['k'], 2, 'assessed', {'alt': e['alt']})
             if e['differs']: add('edge-model-differs', e['k'], 2, 'predicted')
@@ -272,6 +307,11 @@ def build_cases():
     B('steel base', **shaft, mode='static', base='Fe', sol=['Cr'])
     B('element outside the set', **shaft, mode='static', base='Fe', sol=['C'])
     B('service conditions', **shaft, mode='static', base='Ti', sol=['Al'], ts=150, env='salt air', proc='cast')
+    B('freezing range, cast', **shaft, mode='static', base='Al', sol=['Cu', 'Si'], win={'Cu': [0.02, 700], 'Si': [0.05, 700]}, ts=20, proc='cast')
+    B('freezing range, additive, one solute', **shaft, mode='static', base='Cu', sol=['Ni'], win={'Ni': [0.1, 1000]}, ts=150, proc='additive')
+    hot = next(t for t in range(50, 3000, 50) if (hom_of(dict(base='Al', sol=['Cu'], win={'Cu': [0.02, 700]}, ts=t)) or {}).get('flag'))
+    B('service temperature above the creep flag', **shaft, mode='static', base='Al', sol=['Cu'], win={'Cu': [0.02, 700]}, ts=hot)
+    B('service temperature, window not set', **shaft, mode='static', base='Al', sol=['Cu'], ts=hot)
     B('CoCrFeMnNi', part='plate', base='Co', sol=['Cr', 'Fe', 'Mn', 'Ni'], win={s: [0.2, 1200] for s in ('Cr', 'Fe', 'Mn', 'Ni')})
     B('Ti-6Al-4V dilute', **shaft, mode='reversed', m=next(i for i in mids if 'Ti-6Al-4V' in MAT[i]['name']), base='Ti', sol=['Al', 'V'], win={'Al': [0.10, 1000], 'V': [0.036, 1000]})
     for fam, mode in (('steel', 'reversed'), ('al', 'reversed'), ('ceramic', 'static'), ('cu', 'general')):
@@ -303,9 +343,9 @@ def build_cases():
         b = dict(base=base, sol=sol) if base else dict(sol=sol)
         if rnd.random() < 0.7: b.update(part='Shaft', el='shaft', mode=rnd.choice(['static', 'reversed', 'general']))
         if rnd.random() < 0.6: b['m'] = rnd.choice(mids)
-        if rnd.random() < 0.3: b['ts'] = rnd.choice([150, -40, 600, '', '250'])
+        if rnd.random() < 0.45: b['ts'] = rnd.choice([150, -40, 600, '', '250', 20, 900])
         if rnd.random() < 0.2: b['env'] = 'sea water'
-        if rnd.random() < 0.2: b['proc'] = 'wrought'
+        if rnd.random() < 0.35: b['proc'] = rnd.choice(['wrought', 'cast', 'additive', 'powder'])
         if rnd.random() < 0.7: b['win'] = {s: [round(rnd.choice([0.002, 0.01, 0.05, 0.12, 0.3]) * rnd.uniform(0.5, 1.5), 5), round(rnd.uniform(300, 1900), 1)] for s in sol if rnd.random() < 0.8}
         B(f'random {i}', **b)
     return names, briefs, nA
@@ -320,7 +360,7 @@ def run(module=None, verbose=True):
     comps = [{'Ti': 90, 'Al': 6, 'V': 4}, {'Co': 1, 'Cr': 1, 'Fe': 1, 'Mn': 1, 'Ni': 1}, {'Al': 95.5, 'Cu': 4.5}, {'Ni': 60, 'Fe': 40}, {'Fe': 82, 'Cr': 18}]
     for i in range(80):
         es = rnd.sample(SYMS, rnd.choice([2, 2, 3, 3, 4, 5])); comps.append({e: round(rnd.choice([1, 1, 1, 0.3, 0.1, 5, 20]) * rnd.uniform(0.5, 1.5), 3) for e in es})
-    calls = ([dict(fn='verifyItems', args=[b]) for b in briefs] + [dict(fn='compOf', args=[b]) for b in briefs] + [dict(fn='condCounts', args=[s]) for s in SYMS]
+    calls = ([dict(fn='verifyItems', args=[b]) for b in briefs] + [dict(fn='compOf', args=[b]) for b in briefs] + [dict(fn='hom', args=[b]) for b in briefs] + [dict(fn='condCounts', args=[s]) for s in SYMS]
              + [dict(fn='alloFlag', args=[a, b]) for a, b in sides] + [dict(fn='winAt', args=list(w)) for w in wcalls] + [dict(fn='cand', args=[c]) for c in comps])
     res = node(calls, module); it = iter(res)
     stats = dict(briefs=len(briefs), constructed=nA, items=0, item_ids=set(), sides=len(sides), allotrope_sides=0, windows=len(wcalls), compositions=len(comps))
@@ -339,6 +379,10 @@ def run(module=None, verbose=True):
     for name, b in zip(names, briefs):
         r = next(it)
         if not close(r.get('ok'), comp_of(b)): bad.append(f'{name}: composition JS {r.get("ok")} Python {comp_of(b)}')
+    for name, b in zip(names, briefs):
+        r = next(it); e = hom_of(b)
+        if not close(r.get('ok'), e): bad.append(f'{name}: homologous temperature JS {r.get("ok")} Python {e}')
+        stats['hom_solidus'] = stats.get('hom_solidus', 0) + bool(e and e['ref'] == 'solidus'); stats['hom_flag'] = stats.get('hom_flag', 0) + bool(e and e['flag'])
     for s in SYMS:
         r = next(it)
         if r.get('ok') != cond_counts(s): bad.append(f'condCounts {s}: JS {r.get("ok")} Python {cond_counts(s)}')
@@ -363,6 +407,12 @@ def run(module=None, verbose=True):
             'steel base': 'base-steel', 'element outside the set': 'sol-nodata', 'service conditions': 'service-temp', 'empty thread': 'no-need', 'Ti-6Al-4V dilute': 'rules-dilute', 'CoCrFeMnNi': 'rules-mpea'}
     want.update({n: 'win-narrow' for n in names if n.startswith('narrow window')}); want.update({n: 'win-unresolved' for n in names if n.startswith('unres window')}); want.update({n: 'win-unresolved' for n in names if n.startswith('xkind window')}); want.update({n: 'win-solo' for n in names if n.startswith('solo window')})
     want.update({n: 'need-co2-mix' for n in names if n.startswith('supply-mix')}); want.update({n: 'need-fatigue-mean' for n in names if n.startswith('mapped S/N')})
+    want.update({'freezing range, cast': 'freeze-range', 'freezing range, additive, one solute': 'freeze-range'})
+    g = lambda n: {k[0]: v for k, v in items(by[n]).items()}.get('service-temp', (None, None, {}))
+    if g('service temperature above the creep flag')[:2] != (0, 'assessed') or g('service temperature above the creep flag')[2].get('flag') is not True: bad.append('a service temperature above the flag is not listed first as an assessed item')
+    if g('service temperature, window not set')[1] != 'na': bad.append('a service temperature without a window composition is not graded "not assessed"')
+    if g('freezing range, cast')[1] != 'sketch': bad.append('two solutes: the solidus-based service item is not a sketch')
+    if not stats.get('hom_solidus') or not stats.get('hom_flag'): bad.append('no brief exercises the solidus-based homologous temperature or its flag')
     for n, i in want.items():
         if i not in {k[0] for k in items(by[n])}: bad.append(f'constructed brief "{n}" does not fire {i}')
     if 'need-brittle' not in stats['item_ids'] or 'need-fatigue-estimate' not in stats['item_ids'] or 'need-fatigue-none' not in stats['item_ids']: bad.append('a need trigger is never exercised')
@@ -385,7 +435,19 @@ MUTATIONS = [
     ('default temperature', "Math.min(Math.max(v.w.Tref, v.T[0]), v.T[v.T.length - 1])\n  const run", "v.T[0]\n  const run"),
     ('dilute comparison', "c[top] > DL.threshold) add('rules-dilute'", "c[top] >= 0) add('rules-dilute'"),
     ('balance of the base', "{ [base]: 1 - sum, ...c }", "{ [base]: 1, ...c }"),
-    ('homologous temperature', "(+b.ts + K0) / Tm", "+b.ts / Tm"),
+    ('homologous temperature against the solidus', "const hom = (+ts + K0) / so.Ts", "const hom = +ts / so.Ts"),
+    ('homologous temperature against the base', "{ hom: (+ts + K0) / Tm,", "{ hom: +ts / Tm,"),
+    ('creep flag comparison', "flag: line != null && hom > line", "flag: line != null && hom < line"),
+    ('lowest solidus of the solutes', "if (out.Ts == null || t < out.Ts)", "if (out.Ts == null || t > out.Ts)"),
+    ('solidus at the window composition', "const e = freezeAt(fzSide(D.fz, pk(base, s), base), w[0])\n    const t", "const e = freezeAt(fzSide(D.fz, pk(base, s), base), w[0] / 2)\n    const t"),
+    ('solidus needs a set window', "if (!w || !D.pairIndex[pk(base, s)]) continue\n    const e", "if (!D.pairIndex[pk(base, s)]) continue\n    const e"),
+    ('low end of the solidus bracket', "const t = e.status === 'ok' ? e.TS[0] : null", "const t = e.status === 'ok' ? e.TS[1] : null"),
+    ('service item: sketch with several solutes', "H.flag ? 0 : 1, multi ? 'sketch' : 'assessed'", "H.flag ? 0 : 1, 'assessed'"),
+    ('service item: flagged first', "add('service-temp', base, H.flag ? 0 : 1,", "add('service-temp', base, 1,"),
+    ('not assessed grade', "add('service-env', '', 1, 'na'", "add('service-env', '', 1, 'estimate'"),
+    ('freezing item only for processes that freeze in the part', "FREEZE_PROC.includes(b.proc)) for", "b.proc) for"),
+    ('freezing item: Scheil range', "sch0: sc.range[0], sch1: sc.range[1]", "sch0: e.eq[0], sch1: e.eq[1]"),
+    ('freezing item: rank at the window composition', "R = rankAt(D.fz, base, w[0])", "R = rankAt(D.fz, base, D.fz.meta.c_ref)"),
     ('fatigue mapped curve', "if (D.machine?.by_id?.[m.id]) return 'sn'", "if (D.machine?.by_id?.[m.name]) return 'sn'"),
     ('fatigue steel rule', "m.family === 'steel' && m.props.uts ? 'steel' : 'none'", "m.props.uts ? 'steel' : 'none'"),
     ('supply mix', "co2?.lca === 'supply_mix'", "co2?.lca === 'primary'"),
@@ -418,7 +480,7 @@ if __name__ == '__main__':
         src = (LIB / 'thread.js').read_text(); caught = 0; mut = []
         tmp = Path(tempfile.mkdtemp(prefix='thread_mut_'))
         try:
-            for f in ('windows.js', 'design.js'): shutil.copy(LIB / f, tmp / f)
+            for f in ('windows.js', 'design.js', 'freezing.js'): shutil.copy(LIB / f, tmp / f)
             for name, a, b in MUTATIONS:
                 if src.count(a) != 1: print(f'  mutation "{name}": target text found {src.count(a)} times'); mut.append((name, False)); continue
                 (tmp / 'thread.js').write_text(src.replace(a, b))

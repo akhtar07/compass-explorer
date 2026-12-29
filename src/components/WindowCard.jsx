@@ -7,11 +7,12 @@ import { useSolubility, useWindows, pct } from './SolubilityPanel'
 import { Ev } from './Evidence'
 import { KIND, EDGE, PTYPE, SK, sideView, runAt, limitAt, intervals, age, phaseLines, conditions, firstLiquid, nearestCol, wtFrac, phaseRuns } from '../lib/windows'
 import { alloFlag } from '../lib/thread'
+import { FreezeBlock, useFreezing } from './Freezing'
 ChartJS.register(LinearScale, PointElement, LineElement, Tooltip, Legend)
 
 // Composition and heat-treatment window of one base-solute side of an assessed binary: what the classified solubility
 // curve (solubility.json segA / segB) and the tie-line partners (windows.json) say at a chosen composition and
-// temperature. Builder build_solubility.py; verifiers verify_solubility.py and verify_windows.py. Browser arithmetic:
+// temperature. Builder build_solubility.py; verifiers verify_solubility.py and verify_windows.py. The freezing block reads freezing.json (build_freezing.py, verify_freezing.py). Browser arithmetic:
 // src/lib/windows.js, compared with the builder's reference cases through the hidden data-js / data-py spans.
 const K0 = 273.15
 
@@ -22,12 +23,14 @@ export default function WindowCard({ pair, ctl }) {
   const want = [ctl?.base, route.params?.base, brief?.base].find(b => b === pair.A || b === pair.B) || pair.A
   const sol = useSolubility(), win = useWindows()
   const grid = usePhaseGrid(pair.pair)
+  const fz = useFreezing()
   const ct = useChartTheme()
   const [base, setBase] = useState(want)
   useEffect(() => { setBase(want) }, [pair.pair, want])   // eslint-disable-line
   const v = useMemo(() => sideView(sol, win, pair.pair, base), [sol, win, pair.pair, base])
   const [c0, setC0raw] = useState(null), [Ta, setTaraw] = useState(null)
   const tmr = useRef(0)
+  const live = useRef({})   // what the chart plugin draws: read at draw time, since the chart keeps the plugin object it was mounted with
   const tell = (c, t) => { if (!ctl?.onChange) return; clearTimeout(tmr.current); tmr.current = setTimeout(() => ctl.onChange(+c.toFixed(5), +t.toFixed(1)), 300) }
   const setC0 = c => { setC0raw(c); tell(c, Ta) }, setTa = t => { setTaraw(t); tell(c0, t) }
   useEffect(() => () => clearTimeout(tmr.current), [])
@@ -70,10 +73,13 @@ export default function WindowCard({ pair, ctl }) {
     const cs = []; for (let i = i0; i <= i1; i++) if (v.kd[i] === 'c') cs.push(i)
     if (cs.length) datasets.push({ label: KIND.c.label, data: [{ x: cmaxAxis * 100, y: v.T[cs[0]], k: 'c', ph: v.ph[cs[0]] }, { x: cmaxAxis * 100, y: v.T[cs[cs.length - 1]], k: 'c', ph: v.ph[cs[0]] }], showLine: true, borderColor: KIND.c.color, backgroundColor: KIND.c.color, pointRadius: 2.5, borderWidth: 5 })
   })
+  live.current = { c0, Ta, iv, ink: ct.ink }
   const marks = {
     id: 'marks', afterDatasetsDraw(chart) {
       const { ctx, chartArea: a, scales: { x: sx, y: sy } } = chart
-      ctx.save(); ctx.strokeStyle = ct.ink; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.1; ctx.globalAlpha = 0.75
+      const { c0, Ta, iv, ink } = live.current
+      chart.canvas.dataset.mark = `${c0},${Ta}`; chart.canvas.dataset.bars = iv.map(([lo, hi]) => `${lo.toFixed(1)}-${hi.toFixed(1)}`).join(' ')
+      ctx.save(); ctx.strokeStyle = ink; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.1; ctx.globalAlpha = 0.75
       const px = sx.getPixelForValue(c0 * 100), py = sy.getPixelForValue(Ta)
       if (px >= a.left && px <= a.right) { ctx.beginPath(); ctx.moveTo(px, a.top); ctx.lineTo(px, a.bottom); ctx.stroke() }
       if (py >= a.top && py <= a.bottom) { ctx.beginPath(); ctx.moveTo(a.left, py); ctx.lineTo(a.right, py); ctx.stroke() }
@@ -133,6 +139,7 @@ export default function WindowCard({ pair, ctl }) {
                   {SK.includes(a[2]) && a[2] !== 'l' && a[3] === 'l' && <>: a <b>solution-treatment window</b>{narrow(a) && <span className="text-amber-500"> (narrow: under two grid steps, 36 K)</span>}</>}.</div>))}
             {Tliq != null && <div className="text-[var(--dim)]">First liquid in the grid at the nearest grid column ({pct(v.side === 'A' ? grid.x[col] : 1 - grid.x[col])} at.% {X}): {tK(Tliq)} (isotherm step 17.8 K){top && top[3] === 'm' && Tliq > top[1] + 18 ? `; above ${top[1].toFixed(0)} K the ${sym} end is molten and the solid field continues from the ${X} side (see the diagram)` : ''}.</div>}
           </div>
+          <FreezeBlock fz={fz} pair={pair.pair} base={sym} solute={X} c0={c0} />
           <div><div className="text-[11px] font-semibold mb-0.5">Terminal phases of {sym} with {X}</div>
             {phaseLines(v.w, pct, X).map((t, i) => <div key={i} className="text-[11.5px]">{t}.</div>)}</div>
           {conds && <div data-testid="win-conds"><div className="text-[11px] font-semibold mb-0.5">What the diagram shows for precipitation from solid solution (reference temperature {v.w.Tref.toFixed(0)} K = half the melting point of {sym})</div>

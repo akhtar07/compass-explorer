@@ -307,9 +307,16 @@ button:disabled { cursor: not-allowed; }
   main { padding: 0 !important; max-width: none !important; }
   .card { box-shadow: none !important; break-inside: auto; }
   .report-sheet { border: 0 !important; padding: 0 !important; }
-  .report section, .verify-item, .report tr { break-inside: avoid; }
+  /* the report on paper: nothing is dropped; sections may break between rows and items (a whole section kept together
+     left most of a page empty), headings stay with what follows, the verify list runs in two columns */
+  .verify-item, .report tr, .report [role="note"], .report-sheet > div { break-inside: avoid; }
+  .report .rep-h { break-after: avoid; }
+  .report-sheet { gap: 10px !important; }
+  .report [data-testid="verify-list"] ol { display: block !important; columns: 2; column-gap: 10px; }
+  .report .verify-item { margin: 0 0 5px 0; padding: 4px 7px !important; font-size: 10.5px !important; line-height: 1.38 !important; }
+  .report .verify-item .pl-7 { padding-left: 0 !important; }
   .report .overflow-x-auto, .report .overflow-y-auto { overflow: visible !important; max-height: none !important; }
   .report table { min-width: 0 !important; }
   .route-in { animation: none !important; }
-  @page { size: A4; margin: 14mm 12mm; }
+  @page { size: A4; margin: 12mm 11mm; }
 }
