@@ -27,7 +27,10 @@ export default function StoryPanel() {
   const { navigate, route, ready, setBrief } = useApp()
   const story = st ? STORY[st.id] : null
   const step = story?.steps[st.i]
-  const [live, setLive] = useState({ status: 'waiting', vals: {} })
+  const [seen, setLive] = useState({ key: '', status: 'waiting', vals: {} })
+  // what was read belongs to one step: on the render that changes the step, the last step's values are not shown
+  const key = st ? `${st.id}:${st.i}` : ''
+  const live = seen.key === key ? seen : { key, status: 'waiting', vals: {} }
   const [fold, setFold] = useState(false)
   const box = useRef(null)
   const resumed = useRef(storyNow())   // a story restored after a reload does not move the page by itself
@@ -52,13 +55,13 @@ export default function StoryPanel() {
   const away = !!step && !onPage(route, step.nav)
   // find the element of the step, mark it, read the values; repeated while the step is open
   useEffect(() => {
-    if (!step || away || !ready) { setLive({ status: away ? 'away' : 'waiting', vals: {} }); return }
+    if (!step || away || !ready) { setLive({ key, status: away ? 'away' : 'waiting', vals: {} }); return }
     const t0 = performance.now(); let marked = null, follow = true, calm = 0
     // the mark is kept under the header while the page still grows above it; the first touch of the reader ends that
     const hands = () => { follow = false }
     const EV = ['wheel', 'touchstart', 'pointerdown', 'keydown']
     EV.forEach(e => window.addEventListener(e, hands, { passive: true }))
-    setLive({ status: 'waiting', vals: {} })
+    setLive({ key, status: 'waiting', vals: {} })
     const tick = () => {
       let el = null
       try { el = document.querySelector(step.target) } catch {}
@@ -74,7 +77,7 @@ export default function StoryPanel() {
         else if (ok && ++calm > 8) follow = false   // settled for about three seconds
       }
       const status = ok ? 'ok' : performance.now() - t0 > GIVE_UP ? 'missing' : 'waiting'
-      setLive(p => (p.status === status && JSON.stringify(p.vals) === JSON.stringify(vals) ? p : { status, vals }))
+      setLive(p => (p.key === key && p.status === status && JSON.stringify(p.vals) === JSON.stringify(vals) ? p : { key, status, vals }))
     }
     const id = setInterval(tick, POLL); tick()
     return () => { clearInterval(id); EV.forEach(e => window.removeEventListener(e, hands)); marked?.removeAttribute('data-story-hl') }
