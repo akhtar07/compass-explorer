@@ -36,7 +36,8 @@
           "attr": "data-pass"
         },
         "n": {
-          "sel": "tr[data-fam=\"ti\"] td:nth-last-child(2)"
+          "sel": "tr[data-fam=\"ti\"]",
+          "attr": "data-n"
         }
       },
       "text": [
@@ -169,7 +170,7 @@
         }
       },
       "text": [
-        "Every binary edge is listed with its evidence grade, and beside it what the classifier said with that system held out: for Ti-V, {set}.",
+        "Every binary edge is listed with its evidence grade, and beside it the conformal set of the classifier with that system held out ({set} for Ti-V).",
         "Beyond two elements the site only extrapolates from the binaries, and that sketch names the measured phase group in {hit} of the alloys it was tested on."
       ]
     },

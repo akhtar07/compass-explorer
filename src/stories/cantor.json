@@ -151,7 +151,7 @@
         }
       },
       "text": [
-        "Of the measured rows the first rule passes, {prec} are solid solutions, and {precD} when each composition is counted once.",
+        "This card counts on all the measured rows served, a wider set than the one under the screen: of the rows the first rule passes, {prec} are solid solutions, and {precD} when each composition is counted once (brackets: the bootstrap interval stated on the card).",
         "So a pass is a reason to read the measured rows and to make the alloy; it predicts neither the phases nor the strength."
       ]
     }

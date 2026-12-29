@@ -63,7 +63,7 @@
         }
       ],
       "text": [
-        "For magnesium and molybdenum the conformal set at α = {alpha} reads: {set}.",
+        "For magnesium and molybdenum the conformal set ({set}) is read at α = {alpha}.",
         "A class with a question mark is one the set holds both ways: the model commits to one part of the answer and leaves another open."
       ]
     },
@@ -109,7 +109,7 @@
       "values": {
         "f": {
           "sel": "[data-verify=\"edge-unassessed\"]",
-          "re": "labelled systems is ([\\d.]+)"
+          "re": "labelled systems is (\\d+\\.\\d+)"
         }
       },
       "text": [

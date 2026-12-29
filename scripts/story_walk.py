@@ -19,7 +19,7 @@ from playwright.sync_api import sync_playwright
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--base', default='http://127.0.0.1:4391/'); ap.add_argument('--widths', default='1280,375'); ap.add_argument('--shots', default='')
-ap.add_argument('--themes', default='light'); ap.add_argument('--only', default=''); ap.add_argument('--mutate', action='store_true')
+ap.add_argument('--themes', default='light'); ap.add_argument('--only', default=''); ap.add_argument('--mutate', action='store_true'); ap.add_argument('--say', action='store_true', help='print the sentences of every step as rendered')
 A = ap.parse_args()
 B = A.base; STORIES = [s for s in VS.load() if not A.only or s['id'] in A.only.split(',')]
 ORDER = json.loads(json.dumps([s['id'] for s in STORIES]))
@@ -60,6 +60,7 @@ def check_step(p, story, i, tag, wide, shots=None):
     for k, kind, txt in s['vals']:
         ck(f'{name}: value {k} is not empty', bool(txt and txt.strip()) and txt.strip() not in ('undefined', 'null', 'NaN', '–', '-'), repr(txt))
         if kind != 'word': ck(f'{name}: value {k} holds a number', bool(re.search(r'\d', txt or '')), repr(txt))
+        ck(f'{name}: value {k} carries no stray punctuation', not re.search(r'[.,;:]$', (txt or '').strip()), repr(txt))
     ck(name + ': text is clean', not re.search(r'undefined|NaN|null|—|\{|\}', s['text']), s['text'][:200])
     b = s['box']
     if ck(name + ': the target has a box', bool(b) and b['w'] > 0 and b['h'] > 0, b):
@@ -68,6 +69,7 @@ def check_step(p, story, i, tag, wide, shots=None):
         if wide: ck(name + ': the target starts left of the side panel', b['left'] < s['panel']['left'] - 40, (b['left'], b['right'], s['panel']['left']))
     ck(name + ': the page is not wider than the window', s['sw'] <= s['vw'], (s['sw'], s['vw']))
     if shots: p.screenshot(path=shots.format(i=i + 1))
+    if A.say: print(f"SAY  {tag} {story['id']} {i + 1}. {st['label']} | {st['nav']} | " + ' '.join(s['text'].split()))
     return True
 
 def start_from_landing(p, sid):
