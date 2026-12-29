@@ -7,6 +7,7 @@ import { CLASS_COLOR, CLASS_LABEL } from '../lib/util'
 import { FamilyLegend, BasisBadge, Marker } from './EngChart'
 import { Ev, PredSet } from './Evidence'
 import { Disclaimer, DesignSkeleton, MaterialCard, useEngmat } from './DesignPages'
+import { PartCostStat, CostNote } from './Cost'
 import { BASE_OF, alloFlag } from '../lib/thread'
 import { KIND, PTYPE } from '../lib/windows'
 import { pct } from './SolubilityPanel'
@@ -500,7 +501,9 @@ export default function MachineElements() {
                 <div key={k} className="stat !py-2 min-w-0"><div className="v !text-[19px] flex items-center gap-1.5">{fmtF(sel.v[k])}{okk ? <Check size={14} className="text-emerald-500" aria-label="meets the required factor" /> : <X size={14} className="text-red-500" aria-label="below the required factor" />}</div><div className="k">FoS · {l} (need {fmtNum(req)})</div></div>) })}
               {fatigueMode && sel.v.life != null && <div className="stat !py-2 min-w-0"><div className="v !text-[19px]">{fmtN(sel.v.life)}</div><div className="k">life at FoS 1 (cycles)</div></div>}
               <div className="stat !py-2 min-w-0"><div className="v !text-[19px]">{sel.v.mass != null ? fmtNum(sel.v.mass) : '–'}<span className="text-[11px] font-normal text-[var(--dim)]"> kg</span></div><div className="k">mass · volume {fmtNum(sel.v.vol * 1e6)} cm³</div></div>
+              <PartCostStat id={sel.m.id} mass={sel.v.mass} />
             </div>
+            <CostNote>Material cost: mass × raw-material estimate (element prices only), where the record has a composition.</CostNote>
             {sel.why && <div className="text-[11.5px] text-[var(--dim)]">{sel.why}.</div>}
             <div className="overflow-x-auto" role="region" aria-label="Computed values" tabIndex={0}>
               <table className="w-full text-[12px]"><tbody>

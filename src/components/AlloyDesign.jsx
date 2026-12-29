@@ -10,6 +10,7 @@ import { Ev, EvidenceLegend, PredSet, setText } from './Evidence'
 import { KIND, headline, headlineValue, phaseLines } from '../lib/windows'
 import { useExpt, hbSol, hbRef } from './ExptPanel'
 import { CompositionScreen, SubsystemData, MeasuredAlloys, ConventionalAlloys, MetallicGlasses, MPCompounds, parseFormula } from './Multicomponent'
+import { CompCost } from './Cost'
 ChartJS.register(LinearScale, PointElement, Tooltip)
 
 // Alloy design: (1) solvent-centred solubility map + Darken-Gurry plot, (2) multi-element compatibility matrix.
@@ -258,6 +259,7 @@ function Matrix({ f0 }) {
           {CLASSES.map(c => <span key={c} style={{ color: CLASS_COLOR[c] }}>{CLASS_LABEL[c]} <span className="mono">{count(c)}</span></span>)}
         </div>
       </div>
+      <CompCost comp={amt} card />
       <CompositionScreen comp={amt} />
       <MeasuredAlloys comp={amt} setComp={c => { if (Object.keys(c).length <= 10) setAmt(c) }} />
       <ConventionalAlloys comp={amt} setComp={c => { if (Object.keys(c).length <= 10) setAmt(c) }} />

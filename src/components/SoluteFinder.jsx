@@ -7,6 +7,7 @@ import { useExpt, hbSol } from './ExptPanel'
 import { Ev, PredSet, setText } from './Evidence'
 import { KIND, PTYPE, EDGE, sideView, headline, headlineValue, conditions, phaseLines } from '../lib/windows'
 import { alloFlag, condCounts } from '../lib/thread'
+import { ElPriceCell, CostNote } from './Cost'
 
 // Solute finder: every element in one base metal, as a sortable table of what the assessed binary diagram allows.
 // No composite score and no "age-hardening" verdict: each column is one number from windows.json (build_solubility.py,
@@ -82,6 +83,7 @@ export default function SoluteFinder({ ctl }) {
           <label key={k} className="inline-flex items-center gap-1.5"><input type="checkbox" checked={f[k]} onChange={() => setF({ ...f, [k]: !f[k] })} />{l}</label>)}
       </div>
       <div className="text-[11.5px] text-[var(--dim)] leading-relaxed" data-testid="sf-counts">Of the <span className="mono">{cc.n}</span> assessed partners of {base}: <span className="mono">{cc.solvus}</span> are bounded by a solvus at T_ref, <span className="mono">{cc.falls}</span> of those have a solvus that falls on cooling, <span className="mono">{cc.window}</span> of those also have a single-phase window above it at half the solvus maximum{cc.noref ? <>; <span className="mono">{cc.noref}</span> have no solid {base}-rich phase at T_ref</> : ''}. The last two conditions nearly always go together, so read the numbers in the columns, not a count of conditions met.</div>
+      <CostNote>Under each symbol: approximate element price per kg (hover for the form and source row).</CostNote>
       <div className="sm:hidden text-[10.5px] text-[var(--dim)]">Wide table: swipe sideways to see every column.</div>
       <div className="overflow-x-auto max-h-[640px] overflow-y-auto" role="region" aria-label={`Solutes in ${base}`} tabIndex={0}>
         <table className="w-full text-[11.5px]" style={{ minWidth: 980 }}>
@@ -102,7 +104,7 @@ export default function SoluteFinder({ ctl }) {
             <React.Fragment key={r.s}>
               <tr className="border-t border-[var(--border)] align-top hover:bg-[var(--panel2)] cursor-pointer" onClick={() => setOpen(open === r.s ? null : r.s)} data-solute={r.s}>
                 {ctl && <td className="py-1 pr-1" onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={`Use ${r.s}`} checked={ctl.picked.includes(r.s)} onChange={() => ctl.toggle(r.s)} /></td>}
-                <td className="py-1 mono font-semibold whitespace-nowrap">{open === r.s ? <ChevronDown size={11} className="inline" /> : <ChevronRight size={11} className="inline" />} {r.s}</td>
+                <td className="py-1 mono font-semibold whitespace-nowrap">{open === r.s ? <ChevronDown size={11} className="inline" /> : <ChevronRight size={11} className="inline" />} {r.s}<ElPriceCell s={r.s} /></td>
                 <td className="py-1"><span className="inline-flex flex-wrap gap-x-1.5">{r.p.truth.map(c => <span key={c} style={{ color: CLASS_COLOR[c] }}>{CLASS_LABEL[c].split(' ')[0]}</span>)}</span></td>
                 <td className="py-1 pl-2 mono text-right whitespace-nowrap">{refTxt(r)}</td>
                 <td className="py-1 pl-2">{r.ref && r.ref.kind !== 'c' ? <>{KIND[r.ref.kind]?.label}{r.ref.partner && !'lg'.includes(r.ref.kind) ? <span className="text-[var(--dim)]"> · {r.ref.partner}{PTYPE[r.ref.ptype] ? ` (${PTYPE[r.ref.ptype]})` : ''}</span> : ''}</> : <span className="text-[var(--dim)]">{r.ref ? 'nothing: one phase' : '–'}</span>}</td>
@@ -125,7 +127,7 @@ export default function SoluteFinder({ ctl }) {
           ) : (
             <tr key={r.s} className="border-t border-[var(--border)] align-top" data-solute={r.s} data-unassessed="1">
               {ctl && <td className="py-1 pr-1"><input type="checkbox" aria-label={`Use ${r.s}`} checked={ctl.picked.includes(r.s)} onChange={() => ctl.toggle(r.s)} /></td>}
-              <td className="py-1 mono font-semibold whitespace-nowrap pl-[15px]">{r.s}</td>
+              <td className="py-1 mono font-semibold whitespace-nowrap pl-[15px]">{r.s}<ElPriceCell s={r.s} /></td>
               <td className="py-1" colSpan={8}><PredSet set={r.u.MAGh.set} alpha={un.meta.alpha} /> <span className="text-[var(--dim)]">no assessment, so no window</span></td>
               <td className="py-1 pl-2 mono text-right">–</td>
               <td className="py-1 pl-2 mono text-right">{r.rho != null ? r.rho.toFixed(2) : '–'}</td>

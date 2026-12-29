@@ -4,10 +4,11 @@ import { useApp } from '../lib/app'
 import { BASE_OF as THREAD_BASE } from '../lib/thread'
 import EngChart, { FamilyLegend, BasisBadge, LcaBadge, Marker } from './EngChart'
 import { FAMILIES, FAM, famColor, lo, hi, mid, fmtProp, fmtNum, AXIS_ORDER, PROP_SYMBOL, COMPONENTS, COMP, CONSTRAINT_LABEL, OBJECTIVES, indexOf, indexText, evalIndex, rankAll, basesOf,
-  guideSlope, CHART_GUIDES, axesFor, SIZING_INPUTS, INPUT_META, sizeComponent, INDEX_SOURCE, isMix, lcaText } from '../lib/design'
+  guideSlope, CHART_GUIDES, axesFor, SIZING_INPUTS, INPUT_META, sizeComponent, INDEX_SOURCE, isMix, lcaText, objOf } from '../lib/design'
 
 const Component3D = lazy(() => import('./Component3D'))   // three.js: fetched only when a 3D view is actually shown
-export const useEngmat = () => useApp().useLazy('engmat')
+import { useEngmatCost, CostAxisNote, SizedCostStat } from './Cost'
+export const useEngmat = useEngmatCost   // engmat.json with the approximate cost property laid over it (cost.json)
 
 const ASHBY = 'M. F. Ashby, Materials Selection in Mechanical Design (Butterworth-Heinemann)'
 
@@ -170,6 +171,7 @@ export function EngLayer({ seg }) {
             <b>{nPass}</b> of {rows.length} pass above the line <span className="mono">{indexText(G.e)} ≥ {fmtNum(M0)}</span> (whole range above it){nStr ? <>, <b>{nStr}</b> straddle it (dashed ring)</> : null}. Drag the line, or focus it and use ↑ ↓. Slope from the index for a {G.use}: {INDEX_SOURCE}, Table {G.t}.
           </div>)}
         {lcaAx.length > 0 && <LcaNote n={rows.filter(r => lcaAx.some(k => isMix(r.m.props[k]))).length} of={rows.length} />}
+        {(xKey === 'cost' || yKey === 'cost') && <CostAxisNote data={data} />}
         <BiasNote />
       </div>
       {selM && <MaterialCard m={selM} data={data} onClose={() => setSel(null)} />}
@@ -249,7 +251,7 @@ export function ComponentDesigner() {
   const q = route.params
   const comp = COMP[q.c] ? q.c : 'beam'
   const cons = COMP[comp].cons[q.k] ? q.k : Object.keys(COMP[comp].cons)[0]
-  const obj = q.o === 'co2' ? 'co2' : 'mass'
+  const obj = objOf(q.o)
   const set = patch => navigate('designer', { c: comp, k: cons, o: obj, m: q.m, ...patch }, true)
   const [hidden, setHidden] = useState(new Set())
   const [limits, setLimits] = useState({})
@@ -357,6 +359,7 @@ export function ComponentDesigner() {
           {!ranked.length && <div className="text-sm text-[var(--dim)] py-8 text-center">No material is assessable with these limits and families.</div>}
           {ranked.length > nShow && <button className="link text-[12px] self-start" onClick={() => setNShow(n => n + 50)}>show {Math.min(50, ranked.length - nShow)} more of {ranked.length - nShow}</button>}
           {idx.e.co2 != null && <LcaNote n={ranked.filter(r => isMix(r.m.props.co2)).length} of={ranked.length} />}
+          {idx.e.cost != null && <CostAxisNote data={data} ranked />}
           <BrittleNote usesSigma={idx.e.sy != null} nBrittle={data.materials.filter(m => FAM[m.family].brittle && !hidden.has(m.family)).length} nRanked={ranked.filter(r => FAM[r.m.family].brittle).length} />
           <BiasNote />
         </div>
@@ -380,6 +383,7 @@ export function ComponentDesigner() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {siz.dims.map(([l, v, u]) => <div key={l} className="stat"><div className="v mono !text-[17px]">{fmtNum(v)} <span className="text-[11px] font-normal text-[var(--dim)]">{u}</span></div><div className="k">{l}</div></div>)}
                   {siz.mass != null && <div className="stat"><div className="v mono !text-[17px]">{fmtNum(siz.mass)} <span className="text-[11px] font-normal text-[var(--dim)]">kg</span></div><div className="k">Estimated mass</div></div>}
+                  <SizedCostStat usd={siz.cost} />
                   {siz.co2 != null && <div className="stat"><div className="v mono !text-[17px]">{fmtNum(siz.co2)} <span className="text-[11px] font-normal text-[var(--dim)]">kg CO₂e</span></div><div className="k">Estimated embodied CO₂ of the material ({isMix(selM.props.co2) ? 'supply-mix value, not comparable with primary production' : 'primary production'})</div></div>}
                 </div>
               ) : <div className="text-[11.5px] text-[var(--dim)]">Enter positive values to size the section.</div>}

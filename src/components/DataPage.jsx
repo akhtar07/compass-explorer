@@ -1,4 +1,5 @@
 import React from 'react'
+import { CostTable } from './Cost'
 import { Database, Download, ShieldCheck, ExternalLink } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { useExpt } from './ExptPanel'
@@ -31,6 +32,7 @@ const FILES = [
   ['mcvalid.json', 'tests of the binary-only extrapolation: phase groups of measured alloys (protocol fixed before scoring, multicomp/LEDGER.md) and liquidus temperatures of measured metallic glasses, with system-clustered bootstrap intervals', 'multicomp/mc_validate_score.py, mc_analysis.py, mc_liquidus_score.py → build_multicomp_site.py', ['calphad', 'borg', 'machaka', 'afflerbach', 'schultz']],
   ['engmat.json', 'engineering materials of the Design pages: steels, aluminium, titanium, nickel/cobalt, magnesium and copper alloys, beryllium, woods and pure elements, each property with value or range, basis (minimum, typical, range, measured, estimate), source and table locator; no ceramics, polymers or foams (no open source has passed the licence check)', 'scripts/build_engmat.py → scripts/verify_engmat.py (licence evidence: docs/DATA_LICENCES_design.md)', ['milhdbk', 'tilit', 'woodhb', 'nuss', 'pymatgen_el']],
   ['machine.json', 'Machine elements page: the 166 best-fit S/N equations of MIL-HDBK-5J (constants, equivalent-stress form, test conditions), the explicit table that maps 23 of them to 26 material records, and the alloying elements the handbook names for each base metal, each with page and quoted sentence. The formulas of the page are in src/lib/machine.js (sources and derivations: docs/MACHINE_ELEMENTS.md)', 'build_machine.py', ['milhdbk']],
+  ['cost.json', ({ co }) => `approximate prices: ${co ? co.meta.n_elements : '…'} elements in USD/kg and INR/kg (one USGS Mineral Commodity Summaries 2026 row each, with its form, year and estimate flag; INR at the ${co ? co.meta.fx.year : '…'} mean Federal Reserve H.10 rate) and a raw-material estimate (mass-fraction-weighted element prices) for the ${co ? co.meta.n_materials_full : '…'} engineering materials that carry a composition. Taken when the explorer was built; current prices vary`, 'scripts/build_cost.py → scripts/verify_cost.py', ['usgs', 'fedh10']],
 ]
 const SRC = {
   milhdbk: ['MIL-HDBK-5J, Metallic Materials and Elements for Aerospace Vehicle Structures (U.S. DoD, 31 January 2003; superseded by MMPDS)', 'U.S. Government work, Distribution Statement A: approved for public release, distribution is unlimited', 'https://everyspec.com/MIL-HDBK/MIL-HDBK-0001-0099/MIL_HDBK_5J_139/'],
@@ -52,6 +54,8 @@ const SRC = {
   afflerbach: ['Afflerbach et al., Chem. Mater. 34, 2945 (2022): metallic-glass dataset BMG_master V2, sheet BMG_v1.0 (figshare doi:10.6084/m9.figshare.15160197)', 'CC BY 4.0', 'https://doi.org/10.6084/m9.figshare.15160197'],
   schultz: ['Morgan, Schultz, Voyles, Szlufarska, Francis, Afflerbach (2021): metallic-glass dataset, files GB_2_data.csv (composition, Dmax) and full_data.csv (Tg, Tx, Tl; its headers tx, tg, tl are rotated and are read here as Tg, Tl, Tx respectively, a reading the builder and verifier both re-derive from the data) (figshare doi:10.6084/m9.figshare.14171255)', 'CC BY 4.0', 'https://doi.org/10.6084/m9.figshare.14171255'],
   machaka: ['Machaka et al., Data in Brief 38, 107346 (2021): HEA phase dataset (Mendeley Data doi:10.17632/7fhwrgfh2s.3)', 'CC BY 4.0', 'https://doi.org/10.1016/j.dib.2021.107346'],
+  usgs: ['U.S. Geological Survey, Mineral Commodity Summaries 2026 data release, doi:10.5066/P1WKQ63T (approximate prices of cost.json)', 'CC0 1.0 (public domain), per the metadata of the release', 'https://doi.org/10.5066/P1WKQ63T'],
+  fedh10: ['Board of Governors of the Federal Reserve System, H.10 Foreign Exchange Rates, series DEXINUS (rupees per U.S. dollar), retrieved from FRED', 'public domain; cite the Board as the source', 'https://www.federalreserve.gov/releases/h10/current/'],
   magpie: ['MAGPIE elemental property tables (Ward et al.)', 'see the MAGPIE repository', 'https://bitbucket.org/wolverton/magpie'],
 }
 
@@ -96,6 +100,7 @@ export default function DataPage() {
   const mp = useLazy('mpea')
   const bg = useLazy('bmg')
   const as = useLazy('alloyspace')
+  const co = useLazy('cost')
   const ex = useExpt()
   const bib = `@misc{compass_explorer,
   title  = {Composition statistics, convex-hull stability and orbital descriptors for binary-alloy phase behaviour: a 970-system CALPHAD-labelled benchmark},
@@ -118,6 +123,7 @@ export default function DataPage() {
         <Stamp name="machine_verify" label="Fatigue S/N equations and alloying-element quotes of the Machine elements page, re-read from the handbook PDF by a second parser (scripts/verify_machine_data.py)" />
         <Stamp name="machine_calc_verify" label="Machine-element formulas: independent Python re-implementation against the JavaScript and the worked examples of the sources, with mutation test (scripts/verify_machine.py --mutate)" />
         <Stamp name="engmat_verify" label="Engineering materials of the Design pages, re-read from the source PDFs by word position (scripts/verify_engmat.py)" />
+        <Stamp name="cost_verify" label="Approximate prices: every USGS row, unit conversion, compound factor, rupee rate and material estimate re-derived from the raw files, and the browser functions run against it (scripts/verify_cost.py --mutate)" />
         <Stamp name="bmg_verify" label="Measured metallic glasses (verify_bmg_data.py)" />
         <Stamp name="multi_verify" label="Multicomponent designer inputs, checked against matminer YangSolidSolution (verify_multi_data.py)" />
         <Stamp name="expt_verify" label="Handbook solubilities and measured formation enthalpies (verify_expt_data.py)" />
@@ -129,7 +135,7 @@ export default function DataPage() {
           <tbody>{FILES.map(([f, c, by, src]) => (
             <tr key={f} className="border-t border-[var(--border)] align-top">
               <td className="py-1.5 pr-3 mono whitespace-nowrap">{f.split(', ').map((x, i) => <React.Fragment key={x}>{i > 0 && ', '}{x.includes('<') ? x : <a className="inline-flex items-center gap-1 text-[var(--accent)]" href={`./data/${x}`} download><Download size={11} />{x}</a>}</React.Fragment>)}</td>
-              <td className="py-1.5 pr-3">{typeof c === 'function' ? c({ ex, mp, bg, as, nPairs: pairs.length, un }) : c}</td><td className="py-1.5 pr-3 mono text-[11px]">{by}</td>
+              <td className="py-1.5 pr-3">{typeof c === 'function' ? c({ ex, mp, bg, as, co, nPairs: pairs.length, un }) : c}</td><td className="py-1.5 pr-3 mono text-[11px]">{by}</td>
               <td className="py-1.5 text-[11px]">{src.map(s => SRC[s][0]).join('; ')}</td>
             </tr>))}
           </tbody>
@@ -141,9 +147,10 @@ export default function DataPage() {
           <tr key={n} className="border-t border-[var(--border)]"><td className="py-1.5 pr-3">{n}</td><td className="py-1.5 pr-3">{l}</td>
             <td className="py-1.5">{u && <a className="inline-flex items-center gap-1 text-[var(--accent)]" href={u} target="_blank" rel="noreferrer"><ExternalLink size={11} />terms / source</a>}</td></tr>))}
         </tbody></table>
-        <div className="text-[11px] text-[var(--dim)] mt-2">Redistributed third-party values remain under their source's terms; attribute the source when you reuse them. Price values derive from Wikipedia text and are shared under CC BY-SA 4.0.</div>
+        <div className="text-[11px] text-[var(--dim)] mt-2">Redistributed third-party values remain under their source's terms; attribute the source when you reuse them. The element prices of the older Elements layer (elements.json, ashby_elements.json) derive from Wikipedia text and are shared under CC BY-SA 4.0.</div>
       </div>
       <EngmatFiles />
+      <CostTable />
       <div className="card p-4">
         <div className="text-xs font-semibold mb-2">How to cite</div>
         <pre className="mono text-[11px] bg-[var(--panel2)] rounded-lg p-3 overflow-x-auto whitespace-pre-wrap">{bib}</pre>

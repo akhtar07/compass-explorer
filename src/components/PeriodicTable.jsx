@@ -5,9 +5,11 @@ import { viridis, textOn, prettyProp, fmt, CLASSES, CLASS_COLOR, CLASS_LABEL,
 import { useApp, useBenchmark, useUnassessed } from '../lib/app'
 import { Ev, PredSet } from './Evidence'
 import PairDetail from './PairDetail'
+import { ElPriceLine, useElPriceText } from './Cost'
 
 export default function PeriodicTable({ elements, pairs, groups, labels, dft }) {
   const { openPair, route, navigate } = useApp()
+  const priceText = useElPriceText()   // approximate price for the cell tooltip (cost.json)
   // the view is its own address: #/table?a=Ti&b=Al (element, partner) and #/table?m=accuracy | heatmap
   const P = route.params
   const okMode = m => (['classify', 'heatmap', 'accuracy'].includes(m) ? m : 'classify')
@@ -183,7 +185,7 @@ export default function PeriodicTable({ elements, pairs, groups, labels, dft }) 
                   onFocus={() => setHover(e.symbol)} onBlur={() => setHover(null)}
                   onMouseEnter={() => setHover(e.symbol)} onMouseLeave={() => setHover(null)}
                   onClick={() => clickCell(e.symbol)}
-                  title={`${e.symbol}${struct ? ' · ' + struct : ''}${mode === 'classify' && selA && getPair(selA, e.symbol) ? ` · ${selA}-${e.symbol}: ${getPair(selA, e.symbol).truth.join(', ') || '—'}` : ''}`}>
+                  title={`${e.symbol}${struct ? ' · ' + struct : ''}${mode === 'classify' && selA && getPair(selA, e.symbol) ? ` · ${selA}-${e.symbol}: ${getPair(selA, e.symbol).truth.join(', ') || '—'}` : ''}${priceText(e.symbol) ? ` · ${priceText(e.symbol)}` : ''}`}>
                   <div className="text-[8px] leading-none" style={{ color: st.fg, opacity: .8 }}>{e.Z ?? ''}</div>
                   <div className="font-semibold text-[12px] leading-tight"
                        style={{ color: symColor, textShadow: '0 0 2px rgba(0,0,0,.85), 0 1px 1px rgba(0,0,0,.6)' }}>{e.symbol}</div>
@@ -255,6 +257,7 @@ function ElementStats({ e, stats, selected, selB, onPick }) {
         <div className="stat flex-1 py-2"><div className="v mono">{s.n}</div><div className="k">labelled partners</div></div>
         <div className="stat flex-1 py-2"><div className="v mono">{s.nStable}</div><div className="k">DFT-stable compounds</div></div>
       </div>
+      <ElPriceLine s={e.symbol} className="mt-2" />
       {s.n > 0 ? (
         <>
           <div className="k text-[11px] text-[var(--dim)] mt-3 mb-1">class mix of its systems (multi-label)</div>

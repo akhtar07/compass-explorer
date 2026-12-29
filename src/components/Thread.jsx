@@ -11,6 +11,7 @@ import { BasisBadge } from './EngChart'
 import { parseFormula, params } from './Multicomponent'
 import SoluteFinder from './SoluteFinder'
 import WindowCard from './WindowCard'
+import { ElPrice, CostNote, CompCost } from './Cost'
 
 // Design thread (#/thread), report (#/report) and alloy compare (#/alloys). The state of the thread is the design brief
 // in the address (b=): part and requirement (written by Machine elements or the Component designer), service
@@ -77,6 +78,7 @@ export function BaseSummary({ brief: b, D }) {
   return (
     <div className="flex flex-col gap-1" data-testid="base-summary">
       <Row k="Base metal"><b>{b.base}</b> ({e.name}){e.MAGPIE_MeltingT ? ` · melts at ${e.MAGPIE_MeltingT.toFixed(0)} K` : ''}{e.density != null ? ` · ${e.density.toFixed(2)} g/cm³` : ''}</Row>
+      <Row k="Approx. price"><ElPrice s={b.base} label={false} /> <CostNote inline /></Row>
       {cc && <Row k="Binary data"><span className="mono">{cc.n}</span> partners with a CALPHAD assessment <Ev k="assessed" />, <span className="mono">{nUn}</span> with a model prediction only <Ev k="predicted" /></Row>}
       {hom != null && <Row k="Service temperature">{b.ts} °C is <span className="mono">{hom.toFixed(2)}</span> of the melting point of pure {b.base} <Ev k="estimate" note="Service temperature in kelvin divided by the melting point of the pure base metal (elements.json). An alloy melts below its base; creep and softening are not assessed here." /> <span className="text-[var(--dim)]">(recorded, not assessed)</span></Row>}
     </div>
@@ -266,6 +268,7 @@ export default function Thread() {
               <button className="pill hover:border-[var(--border-strong)]" onClick={() => navigate('design', formula)}><FlaskConical size={11} /> multicomponent designer</button>
               <button className="pill hover:border-[var(--border-strong)]" onClick={() => navigate('alloys', { c: formula })}><GitCompare size={11} /> compare with other compositions</button>
             </span></div>}
+          {comp && <CompCost comp={comp} />}
         </div>
         {sols.map(s => {
           const p = pairIndex[pk(b.base, s)], u = D?.un.pairs[pk(b.base, s)]
@@ -346,7 +349,8 @@ export function Report() {
         <section className="flex flex-col gap-2"><h2 className="rep-h">1 · Need</h2><NeedSummary brief={b} D={D} /></section>
         <section className="flex flex-col gap-2"><h2 className="rep-h">2 · Base</h2><BaseSummary brief={b} D={D} /></section>
         <section className="flex flex-col gap-2"><h2 className="rep-h">3 · Elements</h2><ElementsTable brief={b} D={D} />
-          {comp && <div className="text-[12px]" data-testid="report-comp">Alloy of this thread (each solute at its window composition, {b.base} as balance): <b className="mono">{Object.entries(comp).map(([e, x]) => `${e} ${(x * 100).toFixed(1)}`).join(' · ')} at.%</b></div>}</section>
+          {comp && <div className="text-[12px]" data-testid="report-comp">Alloy of this thread (each solute at its window composition, {b.base} as balance): <b className="mono">{Object.entries(comp).map(([e, x]) => `${e} ${(x * 100).toFixed(1)}`).join(' · ')} at.%</b></div>}
+          {comp && <CompCost comp={comp} />}</section>
         <section className="flex flex-col gap-2"><h2 className="rep-h">4 · Windows</h2>
           {!sols.length ? <div className="text-[12px] text-[var(--dim)]">No element chosen.</div> : sols.map(s => { const w = pairIndex[pk(b.base, s)] ? winAt(D, b.base, s, b.win?.[s]) : null; return w ? <WindowSummary key={s} base={b.base} s={s} w={w} /> : <div key={s} className="text-[12px]"><b>{s} in {b.base}</b>: no assessed diagram, so no window.</div> })}
           <div className="text-[11px] text-[var(--dim)]">Equilibrium of each binary assessment only: no kinetics, no metastable phases, no third element. Phase names are the database's.</div></section>
