@@ -1,11 +1,15 @@
 {
  "status": "PASS",
  "mismatches": 0,
- "checks": 2779,
+ "checks": 4831,
  "elements": 60,
  "alt_series": 10,
- "materials": 368,
- "js_calls": 205,
+ "materials": 497,
+ "tier_name": 18,
+ "tier_text": 8,
+ "tier_base": 103,
+ "no_estimate_with_reason": 47,
+ "js_calls": 349,
  "fx_observations": 250,
  "date": "2026-12-29"
 }

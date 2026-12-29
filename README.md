@@ -38,7 +38,7 @@ Live: https://akhtar07.github.io/compass-explorer/
     layers at `#/ashby?l=compounds|systems|elements`.
   - *Component designer* (`#/designer?c=beam&k=stiffness&o=mass&m=<id>`): tie, beam, panel, shaft, column, pressure
     vessel or spring; stiffness, strength or fracture constraint; mass, embodied-CO2 (each CO2 value is tagged primary production or supply mix) or material-cost objective (a rough
-    raw-material estimate from USGS element prices, only for records with a composition; see `cost.json` below). Materials are ranked by the Ashby performance index evaluated at
+    raw-material estimate from USGS element prices: composition estimates, and base-metal estimates for aluminium, magnesium and beryllium records, marked and switchable; see `cost.json` below). Materials are ranked by the Ashby performance index evaluated at
     both ends of every property range; overlapping intervals tie; a material lacking a needed property is "not
     assessable", never passed. Schematic 3D view (`three`, loaded only here; static SVG without WebGL or under
     `prefers-reduced-motion`) and an illustrative textbook sizing. Ceramics and glasses carry no yield strength: flexural and
@@ -79,7 +79,7 @@ for v in verify_*.py; do $PY $v 32; done        # every layer (verify_core_data.
 ```
 Price layer (approximate; `raw/cost/`, sha256-pinned, fetched by `scripts/fetch_cost_raw.sh`): `$PY -I scripts/build_cost.py` writes
 `public/data/cost.json` (USGS Mineral Commodity Summaries 2026 element prices in USD/kg, rupees at the 2025 mean Federal Reserve H.10
-rate, raw-material estimates of the engmat records that carry a composition); `$PY -I scripts/verify_cost.py [--mutate]` re-derives it
+rate, raw-material estimates of the engmat records by tier: composition of the record, nominal composition from a MIL-HDBK-5J alloy name or sentence, base-metal price for the other Al, Mg and Be records; it reads `raw/design/milhdbk5j/MIL_HDBK_5J.pdf` with pdftotext); `$PY -I scripts/verify_cost.py [--mutate]` re-derives it
 and runs `src/lib/cost.js` through `scripts/cost_harness.mjs`. Run it after `scripts/build_engmat.py`. Sources and rules:
 `docs/DATA_LICENCES_design.md`.
 

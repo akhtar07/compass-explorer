@@ -89,8 +89,38 @@ tool is available: an image scan cannot be read by a builder and re-read by a ve
   file 92.84 on 2026-12-24). Material estimate = sum of mass fraction x element price for the 379 records of `engmat.json` that
   carry a composition (pure elements, the Ti-alloy literature records, MIL-HDBK-5J titanium grades with nominal composition from the
   alloy name): 368 have an estimate, the rest contain only unpriced elements. It is always labelled "raw-material estimate: element prices only, excludes melting, alloying, processing, scrap and margin".
-  The other 335 materials (woods, ceramics, polymers, handbook alloys without a parsed composition) show "no estimate"; the base-metal shortcut
-  used for CO2 is deliberately not used for cost. A composition with an unpriced element shows a lower bound and is not ranked.
+  These are tier `comp`. A composition with an unpriced element shows a lower bound and is not ranked.
+  Steels, aluminium and other handbook alloys (added 2026-12-29, owner request "add cost for steels and aluminium alloys too"): the
+  MIL-HDBK-5J metal records without a composition get an estimate in this order of preference, each labelled with its tier
+  (`cost.json` `materials[id].tier`, labels in `meta.tiers`); no composition is typed in and no other source is used:
+  - tier `name` (18 records): the alloy name printed in the handbook encodes nominal wt.%. Element chains (9Ni-4Co-0.20C,
+    9Ni-4Co-0.30C, 5Cr-Mo-V) and the precipitation-hardening stainless pattern (17-4PH, 15-5PH, 17-7PH: first number Cr, second Ni;
+    PH13-8Mo, PH15-7Mo: Cr, Ni, Mo named without an amount). Other designations (AISI 4130, 2024, AZ31B, Custom 455, A-286,
+    MP35N) are not compositions and are not turned into numbers.
+  - tier `text` (8 records): a sentence of the handbook states the nominal composition; the PDF page and the sentence are stored:
+    AF1410 (PDF p. 145: 14 Co, 10 Ni, 2 Cr, 1 Mo, 0.15 C), Type 301 (p. 274: 17 Cr, 7 Ni), 2026 (p. 454: 4.0 Cu, 1.3 Mg, 0.60 Mn),
+    C17200 copper beryllium (p. 1192: 1.90 Be; the sentence covers the whole of section 7.3.2). Sentences with a range or a limit
+    (the 18 Ni maraging steels, "less than", "more than") are not used. The handbook prints no composition tables.
+  - Rules of both: balance = the metal of the handbook chapter; only the named elements are priced (17-4PH also contains Cu and Nb,
+    which the name does not give, so the figure is slightly low); carbon in a steel stays in the iron balance (the steel scrap that
+    stands in for iron already contains carbon, and carbon has no price row); an element named without an amount stays in the balance
+    and makes the estimate a lower bound (6 records: 5Cr-Mo-V, PH13-8Mo, PH15-7Mo), shown with "≥" and not ranked. Iron is priced at the
+    steel scrap price, as before.
+  - tier `base` (103 records: 92 aluminium, 9 magnesium, 2 beryllium): no composition in the sources held, so the price of the base
+    metal alone, labelled "base-metal estimate: alloying additions not priced" and marked "base metal only" wherever it is shown or
+    ranked. It is too low where the additions are dearer than the base metal and slightly too high where they are cheaper (Zn and Si
+    are cheaper than Al in the USGS rows). The additions the handbook NAMES in the first sentence of the alloy's section ("2090 is
+    an Al-Cu-Li alloy", "magnesium-base alloy containing aluminum and zinc"; no amounts) are listed with the estimate; when one is
+    more than 10 times dearer than the base metal (Li or Ag in 2090, 2297, A201.0, QE22A) the figure is only a lower bound and is
+    not ranked. The factor 10 is a rule of this site: one percent of such an addition moves the figure by more than ten percent.
+    The designer and the chart have a switch "include base-metal estimates" (on by default).
+  - no estimate, with the reason stored (`meta.none_why`): 9 carbon and low-alloy steel tables (USGS MCS 2026 prints no steel
+    product, semi-finished steel or pig iron price in dollars, only "Producer price index, steel mill products (1982=100)"; the scrap
+    price would badly understate steel, so no base-metal figure is given); 16 other steels (AM-350, AM-355, Custom 450/455/465,
+    AerMet 100, D6AC), the 20 heat-resistant and Co-Ni alloys and the 2 manganese bronzes (no composition in the sources held, and
+    Cr, Ni, Co or Zn decide their cost). Woods, ceramics and polymers have no element composition.
+  `scripts/verify_cost.py` decides every tier again from a second extraction of the PDF (reading-order mode, token walks instead of
+  the builder's regular expressions) and from its own name scanner.
   This is a second price source on the site: the older Elements layer of the Materials chart, the pair compare table and the
   natural-language selector still use the Wikipedia snapshot (`Price_USD_kg`, CC BY-SA 4.0), which is unchanged.
 - Still open: thermal conductivity of alloys (NIST question above); high-entropy-alloy toughness (Fan et al.:

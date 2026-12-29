@@ -23,11 +23,30 @@ a pattern that must match exactly one series) and in what form USGS prices it.  
        'lab'        a laboratory-quantity price (1 gram ampoules)
   5. an element without such a row is absent ("no price in source"); nothing is filled in.
 Alloy / material estimates: mass-fraction-weighted sum of the element prices for every engmat.json record that carries
-a composition (`comp`); a record with an unpriced element gets a lower bound, a record without composition gets nothing.
+a composition (`comp`); a record with an unpriced element gets a lower bound.  tier = 'comp'.
+
+Metal records of MIL-HDBK-5J without a composition in engmat.json (steels, aluminium, magnesium, copper, beryllium,
+heat-resistant alloys) are estimated here in this order of preference, and every estimate names its tier:
+  'name'  the alloy name printed in the handbook encodes nominal wt.%: an element chain such as 9Ni-4Co-0.30C or
+          5Cr-Mo-V, or the precipitation-hardening stainless pattern (17-4PH = 17 Cr, 4 Ni; PH13-8Mo = 13 Cr, 8 Ni, Mo
+          named without an amount).  Parsed by NAME RULES below; nothing else about a designation is turned into numbers.
+  'text'  a sentence of the handbook states the nominal composition ("AF1410 is an iron base alloy with nominally 14
+          percent cobalt, ...").  Parsed from the pdftotext output by STATEMENT GRAMMARS below; the PDF page and the
+          sentence are recorded.  A sentence with a range or a limit ("7 to 9 percent", "less than") is not used.
+  'base'  no composition in the sources held: the price of the base metal alone (aluminium, magnesium, beryllium:
+          the records for which engmat.json names a base metal).  Alloying additions are not priced, so the number is
+          approximate: too low where the additions are dearer than the base metal, too high where they are cheaper.
+  none    carbon and low-alloy steels (USGS prints no steel product price in dollars, only a producer price index, and
+          the scrap price badly understates steel); stainless and other alloyed steels, heat-resistant alloys and
+          copper alloys without a parsed composition (chromium, nickel, cobalt or zinc decide their cost).
+Stated rules of the two composition tiers: the balance is the base metal of the handbook chapter; carbon in a steel is
+left in the iron balance (the steel scrap that stands in for iron already contains carbon; carbon has no price row); an
+element named without an amount stays in the balance and makes the estimate a lower bound (the builder checks that it
+is dearer than the base metal).
 
 Run with python -I.  scripts/verify_cost.py re-derives everything independently.
 """
-import csv, json, re, hashlib, datetime, collections, sys
+import csv, json, re, hashlib, datetime, collections, sys, subprocess
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / 'raw/cost'
@@ -240,9 +259,188 @@ for m in ENG['materials']:
     if unpriced: d['unpriced'] = unpriced
     est = sorted(s for s in priced if elements[s]['estimate'])
     if est: d['est_els'] = est
+    d['tier'] = 'comp'
     materials[m['id']] = d
-
 n_comp = sum(1 for m in ENG['materials'] if m.get('comp'))
+n_tier_comp = len(materials)
+
+# ---- MIL-HDBK-5J metal records without a composition in engmat.json: tiers 'name', 'text', 'base'
+MIL_F = ROOT / 'raw/design/milhdbk5j/MIL_HDBK_5J.pdf'
+MIL_SHA = 'a288e744c9362f05ac35837c4d7bb04cf99efd4c546d2c5bf56b147e77206f5c'      # same pin as scripts/build_engmat.py
+assert hashlib.sha256(MIL_F.read_bytes()).hexdigest() == MIL_SHA, 'sha256 mismatch: MIL_HDBK_5J.pdf (run scripts/fetch_design_raw.sh)'
+MILTXT = subprocess.run(['pdftotext', '-layout', str(MIL_F), '-'], check=True, capture_output=True).stdout.decode('utf8', 'replace')
+# one string per PDF page: words broken at a line end rejoined, white space collapsed
+# (an element chain broken at a line end, "Al-Zn-" / "Mg-Cu-Zr", keeps its hyphen)
+PAGES = [re.sub(r'\s+', ' ', re.sub(r'(?<=[a-z])-\n\s*(?=[a-z])', '', re.sub(r'(?<=-[A-Z][a-z])-\n\s*(?=[A-Z][a-z]?-)', '-', pg))) for pg in MILTXT.split('\f')]
+CHAPTER_BASE = {'steel': 'Fe', 'al': 'Al', 'mg': 'Mg', 'cu': 'Cu', 'be': 'Be'}      # balance element = the metal of the handbook chapter (2, 3, 4, 7.3, 7.2)
+BASE_TIER = ('Al', 'Mg', 'Be')                                                       # base-metal estimate only for these
+ELNAME = {('aluminum' if e['name'] == 'Aluminium' else e['name'].lower()): s for s, e in EL.items()}
+ELNAME['columbium'] = 'Nb'
+BASEWORD = {'iron': 'Fe'}
+r6 = lambda x: round(x, 6)
+
+# NAME RULES (the name must start with the designation)
+CHAIN = re.compile(r'^((?:\d*\.?\d+)?[A-Z][a-z]?(?:-(?:\d*\.?\d+)?[A-Z][a-z]?)+)(?=\s|$)')      # 9Ni-4Co-0.30C, 9Ni-4Co-.20C, 5Cr-Mo-V
+PH_A = re.compile(r'^(\d+)-(\d+)PH(?=\s|$)')                                                      # 17-4PH: Cr, Ni
+PH_B = re.compile(r'^PH(\d+)-(\d+)([A-Z][a-z]?)(?=\s|$)')                                         # PH13-8Mo: Cr, Ni, third element named
+
+
+def name_parse(name):
+    """(wt.% by element, [elements named without an amount], rule) or None"""
+    m = PH_A.match(name)
+    if m: return {'Cr': float(m.group(1)), 'Ni': float(m.group(2))}, [], 'precipitation-hardening stainless name: first number wt.% Cr, second wt.% Ni'
+    m = PH_B.match(name)
+    if m and m.group(3) in AW: return {'Cr': float(m.group(1)), 'Ni': float(m.group(2))}, [m.group(3)], 'precipitation-hardening stainless name: first number wt.% Cr, second wt.% Ni, third element named without an amount'
+    m = CHAIN.match(name)
+    if m:
+        wt, bare = {}, []
+        for tok in m.group(1).split('-'):
+            x, sym = re.fullmatch(r'(\d*\.?\d+)?([A-Z][a-z]?)', tok).groups()
+            if sym not in AW or sym in wt or sym in bare: return None          # not an element, or named twice: not a composition
+            if x is None: bare.append(sym)
+            else: wt[sym] = float(x)
+        if not wt or not (set(wt) | set(bare)) - {'C'}: return None            # no amount at all, or carbon only
+        return wt, bare, 'element chain in the alloy name: numbers are nominal wt.%'
+    return None
+
+
+# STATEMENT GRAMMARS: (pattern, kind).  "list" = "14 percent cobalt, 10 percent nickel, ... and 0.15 percent carbon"
+ITEM = r'\d+(?:\.\d+)? percent (?:\(nominal\) )?[a-z]+'
+LIST = rf'{ITEM}(?:,? (?:and )?{ITEM})*'
+GRAMMARS = [
+    (re.compile(rf'\b(?P<a>[A-Z][A-Za-z0-9-]*\d[A-Za-z0-9]*) is an (?P<b>[a-z]+) base alloy with nominally (?P<list>{LIST})(?=\.)'), 'list'),
+    (re.compile(rf'\bType (?P<a>\d{{3}}) \((?P<list>{LIST})\)'), 'list'),
+    (re.compile(rf'\bType (?P<a>\d{{3}}), contains (?P<list>{LIST})(?=\.)'), 'list'),
+    (re.compile(rf'designated (?P<a>[A-Z]\d{{5}}), which contains (?P<list>{LIST}), are presented in this section'), 'section'),
+    (re.compile(r'(?P<a>\d{4}) is a (?P<chain>\d+(?:\.\d+)?[A-Z][a-z]?(?:-\d+(?:\.\d+)?[A-Z][a-z]?)+) aluminum alloy'), 'chain'),
+]
+SECTION = re.compile(r'\b(\d\.\d+\.\d+)\.0 Comments and Properties', re.I)
+STATEMENTS = {}
+for pi, pg in enumerate(PAGES, start=1):
+    for pat, kind in GRAMMARS:
+        for m in pat.finditer(pg):
+            if kind == 'chain':
+                wt = {}
+                for x, sym in re.findall(r'(\d+(?:\.\d+)?)([A-Z][a-z]?)', m.group('chain')):
+                    assert sym in AW and sym not in wt, m.group(0); wt[sym] = float(x)
+            else:
+                wt = {}
+                for x, word in re.findall(r'(\d+(?:\.\d+)?) percent (?:\(nominal\) )?([a-z]+)', m.group('list')):
+                    assert word in ELNAME and ELNAME[word] not in wt, m.group(0); wt[ELNAME[word]] = float(x)
+            st = dict(wt=wt, page=pi, quote=m.group(0), kind=kind)
+            if 'b' in m.groupdict(): st['base'] = BASEWORD[m.group('b')]
+            if kind == 'section':
+                sec = SECTION.findall(pg[:m.start()]); assert sec, m.group(0); st['section'] = sec[-1]
+            assert m.group('a') not in STATEMENTS, f"two statements for {m.group('a')}"
+            STATEMENTS[m.group('a')] = st
+
+
+def statement_for(m):
+    """the handbook statement that applies to an engmat record: the alloy designation stands in the record name, or the
+    statement says it covers its whole section and the record is a table of that section"""
+    hit = []
+    for a, st in STATEMENTS.items():
+        if re.search(rf'(?<![A-Za-z0-9.]){re.escape(a)}(?![0-9.])', m['name']): hit.append((a, st, 'alloy designation in the record name'))
+        elif st.get('section') and m['id'].startswith(f"mil:{st['section']}."): hit.append((a, st, f"the sentence covers the whole of section {st['section']}"))
+    assert len(hit) <= 1, (m['id'], [h[0] for h in hit])
+    return hit[0] if hit else None
+
+
+def table_loc(m):
+    return next(m['props'][k]['loc'] for k in ('sy', 'rho', 'kic') if k in m['props'])
+
+
+# additions the handbook NAMES for an alloy (no amounts): first sentence of its "Comments and Properties" paragraph, either an
+# element chain ("2090 is an Al-Cu-Li alloy") or "magnesium-base ... alloy containing aluminum and zinc".  Used only to say
+# what a base-metal estimate leaves out, and to withhold it as a value when a named addition is DEAR_FACTOR times dearer
+# than the base metal (one percent of such an addition already moves the figure by more than ten percent).
+DEAR_FACTOR = 10
+FIRST = re.compile(r'\b(\d\.\d+\.\d+)\.0 +Comments and Properties ?— ?(.*?\.)(?= |$)', re.I)
+NAMED = {}
+for pi, pg in enumerate(PAGES, start=1):
+    for m in FIRST.finditer(pg):
+        sec, sent = m.group(1), m.group(2)
+        els = None
+        c = re.search(r'(?<![A-Za-z0-9-])([A-Z][a-z]?(?:-[A-Z][a-z]?)+)(?![A-Za-z0-9-])', sent)
+        k = re.search(r'-base (?:casting )?alloy containing ([^.]*)\.', sent)
+        if c and all(x in AW for x in c.group(1).split('-')): els = c.group(1).split('-')
+        elif k: els = [ELNAME[w] for w in re.findall(r'[a-z]+', k.group(1)) if w in ELNAME]
+        if els is not None:
+            assert sec not in NAMED, sec
+            NAMED[sec] = dict(els=list(dict.fromkeys(els)), page=pi, quote=sent)
+
+NONE_WHY = dict(
+    steel_price='carbon or low-alloy steel: USGS prints no steel product price in dollars (only a producer price index), and the scrap price would badly understate steel',
+    alloyed='no composition in the sources held, and additions such as chromium, nickel, cobalt or zinc can decide the cost of this alloy: a base-metal figure would mislead',
+)
+none_why, tiers_new = {}, collections.Counter()
+for m in ENG['materials']:
+    if m.get('comp') or m.get('src') != 'mil': continue
+    fam = m['family']; base = CHAPTER_BASE.get(fam)
+    wt = bare = src = None
+    np_ = name_parse(m['name']) if base else None
+    st = statement_for(m)
+    if np_:
+        wt, bare, rule = np_
+        src = dict(kind='name', rule=rule, name=m['name'], loc=table_loc(m))
+        tier = 'name'
+    elif st and base:
+        a, s_, why = st
+        assert s_.get('base', base) == base, (m['id'], a)
+        wt, bare = dict(s_['wt']), []
+        src = dict(kind='text', alloy=a, page=s_['page'], quote=s_['quote'], applies=why, loc=f"MIL-HDBK-5J, PDF p. {s_['page']}")
+        tier = 'text'
+    if wt is not None:
+        folded = {}
+        if base == 'Fe' and 'C' in wt: folded['C'] = r6(wt.pop('C') / 100)                  # carbon stays in the iron balance
+        assert base not in wt and all(s in AW for s in wt), m['id']
+        comp = {s: r6(x / 100) for s, x in wt.items()}
+        comp[base] = r6(1 - sum(comp.values()))
+        assert 0.5 < comp[base] < 1, (m['id'], comp)
+        priced = {s: w for s, w in comp.items() if s in elements}
+        unpriced = sorted(s for s in comp if s not in elements)
+        assert base in priced, m['id']
+        for s in bare: assert s in elements and elements[s]['usd_kg_raw'] > elements[base]['usd_kg_raw'], (m['id'], s)   # then the sum is a lower bound
+        raw = sum(w * elements[s]['usd_kg_raw'] for s, w in priced.items())
+        d = dict(usd_kg=sig2(raw), usd_kg_raw=round(raw, 6), inr_kg=sig2(raw * rate), covered=r6(sum(priced.values())), lower_bound=bool(unpriced or bare),
+                 tier=tier, base=base, comp=comp, src=src)
+        if unpriced: d['unpriced'] = unpriced
+        if bare: d['unquantified'] = bare
+        if folded: d['folded'] = folded
+        est = sorted(s for s in priced if elements[s]['estimate'])
+        if est: d['est_els'] = est
+        materials[m['id']] = d; tiers_new[tier] += 1
+    elif m.get('base') in BASE_TIER and m['base'] == base:
+        b = m['base']; raw = elements[b]['usd_kg_raw']
+        nm = NAMED.get(re.match(r'mil:(\d\.\d+\.\d+)\.', m['id']).group(1))
+        adds = [s for s in nm['els'] if s != b] if nm else []
+        dear = [s for s in adds if s in elements and elements[s]['usd_kg_raw'] > DEAR_FACTOR * raw]
+        d = dict(usd_kg=sig2(raw), usd_kg_raw=round(raw, 6), inr_kg=sig2(raw * rate), covered=1.0, lower_bound=bool(dear), tier='base', base=b,
+                 src=dict(kind='base', loc=table_loc(m)))
+        if nm: d['additions'] = adds; d['src'].update(page=nm['page'], quote=nm['quote'])
+        if dear: d['dear'] = dear
+        if elements[b]['estimate']: d['est_els'] = [b]
+        materials[m['id']] = d; tiers_new['base'] += 1
+    else:
+        none_why[m['id']] = 'steel_price' if m.get('base') == 'Fe' else 'alloyed'
+
+by_ft = collections.defaultdict(collections.Counter)
+for m in ENG['materials']:
+    d = materials.get(m['id'])
+    by_ft[m['family']][(d['tier'] + ('_lower' if d['lower_bound'] else '')) if d else 'none'] += 1
+n_tier = collections.Counter(d['tier'] for d in materials.values())
+n_value = collections.Counter(d['tier'] for d in materials.values() if not d['lower_bound'])
+TIERS = dict(
+    comp='composition estimate: composition of the record (pure element, or alloy composition of its source)',
+    name='composition estimate: nominal composition read from the alloy name, balance base metal',
+    text='composition estimate: nominal composition stated in MIL-HDBK-5J, balance base metal',
+    base='base-metal estimate: alloying additions not priced',
+)
+TIER_NOTE = dict(
+    name='Only the elements in the name are priced; everything else is counted as base metal.',
+    text='Only the elements the handbook sentence names are priced; everything else is counted as base metal.',
+    base='Price of the base metal alone. Too low where the additions are dearer than the base metal (a lower bound for high-value additions), slightly too high where they are cheaper.',
+)
 LABEL = 'raw-material estimate: element prices only, excludes melting, alloying, processing, scrap and margin'
 NOTE = (f'Prices: USGS MCS 2026 ({FX_YEAR} averages, mostly USGS estimates), INR at {rate:.2f} per USD (Fed H.10, {FX_YEAR} mean). '
         'Taken when this explorer was built; current prices vary.')
@@ -253,7 +451,16 @@ out = dict(
                'exact unit factors only', 'compound or concentrate prices divided by the mass fraction of the element (atomic masses of elements.json): Estimate',
                'another product form printed by USGS and used unchanged: Estimate, form named', 'no row, no price: the element is absent',
                'display values rounded to 2 significant figures; usd_kg_raw keeps the unrounded number',
-               'material estimate = sum of mass fraction x usd_kg_raw over the priced elements of comp (engmat.json); lower_bound when an element is unpriced'],
+               'material estimate = sum of mass fraction x usd_kg_raw over the priced elements of comp (engmat.json); lower_bound when an element is unpriced',
+               'MIL-HDBK-5J metal records without comp: composition from the alloy name (tier name), else from a sentence of the handbook (tier text), balance = base metal of the chapter; else the base-metal price for aluminium, magnesium and beryllium records (tier base); else no estimate',
+               f'base-metal estimate: additions the handbook names (without amounts) are listed; when one is more than {DEAR_FACTOR} times dearer than the base metal the figure is a lower bound',
+               'carbon in a steel stays in the iron balance; an element named without an amount stays in the balance and makes the estimate a lower bound',
+               'no steel product price in the source: carbon and low-alloy steels get no estimate; iron in a composition estimate is priced at the steel scrap price'],
+        tiers=TIERS, tier_note=TIER_NOTE, none_why_text=NONE_WHY, none_why=none_why,
+        dear_factor=DEAR_FACTOR, steel_price=dict(found=False, checked='USGS MCS 2026, chapter IRON AND STEEL: the only Price statistic is "Producer price index, steel mill products (1982=100)" (unit: index); no steel product, semi-finished steel or pig iron price in dollars'),
+        n_by_tier=dict(n_tier), n_value_by_tier=dict(n_value), n_by_family_tier={f: dict(c) for f, c in by_ft.items()},
+        statements={a: dict(page=st['page'], quote=st['quote'], wt=st['wt']) for a, st in STATEMENTS.items()},
+        mil=dict(file='raw/design/milhdbk5j/MIL_HDBK_5J.pdf', sha256=MIL_SHA, pdftotext=subprocess.run(['pdftotext', '-v'], capture_output=True).stderr.decode().split('\n')[0]),
         kinds=dict(metal='USGS prices the element itself (metal or elemental form)', contained='compound or concentrate price divided by the mass fraction of the element: understates the metal',
                    printed='price printed by USGS for another product form, used unchanged', lab='laboratory-quantity price'),
         units=dict(kg_per_pound=LB, kg_per_troy_ounce=TROY_OZ, kg_per_metric_ton=TONNE, kg_per_metric_ton_unit=MTU, kg_per_gram=GRAM),
@@ -281,7 +488,9 @@ out = dict(
 if __name__ == '__main__':
     print(f"{len(elements)} elements priced {dict(counts)}; {out['meta']['n_has_data_priced']} of {out['meta']['n_has_data']} site elements; unpriced: {out['meta']['has_data_unpriced']}")
     print(f"INR per USD {rate} (n={len(yr)}), latest {fx[-1]}")
-    print(f"materials: {len(materials)} of {n_comp} with comp ({out['meta']['n_materials_lower_bound']} lower bounds)")
+    print(f"materials: {len(materials)} estimates; {n_tier_comp} of {n_comp} with comp; by tier {dict(n_tier)}; lower bounds {out['meta']['n_materials_lower_bound']}; none with reason {len(none_why)}")
+    for f, c in by_ft.items(): print('   ', f, dict(c))
+    for a, st in STATEMENTS.items(): print('    statement', a, st['wt'], 'p.', st['page'])
     old = {s: e.get('Price_USD_kg') for s, e in EL.items()}
     for s, e in out['elements'].items():
         ratio = e['usd_kg_raw'] / old[s] if old.get(s) else None

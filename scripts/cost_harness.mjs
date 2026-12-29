@@ -12,10 +12,13 @@ const cost = J('cost'), elements = J('elements'), engmat = J('engmat')
 const F = {
   mixCost: (comp, basis) => { const r = mod.mixCost(cost, comp, elements, basis); return r && !r.none ? { usd: r.usd, inr: r.inr, raw: r.raw, covered: r.covered, unpriced: r.unpriced, lower: r.lower, est: r.est } : r },
   matCost: id => mod.matCost(cost, id),
+  tierText: id => mod.tierText(cost, mod.matCost(cost, id)),
+  noneWhy: id => mod.noneWhy(cost, id),
+  withoutBase: () => { const d = mod.withCost(engmat, cost), w = mod.withoutBase(d); return { n: w.meta.axes.cost.n, baseOut: w.meta.axes.cost.baseOut, same: mod.withoutBase(d) === w, ids: w.materials.filter(m => m.props.cost).map(m => m.id), left: d.materials.filter(m => m.props.cost?.tier === 'base').length } },
   partCost: (id, mass) => { const r = mod.partCost(cost, id, mass); return r && { usd: r.usd, inr: r.inr, lower: r.lower } },
   elPrice: s => { const r = mod.elPrice(cost, s); return r && { usd: r.usd, inr: r.inr } },
   withCost: () => { const d = mod.withCost(engmat, cost); return { n: d.meta.axes.cost.n, same: mod.withCost(engmat, cost) === d, untouched: !engmat.meta.axes.cost && !engmat.materials.some(m => m.props.cost),
-    props: Object.fromEntries(d.materials.filter(m => m.props.cost).map(m => [m.id, m.props.cost.v])) } },
+    props: Object.fromEntries(d.materials.filter(m => m.props.cost).map(m => [m.id, m.props.cost.v])), tiers: Object.fromEntries(d.materials.filter(m => m.props.cost).map(m => [m.id, m.props.cost.tier])), byTier: d.meta.axes.cost.byTier } },
   fmt: (u, i) => [mod.fmtUSD(u), mod.fmtINR(i)],
   // designer: exponents of the index under the cost objective, and the order of the ranking it gives (ids, with rank)
   indexOf: (c, k, o) => design.indexOf(c, k, o),

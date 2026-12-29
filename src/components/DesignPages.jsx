@@ -7,7 +7,7 @@ import { FAMILIES, FAM, famColor, lo, hi, mid, fmtProp, fmtNum, AXIS_ORDER, PROP
   guideSlope, CHART_GUIDES, axesFor, SIZING_INPUTS, INPUT_META, sizeComponent, INDEX_SOURCE, isMix, lcaText, objOf } from '../lib/design'
 
 const Component3D = lazy(() => import('./Component3D'))   // three.js: fetched only when a 3D view is actually shown
-import { useEngmatCost, CostAxisNote, SizedCostStat } from './Cost'
+import { useEngmatCost, CostAxisNote, SizedCostStat, CostTierBadge, MatCostLine, withoutBase } from './Cost'
 export const useEngmat = useEngmatCost   // engmat.json with the approximate cost property laid over it (cost.json)
 
 const ASHBY = 'M. F. Ashby, Materials Selection in Mechanical Design (Butterworth-Heinemann)'
@@ -78,7 +78,7 @@ export function MaterialCard({ m, data, onClose }) {
         {keys.map(k => { const p = m.props[k]; return (
           <div key={k} className="border-t border-[var(--border)] py-1.5 min-w-0">
             <dt className="text-[var(--dim)]">{ax[k].label.split(' (')[0]}</dt>
-            <dd className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><span className="mono">{fmtProp(p)} <span className="text-[var(--dim)]">{p.fmt ? "per kg" : ax[k].unit}</span>{p.err ? <span className="text-[var(--dim)]"> ±{p.err}</span> : null}</span><BasisBadge basis={p.basis} title={data.meta.basis[p.basis]} /><LcaBadge p={p} both title={data.meta.lca?.[p.lca]} /></dd>
+            <dd className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><span className="mono">{fmtProp(p)} <span className="text-[var(--dim)]">{p.fmt ? "per kg" : ax[k].unit}</span>{p.err ? <span className="text-[var(--dim)]"> ±{p.err}</span> : null}</span><BasisBadge basis={p.basis} title={data.meta.basis[p.basis]} /><LcaBadge p={p} both title={data.meta.lca?.[p.lca]} /><CostTierBadge p={p} /></dd>
             <dd className="text-[10.5px] text-[var(--dim)] leading-snug mt-0.5" style={{ overflowWrap: 'anywhere' }}>{where(p)}</dd>
           </div>) })}
       </dl>
@@ -89,12 +89,13 @@ export function MaterialCard({ m, data, onClose }) {
             <tr key={k} className="border-t border-[var(--border)] align-top">
               <td className="py-1 pr-2 whitespace-nowrap">{ax[k].label.split(' (')[0]}</td>
               <td className="py-1 text-right mono whitespace-nowrap">{fmtProp(p)} <span className="text-[var(--dim)]">{p.fmt ? "per kg" : ax[k].unit}</span>{p.err ? <span className="text-[var(--dim)]"> ±{p.err}</span> : null}</td>
-              <td className="py-1 pl-2"><span className="inline-flex flex-wrap gap-1"><BasisBadge basis={p.basis} title={data.meta.basis[p.basis]} /><LcaBadge p={p} both title={data.meta.lca?.[p.lca]} /></span></td>
+              <td className="py-1 pl-2"><span className="inline-flex flex-wrap gap-1"><BasisBadge basis={p.basis} title={data.meta.basis[p.basis]} /><LcaBadge p={p} both title={data.meta.lca?.[p.lca]} /><CostTierBadge p={p} /></span></td>
               <td className="py-1 pl-2 text-[10.5px] text-[var(--dim)] min-w-[180px]">{where(p)}</td>
             </tr>) })}
           </tbody>
         </table>
       </div>
+      {!m.props.cost && <MatCostLine id={m.id} />}
       {FAM[m.family].brittle && <div className="text-[11px] text-[var(--dim)] leading-snug flex gap-1.5"><Info size={12} className="mt-0.5 shrink-0" /><span><b style={{ color: 'var(--text)' }}>Brittle material: no yield strength.</b> Its flexural strength (modulus of rupture) and compressive strength are listed as their own properties and are not used as σ. Indices that contain σ report it as not assessable; indices built on stiffness rank it.</span></div>}
       {m.flags?.map((f, i) => <div key={i} className="text-[11px] text-amber-500 flex gap-1.5"><AlertTriangle size={12} className="mt-0.5 shrink-0" />{f}</div>)}
       {m.doi && <a className="link text-[11.5px] inline-flex items-center gap-1" href={`https://doi.org/${m.doi}`} target="_blank" rel="noreferrer"><ExternalLink size={11} /> original paper (doi:{m.doi})</a>}
@@ -115,7 +116,9 @@ export function MaterialCard({ m, data, onClose }) {
 // =====================================================================================================
 // Materials chart: the engineering-materials layer of the Ashby page
 export function EngLayer({ seg }) {
-  const data = useEngmat()
+  const data0 = useEngmat()
+  const [baseIn, setBaseIn] = useState(true)   // cost axis: base-metal estimates (aluminium, magnesium, beryllium records) are plotted, marked, unless switched off
+  const data = baseIn ? data0 : withoutBase(data0)
   const { route, navigate } = useApp()
   const [xKey, setX] = useState(route.params.x && AXIS_ORDER.includes(route.params.x) ? route.params.x : 'rho')
   const [yKey, setY] = useState(route.params.y && AXIS_ORDER.includes(route.params.y) ? route.params.y : 'E')
@@ -171,7 +174,7 @@ export function EngLayer({ seg }) {
             <b>{nPass}</b> of {rows.length} pass above the line <span className="mono">{indexText(G.e)} ≥ {fmtNum(M0)}</span> (whole range above it){nStr ? <>, <b>{nStr}</b> straddle it (dashed ring)</> : null}. Drag the line, or focus it and use ↑ ↓. Slope from the index for a {G.use}: {INDEX_SOURCE}, Table {G.t}.
           </div>)}
         {lcaAx.length > 0 && <LcaNote n={rows.filter(r => lcaAx.some(k => isMix(r.m.props[k]))).length} of={rows.length} />}
-        {(xKey === 'cost' || yKey === 'cost') && <CostAxisNote data={data} />}
+        {(xKey === 'cost' || yKey === 'cost') && <CostAxisNote data={data} baseIn={baseIn} setBaseIn={setBaseIn} />}
         <BiasNote />
       </div>
       {selM && <MaterialCard m={selM} data={data} onClose={() => setSel(null)} />}
@@ -185,8 +188,8 @@ export function EngLayer({ seg }) {
             <tr key={r.m.id} className="border-t border-[var(--border)] cursor-pointer hover:bg-[var(--panel2)]" onClick={() => setSel(r.m.id)}>
               <td className="py-1 pr-2"><button className="text-left hover:text-[var(--accent)]" onClick={() => setSel(r.m.id)}>{r.m.name}</button>{subTag(r.m) && <span className="block text-[10.5px] text-[var(--dim)]">{subTag(r.m)}</span>}</td>
               <td className="pr-2 whitespace-nowrap"><span className="inline-flex items-center gap-1.5"><FamDot id={r.m.family} />{FAM[r.m.family].label}</span></td>
-              <td className="text-right mono whitespace-nowrap">{fmtProp(r.m.props[yKey])} <BasisBadge basis={r.m.props[yKey].basis} /><LcaBadge p={r.m.props[yKey]} /></td>
-              <td className="text-right mono whitespace-nowrap">{fmtProp(r.m.props[xKey])} <BasisBadge basis={r.m.props[xKey].basis} /><LcaBadge p={r.m.props[xKey]} /></td>
+              <td className="text-right mono whitespace-nowrap">{fmtProp(r.m.props[yKey])} <BasisBadge basis={r.m.props[yKey].basis} /><LcaBadge p={r.m.props[yKey]} /><CostTierBadge p={r.m.props[yKey]} /></td>
+              <td className="text-right mono whitespace-nowrap">{fmtProp(r.m.props[xKey])} <BasisBadge basis={r.m.props[xKey].basis} /><LcaBadge p={r.m.props[xKey]} /><CostTierBadge p={r.m.props[xKey]} /></td>
               {G && <td className="text-right mono whitespace-nowrap">{fmtNum(r.lo)}{r.hi !== r.lo ? `–${fmtNum(r.hi)}` : ''}</td>}
             </tr>))}</tbody>
         </table>
@@ -246,7 +249,9 @@ export function ComponentView({ kind, family }) {
 const LIMITS = [['sy', 'min', 'σ ≥', 'MPa'], ['E', 'min', 'E ≥', 'GPa'], ['kic', 'min', 'K_Ic ≥', 'MPa·m^0.5'], ['rho', 'max', 'ρ ≤', 'g/cm³'], ['co2', 'max', 'CO₂ ≤', 'kg/kg']]
 
 export function ComponentDesigner() {
-  const data = useEngmat()
+  const data0 = useEngmat()
+  const [baseIn, setBaseIn] = useState(true)   // cost objective: base-metal estimates are ranked, marked, unless switched off
+  const data = baseIn ? data0 : withoutBase(data0)
   const { route, navigate, brief } = useApp()
   const q = route.params
   const comp = compId(q.c) || 'beam'
@@ -327,7 +332,7 @@ export function ComponentDesigner() {
         <div className="card p-3 sm:p-4 flex flex-col gap-2 min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <div className="text-xs font-semibold">Ranking · {ranked.length} assessable</div>
-            <div className="text-[11.5px] text-[var(--dim)]">{failed.length} screened out by the limits · <button className="link" onClick={() => setShowNA(v => !v)} aria-expanded={showNA}>{na.length} not assessable</button>{obj === 'co2' && nMixOut > 0 && <> · <button className="link" onClick={() => setMixIn(v => !v)} aria-pressed={mixIn}>{mixIn ? `${nMixOut} supply-mix CO₂ values included (show primary production only)` : `${nMixOut} with a supply-mix CO₂ value not ranked (include them)`}</button></>}</div>
+            <div className="text-[11.5px] text-[var(--dim)]">{failed.length} screened out by the limits · <button className="link" onClick={() => setShowNA(v => !v)} aria-expanded={showNA}>{na.length} not assessable</button>{obj === 'co2' && nMixOut > 0 && <> · <button className="link" onClick={() => setMixIn(v => !v)} aria-pressed={mixIn}>{mixIn ? `${nMixOut} supply-mix CO₂ values included (show primary production only)` : `${nMixOut} with a supply-mix CO₂ value not ranked (include them)`}</button></>}{idx.e.cost != null && <> · <button className="link" data-testid="cost-base-link" onClick={() => setBaseIn(v => !v)} aria-pressed={baseIn}>{baseIn ? `${ranked.filter(r => r.m.props.cost?.tier === 'base').length} base-metal cost estimates ranked, marked (leave them out)` : 'base-metal cost estimates not ranked (include them)'}</button></>}</div>
             <button className="pill hover:border-[var(--border-strong)] ml-auto" onClick={() => csv(`ranking_${comp}_${cons}_${obj}.csv`, ['rank', 'tie', 'material', 'family', 'M_low', 'M_high', 'bases'],
               ranked.map(r => [r.rank, r.tie ? 'tie' : '', r.m.name, r.m.family, r.lo, r.hi, basesOf(r.m, idx.e).map(([s, b, p]) => `${s} ${b}${p.lca ? `, ${p.lca === 'primary' ? 'primary production' : 'supply mix'}` : ''}`).join('; ')]))}><Download size={12} /> CSV</button>
           </div>
@@ -345,7 +350,7 @@ export function ComponentDesigner() {
                   <span className="mono text-[12px] text-[var(--dim)]">{r.tie ? '=' : ''}{r.rank}</span>
                   <span className="min-w-0">
                     <span className="flex items-center gap-1.5 text-[12.5px] font-medium"><FamDot id={r.m.family} /><span className="truncate">{r.m.name}</span></span>
-                    <span className="flex flex-wrap items-center gap-1 mt-0.5 text-[10.5px] text-[var(--dim)]">{subTag(r.m) && <span className="mr-1">{subTag(r.m)}</span>}{basesOf(r.m, idx.e).map(([s, b, p]) => <span key={s} className="inline-flex items-center gap-0.5"><span className="mono">{s}</span><BasisBadge basis={b} /><LcaBadge p={p} /></span>)}</span>
+                    <span className="flex flex-wrap items-center gap-1 mt-0.5 text-[10.5px] text-[var(--dim)]">{subTag(r.m) && <span className="mr-1">{subTag(r.m)}</span>}{basesOf(r.m, idx.e).map(([s, b, p]) => <span key={s} className="inline-flex items-center gap-0.5"><span className="mono">{s}</span><BasisBadge basis={b} /><LcaBadge p={p} /><CostTierBadge p={p} /></span>)}</span>
                   </span>
                   <span className="col-span-2 sm:col-span-1 flex items-center gap-2 mt-1 sm:mt-0">
                     <span className="relative flex-1 h-3 rounded bg-[var(--cell)]" aria-hidden="true">
@@ -359,7 +364,7 @@ export function ComponentDesigner() {
           {!ranked.length && <div className="text-sm text-[var(--dim)] py-8 text-center">No material is assessable with these limits and families.</div>}
           {ranked.length > nShow && <button className="link text-[12px] self-start" onClick={() => setNShow(n => n + 50)}>show {Math.min(50, ranked.length - nShow)} more of {ranked.length - nShow}</button>}
           {idx.e.co2 != null && <LcaNote n={ranked.filter(r => isMix(r.m.props.co2)).length} of={ranked.length} />}
-          {idx.e.cost != null && <CostAxisNote data={data} ranked />}
+          {idx.e.cost != null && <CostAxisNote data={data} ranked baseIn={baseIn} setBaseIn={setBaseIn} />}
           <BrittleNote usesSigma={idx.e.sy != null} nBrittle={data.materials.filter(m => FAM[m.family].brittle && !hidden.has(m.family)).length} nRanked={ranked.filter(r => FAM[r.m.family].brittle).length} />
           <BiasNote />
         </div>
@@ -383,7 +388,7 @@ export function ComponentDesigner() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {siz.dims.map(([l, v, u]) => <div key={l} className="stat"><div className="v mono !text-[17px]">{fmtNum(v)} <span className="text-[11px] font-normal text-[var(--dim)]">{u}</span></div><div className="k">{l}</div></div>)}
                   {siz.mass != null && <div className="stat"><div className="v mono !text-[17px]">{fmtNum(siz.mass)} <span className="text-[11px] font-normal text-[var(--dim)]">kg</span></div><div className="k">Estimated mass</div></div>}
-                  <SizedCostStat usd={siz.cost} />
+                  <SizedCostStat usd={siz.cost} id={selM.id} p={selM.props.cost} />
                   {siz.co2 != null && <div className="stat"><div className="v mono !text-[17px]">{fmtNum(siz.co2)} <span className="text-[11px] font-normal text-[var(--dim)]">kg CO₂e</span></div><div className="k">Estimated embodied CO₂ of the material ({isMix(selM.props.co2) ? 'supply-mix value, not comparable with primary production' : 'primary production'})</div></div>}
                 </div>
               ) : <div className="text-[11.5px] text-[var(--dim)]">Enter positive values to size the section.</div>}

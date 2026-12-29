@@ -209,7 +209,7 @@ function Tip({ p, xKey, yKey, ax, px, py, W, H, state, sources }) {
       <div className="text-[var(--dim)]">{FAM[m.family].label}{m.cond?.length ? ` · ${m.cond.slice(0, 3).join(', ')}${m.cond.length > 3 ? ' …' : ''}` : ''}{m.kind === 'fracture record' ? ' · fracture-toughness record' : ''}</div>
       {[yKey, xKey].map(k => { const q = m.props[k]; return (
         <div key={k} className="mt-1.5">
-          <div className="flex items-center gap-1.5 flex-wrap"><span className="text-[var(--dim)]">{ax[k].label.split(' (')[0]}</span><b className="mono">{fmtProp(q)}</b><span className="text-[var(--dim)]">{ax[k].unit}</span><BasisBadge basis={q.basis} /><LcaBadge p={q} both /></div>
+          <div className="flex items-center gap-1.5 flex-wrap"><span className="text-[var(--dim)]">{ax[k].label.split(' (')[0]}</span><b className="mono">{fmtProp(q)}</b><span className="text-[var(--dim)]">{ax[k].unit}</span><BasisBadge basis={q.basis} /><LcaBadge p={q} both />{q.tier === 'base' && <span className="badge" style={{ border: '1px dashed color-mix(in srgb, #f59e0b 80%, transparent)', background: 'color-mix(in srgb, #f59e0b 14%, transparent)', color: 'var(--text)' }}>base metal only</span>}</div>
           <div className="text-[10.5px] text-[var(--dim)]">{sources[q.src]?.cite.split(',')[0]} · {q.loc.length > 90 ? q.loc.slice(0, 88) + '…' : q.loc}</div>
         </div>) })}
       {state && <div className="mt-1.5 text-[10.5px]">{state === 'pass' ? 'Passes: its whole range is above the line.' : state === 'straddle' ? 'Straddles the line: passes at the top of its range only.' : 'Below the line.'}</div>}

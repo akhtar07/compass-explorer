@@ -2,7 +2,7 @@ import React from 'react'
 import { Coins } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { Ev } from './Evidence'
-import { elPrice, elSource, elWhy, mixCost, matCost, partCost, fmtUSD, fmtINR, withCost } from '../lib/cost'
+import { elPrice, elSource, elWhy, mixCost, matCost, partCost, fmtUSD, fmtINR, withCost, withoutBase, tierText, noneWhy } from '../lib/cost'
 
 // Approximate price layer (public/data/cost.json, scripts/build_cost.py). Rough on purpose: two significant figures, USD and INR
 // side by side, the Estimate badge wherever the number is not the price of the metal itself, and the dated note under every use.
@@ -13,6 +13,30 @@ export function useEngmatCost() {
   const { useLazy } = useApp()
   const e = useLazy('engmat'), c = useLazy('cost')
   return e && c ? withCost(e, c) : null
+}
+export { withoutBase }
+const cap = t => (t ? t[0].toUpperCase() + t.slice(1) : t)
+const NO_COMP = 'This record has no element composition to price.'
+// short tier mark beside a cost value: base-metal estimates are marked apart from composition estimates
+export function CostTierBadge({ p }) {
+  const cost = useCost()
+  if (!cost || p?.tier !== 'base') return null
+  return <span className="badge" data-cost-tier="base" title={`${cap(cost.meta.tiers.base)}. ${cost.meta.tier_note.base}`} style={{ background: 'color-mix(in srgb, #f59e0b 14%, transparent)', color: 'var(--text)', border: '1px dashed color-mix(in srgb, #f59e0b 80%, transparent)' }}>base metal only</span>
+}
+// material card: how the cost estimate of this record was made (tier), or why there is none; a lower bound is shown here, never ranked
+export function MatCostLine({ id }) {
+  const cost = useCost()
+  if (!cost) return null
+  const c = matCost(cost, id), why = noneWhy(cost, id)
+  if (!c && !why) return null
+  return (
+    <div className="text-[11.5px] border-t border-[var(--border)] pt-2 leading-relaxed" data-testid="mat-cost-line" data-cost-tier={c ? c.tier : 'none'}>
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5"><Coins size={12} className="text-[var(--dim)]" aria-hidden="true" /><span className="text-[var(--dim)]">Raw-material cost</span>
+        {c ? <><Money usd={c.usd} inr={c.inr} lower={c.lower} /><Ev k="estimate" note={cost.meta.label} /><CostTierBadge p={c} />{c.lower && <span className="text-amber-500" data-cost="lower">lower bound, not ranked</span>}</>
+          : <span className="text-[var(--dim)]" data-cost="none">no estimate</span>}</div>
+      <div className="text-[10.5px] text-[var(--dim)] leading-snug" style={{ overflowWrap: 'anywhere' }}>{c ? tierText(cost, c) : `${cap(why)}.`} {cost.meta.note}</div>
+    </div>
+  )
 }
 
 const LOWER = 'An element of this composition has no price in the source, so the sum covers only the priced part: a lower bound.'
@@ -89,29 +113,35 @@ export function CompCost({ comp, basis = 'at', card = false, className = '' }) {
 export function PartCostStat({ id, mass }) {
   const cost = useCost()
   if (!cost) return null
-  const c = matCost(cost, id), p = partCost(cost, id, mass)
+  const c = matCost(cost, id), p = partCost(cost, id, mass), why = noneWhy(cost, id)
+  const tier = c ? cost.meta.tiers[c.tier].split(':')[0] : ''
   return (
-    <div className="stat !py-2 min-w-0" data-testid="part-cost" title={p ? `${cost.meta.label}. ${cost.meta.note}` : 'Only records with a composition (pure elements, titanium alloys) carry a raw-material estimate.'}>
-      {p ? <><div className="v !text-[19px] flex flex-wrap items-center gap-x-1.5">{p.lower ? '≥ ' : ''}{fmtUSD(p.usd)} · {fmtINR(p.inr)} <Ev k="estimate" note={`Mass times the raw-material estimate of this record (${fmtUSD(c.usd)}/kg). ${cost.meta.label}.`} /></div><div className="k">rough material cost of the part · {fmtUSD(c.usd)}/kg · {fmtINR(c.inr)}/kg · element prices only</div></>
-        : <><div className="v !text-[19px] text-[var(--dim)]">no estimate</div><div className="k">material cost · {c ? 'no mass' : 'this record has no composition to price'}</div></>}
+    <div className="stat !py-2 min-w-0" data-testid="part-cost" data-cost-tier={c ? c.tier : 'none'} title={p ? `${tierText(cost, c)} ${cap(cost.meta.label)}. ${cost.meta.note}` : c ? '' : `${cap(why || NO_COMP)}`}>
+      {p ? <><div className="v !text-[19px] flex flex-wrap items-center gap-x-1.5">{p.lower ? '≥ ' : ''}{fmtUSD(p.usd)} · {fmtINR(p.inr)} <Ev k="estimate" note={`Mass times the raw-material estimate of this record (${fmtUSD(c.usd)}/kg). ${tierText(cost, c)} ${cap(cost.meta.label)}.`} /><CostTierBadge p={c} /></div><div className="k">rough material cost of the part · {c.lower ? '≥ ' : ''}{fmtUSD(c.usd)}/kg · {fmtINR(c.inr)}/kg · {tier}{c.tier === 'base' ? ` (${c.base} price, additions not priced)` : ''}{c.lower ? ', lower bound' : ''}</div></>
+        : <><div className="v !text-[19px] text-[var(--dim)]">no estimate</div><div className="k">material cost · {c ? 'no mass' : why ? why.split(':')[0].split(',')[0] : 'no element composition to price'}</div></>}
     </div>
   )
 }
 // Component designer: cost of the sized component (USD from the cost property laid over the record)
-export function SizedCostStat({ usd }) {
+export function SizedCostStat({ usd, id, p }) {
   const cost = useCost()
   if (!cost) return null
-  if (usd == null) return <div className="stat" data-testid="sized-cost" data-cost="none"><div className="v !text-[17px] text-[var(--dim)]">no estimate</div><div className="k">Material cost: this record has no composition to price (only pure elements and titanium alloys carry a raw-material estimate)</div></div>
-  return <div className="stat" data-testid="sized-cost"><div className="v mono !text-[17px] flex flex-wrap items-center gap-x-1.5">{fmtUSD(usd)} · {fmtINR(usd * cost.meta.fx.mean)} <Ev k="estimate" note={`Mass times the raw-material estimate. ${cost.meta.label}.`} /></div><div className="k">Rough material cost (mass × raw-material estimate; element prices only)</div></div>
+  const c = matCost(cost, id)
+  if (usd == null) return <div className="stat" data-testid="sized-cost" data-cost="none"><div className="v !text-[17px] text-[var(--dim)]">no estimate</div><div className="k">Material cost: {c?.lower ? `only a lower bound for this record (${fmtUSD(c.usd)}/kg or more), not used as a value` : c ? 'base-metal estimates are switched off' : cap(noneWhy(cost, id) || NO_COMP).replace(/\.$/, '')}</div></div>
+  return <div className="stat" data-testid="sized-cost" data-cost-tier={c?.tier}><div className="v mono !text-[17px] flex flex-wrap items-center gap-x-1.5">{fmtUSD(usd)} · {fmtINR(usd * cost.meta.fx.mean)} <Ev k="estimate" note={`Mass times the raw-material estimate. ${c ? tierText(cost, c) : ''} ${cap(cost.meta.label)}.`} /><CostTierBadge p={p} /></div><div className="k">Rough material cost (mass × raw-material estimate; {c?.tier === 'base' ? `${c.base} price only, alloying additions not priced` : 'element prices only'})</div></div>
 }
-// under a chart or ranking that uses the cost axis: what it is, who has one, the dated note
-export function CostAxisNote({ data, ranked }) {
+// under a chart or ranking that uses the cost axis: what it is, who has one (by tier), the dated note
+export function CostAxisNote({ data, ranked, baseIn = true, setBaseIn }) {
   const cost = useCost()
   if (!cost) return null
-  const m = cost.meta
+  const m = cost.meta, T = m.n_by_tier, V = m.n_value_by_tier
+  const nLower = m.n_materials_lower_bound, nNone = m.n_materials_engmat - m.n_materials
   return (
     <div className="text-[11.5px] text-[var(--dim)] leading-relaxed" role="note" data-testid="cost-axis-note"><b style={{ color: 'var(--text)' }}>Cost is a rough raw-material estimate.</b> C<sub>m</sub> is the {m.label.replace('raw-material estimate: ', '')}: a sum of mass fraction × element price <Ev k="estimate" />.
-      {' '}Only the {data?.meta?.axes?.cost?.n ?? m.n_materials_full} records with a composition have one (pure elements and titanium alloys); the other {m.n_materials_engmat - (data?.meta?.axes?.cost?.n ?? m.n_materials_full)} materials, among them steels, aluminium alloys, woods, ceramics and polymers, have no estimate and are {ranked ? 'listed as not assessable, not ranked' : 'not plotted'}.
+      {' '}Coverage of the {m.n_materials_engmat} materials by tier: {V.comp} from the composition of the record (pure elements, titanium alloys); {V.name + V.text} steels, copper-beryllium and aluminium alloys from a nominal composition in MIL-HDBK-5J ({T.name} read from the alloy name, {T.text} from a sentence of the handbook; iron at the steel scrap price);
+      {' '}{V.base} aluminium, magnesium and beryllium records at the price of the base metal alone, marked <CostTierBadge p={{ tier: 'base' }} /> (additions not priced: too low where they are dearer than the base metal, slightly too high where they are cheaper);
+      {' '}{nLower} lower bounds (an addition named without an amount, or far dearer than the base metal) and {nNone} without an estimate (carbon and low-alloy steels: no steel product price in the source; other alloys without a composition in the sources held; woods, ceramics and polymers) are {ranked ? 'listed as not assessable, not ranked' : 'not plotted'}.
+      {setBaseIn && <>{' '}<label className="inline-flex items-center gap-1.5 text-[var(--text)]"><input type="checkbox" data-testid="cost-base-toggle" checked={baseIn} onChange={e => setBaseIn(e.target.checked)} /> include base-metal estimates ({V.base})</label>.</>}
       {' '}Rupees at {m.fx.mean} INR per USD. {m.note}</div>
   )
 }
@@ -127,7 +157,7 @@ export function CostTable() {
       <div className="text-xs font-semibold mb-1 flex items-center gap-1.5"><Coins size={13} className="text-[var(--accent)]" /> Approximate prices (cost.json): one USGS row per element</div>
       <div className="text-[11.5px] text-[var(--dim)] mb-2 max-w-4xl leading-relaxed">{m.n_elements} elements priced ({m.n_has_data_priced} of the {m.n_has_data} elements of the phase data; no price in source: {m.has_data_unpriced.join(', ')}), built {m.built}, source files retrieved {m.retrieved}.
         {' '}{m.n_by_kind.metal} are prices of the element itself; the others carry the Estimate badge and name their form. Rupees at {m.fx.mean} INR per USD: mean of the {m.fx.n_obs} daily observations of {m.fx.year} ({m.fx.source}); latest observation in the file {m.fx.latest} on {m.fx.latest_date}.
-        {' '}Material estimates: {m.n_materials_full} of the {m.n_materials_engmat} engineering materials (those with a composition). {m.label[0].toUpperCase()}{m.label.slice(1)}. {m.note}</div>
+        {' '}Material estimates: {m.n_materials} of the {m.n_materials_engmat} engineering materials ({m.n_by_tier.comp} from the composition of the record, {m.n_by_tier.name} from the alloy name and {m.n_by_tier.text} from a sentence of MIL-HDBK-5J, {m.n_by_tier.base} at the price of the base metal alone; {m.n_materials_lower_bound} of them are lower bounds). Carbon and low-alloy steels have none: {m.steel_price.checked}. {m.label[0].toUpperCase()}{m.label.slice(1)}. {m.note}</div>
       <details>
         <summary className="link text-[12px] cursor-pointer">Show the {m.n_elements} element prices and their source rows</summary>
         <div className="overflow-x-auto mt-2" role="region" aria-label="Element prices and their source rows" tabIndex={0}>
