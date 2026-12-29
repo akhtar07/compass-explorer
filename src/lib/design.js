@@ -42,8 +42,8 @@ export function fmtNum(v) {
 }
 export const fmtProp = p => (p == null ? '–' : lo(p) === hi(p) ? fmtNum(lo(p)) : `${fmtNum(lo(p))}–${fmtNum(hi(p))}`)
 
-export const PROP_SYMBOL = { rho: 'ρ', E: 'E', G: 'G', sy: 'σ', uts: 'σ_u', kic: 'K_Ic', kappa: 'λ', co2: 'CO₂', ced: 'CED', mor: 'σ_fl', sc: 'σ_c' }
-export const AXIS_ORDER = ['rho', 'E', 'sy', 'uts', 'mor', 'sc', 'kic', 'G', 'kappa', 'co2', 'ced']
+export const PROP_SYMBOL = { rho: 'ρ', E: 'E', G: 'G', sy: 'σ', uts: 'σ_u', kic: 'K_Ic', kappa: 'λ', co2: 'CO₂', ced: 'CED', mor: 'σ_fl', sc: 'σ_c', cost: 'C_m' }
+export const AXIS_ORDER = ['rho', 'E', 'sy', 'uts', 'mor', 'sc', 'kic', 'G', 'kappa', 'co2', 'ced', 'cost']
 
 // ---- Ashby performance indices: M = Π property^exponent, to be maximised.
 // Every exponent and load case below was read first-hand in M. F. Ashby, "Material and Process Selection Charts" (CES EduPack
@@ -78,16 +78,20 @@ export const CONSTRAINT_LABEL = { stiffness: 'Stiffness', strength: 'Strength', 
 export const OBJECTIVES = [
   { id: 'mass', label: 'Minimum mass' },
   { id: 'co2', label: 'Minimum embodied CO₂' },
-  { id: 'cost', label: 'Minimum cost', off: 'no price source has passed the licence gate yet' },
+  { id: 'cost', label: 'Minimum material cost' },
 ]
 // exponents of the index for a component / constraint / objective. For the CO2 objective ρ is replaced by ρ·CO2, as the same
 // appendix states ("To minimize energy content or CO2 burden, replace ρ by ... CO2 ρ"). Each CO2 value says whether it rests on
 // primary-production rows of the source (lca: 'primary') or on a supply-mix row (lca: 'supply_mix'); the two are not directly comparable
+export const objOf = o => (o === 'co2' || o === 'cost' ? o : 'mass')
 export function indexOf(compId, consId, objective = 'mass') {
   const c = COMP[compId]?.cons[consId]
   if (!c) return null
   const e = { ...c.e }
   if (objective === 'co2' && !c.noMass && e.rho) e.co2 = e.rho
+  // cost objective: material cost of the part = mass x price per kg, so ρ is replaced by ρ·C_m in the same way. C_m is the
+  // raw-material estimate of public/data/cost.json (element prices only), laid over the records by lib/cost.js withCost()
+  if (objective === 'cost' && !c.noMass && e.rho) e.cost = e.rho
   return { e, noMass: !!c.noMass, table: c.t, name: c.name }
 }
 const FRAC = { 0.5: '½', [1 / 3]: '⅓', [2 / 3]: '⅔' }
@@ -243,6 +247,7 @@ export function sizeComponent(compId, consId, m, inp) {
   }
   out.mass = rho && out.vol ? rho * out.vol : null
   out.co2 = out.mass != null && P.co2 ? out.mass * mid(P.co2) : null
+  out.cost = out.mass != null && P.cost ? out.mass * mid(P.cost) : null     // USD, raw-material estimate (lib/cost.js)
   return out
 }
 

@@ -10,3 +10,5 @@ raw/design/**/*.pdf
 raw/design/fan_hea/
 raw/design/nist_cryo/
 raw/design/**/*.html
+# price layer: the USGS and Federal Reserve files are pinned by URL + sha256 (scripts/fetch_cost_raw.sh), not stored in git
+raw/cost/

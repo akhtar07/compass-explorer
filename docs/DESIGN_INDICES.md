@@ -53,6 +53,7 @@ along the grain). m is mass, ρ density, L length, A section area.
 | Spring, energy per unit volume | σ²/E | A3, SPRINGS: "maximum stored elastic energy per unit volume; no failure" | no | verified, derived |
 | Spring, energy per unit mass | σ²/(Eρ) | A3, SPRINGS: "maximum stored elastic energy per unit mass; no failure" | no | verified, derived |
 | Any mass index, CO₂ objective | ρ replaced by ρ·CO₂ | appendix introduction: "To minimize energy content or CO2 burden, replace ρ by H_p ρ or by CO2 ρ" | no | verified |
+| Any mass index, cost objective | ρ replaced by ρ·C_m | derived here (material cost of the part = mass × price per kg); Tables A1 and A2 are titled "... design at minimum mass (cost, energy, eco-impact)" | no | derived |
 
 ## Brittle materials: how each index treats ceramics and glasses (added 2026-12-28)
 
@@ -115,6 +116,9 @@ properties left in m are collected; M is the group to maximise so that m is smal
 - **Spring.** Elastic energy stored per unit volume at stress σ is σ²/(2E); it is largest at the failure
   (yield) stress. M = σ²/E per unit volume, and σ²/(Eρ) per unit mass. (Torsion bars and leaf springs change
   the numerical constant, not the group.)
+- **Material cost instead of mass.** Material cost of the part = m × C_m (price per kg), so ρ is replaced by ρ·C_m
+  in a mass index, exactly as for CO₂. C_m is the raw-material estimate of `cost.json` (element prices only, see
+  `docs/DATA_LICENCES_design.md`); records without one are not assessable under this objective.
 - **CO₂ instead of mass.** Embodied CO₂ of the part = m × (CO₂ per kg), so ρ is replaced by ρ·CO₂ in a mass
   index. Indices that are not mass indices (the two fracture indices, spring energy per unit volume) have no
   CO₂ form, and the designer does not offer one for them.

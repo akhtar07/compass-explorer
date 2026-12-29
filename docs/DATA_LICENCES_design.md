@@ -16,7 +16,8 @@ captured licence pages are not committed (see `.gitignore`), their sha256 is lis
 | pure elements (this site's `public/data/ashby_elements.json`) | USED | Already served by the site (pymatgen compilation, MIT); see the Data page. Read only, not modified. |
 | NIST cryogenic material properties (trc.nist.gov/cryogenics) | NOT USED (ambiguous) | Index page: "These correlations were developed as part of a past NIST Standard Reference Data (SRD) project." nist.gov/oism/copyrights: "With the exception of material marked as copyrighted, information presented on NIST sites are considered public information and may be distributed or copied." NIST SRD statement: the Standard Reference Data Act (15 U.S.C. 290e) "empowers the Secretary of Commerce to secure copyright ... in Standard Reference Data". The pages carry no explicit mark either way. Consequence: thermal conductivity only for pure elements. |
 | Fan et al., Sci. Data (2023), doi:10.1038/s41597-022-01911-4; data doi:10.24435/materialscloud:d6-pf | LICENCE PASSES, NOT INGESTED | Materials Cloud record rights: "Creative Commons Attribution 4.0 International"; article CC BY 4.0. The spreadsheet has free-text cells ("5.34±0.07", "295 (200K)") and mixes indentation, J-integral and K_Q tests; it needs curation rules before any value is served. File hashed (below), not parsed into the site. |
-| USGS Mineral Commodity Summaries | NOT USED | The USGS copyright page returned HTTP 202 with an empty body on every attempt; the terms were not confirmed first-hand. Consequence: the cost objective is shown disabled. |
+| U.S. Geological Survey, Mineral Commodity Summaries 2026 data release, doi:10.5066/P1WKQ63T (ScienceBase item 69837e43b66b01367d7ec7c7), file `MCS2026_Commodities_Data.csv` | USED (price layer, `cost.json`; checked 2026-12-29) | FGDC metadata of the release (`raw/cost/usgs_mcs2026/MCS2026_Commodities_Data.xml`, access and use constraints): "These data are marked with a Creative Common CC0 1.0 Universal License. These data are in the public domain and do not have any use constraints. Users are advised to read the dataset's metadata thoroughly to understand appropriate use and data limitations." The earlier verdict (NOT USED, 2026-12-28) rested on the USGS copyright page not loading; the terms are now read from the data release itself. Several price series are quoted by USGS from trade publications (named in each row's note); only the annual figures that USGS publishes in this release are used, nothing is taken from those publications. |
+| Board of Governors of the Federal Reserve System, H.10 Foreign Exchange Rates, series DEXINUS (Indian rupees per U.S. dollar, daily), downloaded from FRED (Federal Reserve Bank of St. Louis) | USED (rupee conversion of the price layer; checked 2026-12-29) | federalreserve.gov/disclaimer.htm, "Copyright/trademark": "Unless otherwise indicated, information on Board's website is in the public domain and may be copied and distributed without permission. Please cite to the Board as the source of the information." The H.10 page of the Board (federalreserve.gov/releases/h10/current/) prints the same last observations as the FRED file. The FRED series page itself could not be opened by script (connection refused), so the terms are those of the Board, the source of the data; the Board is cited on the site. |
 | MatWeb, MakeItFrom, Granta / EduPack, ICE database, Cambridge Materials Data Book | NEVER USED | Proprietary or not redistributable; not opened for data. |
 
 ## Ceramics, glasses and polymers (gate of 2026-12-28, second pass)
@@ -70,7 +71,28 @@ tool is available: an image scan cannot be read by a builder and re-read by a ve
   a note under any chart or ranking that uses CO2 or CED, ranks only primary values in the designer's CO2 objective
   unless supply-mix values are included, and names case-study leaders from primary-production values only. The
   verifier classifies every element's rows independently and checks each tag and note against it.
-- Cost stays disabled (USGS terms not confirmed first-hand).
+- Cost (added 2026-12-29, owner decision: approximate cost is shown, "just for the designer to think"). `scripts/build_cost.py` writes
+  `public/data/cost.json`; `scripts/verify_cost.py [--mutate]` re-derives it. Element prices are the 2025 rows (USGS estimates; the
+  latest year with a number where 2025 is NA) of the USGS release, converted to USD/kg with exact unit factors and shown at two
+  significant figures. 60 elements are priced (57 of the 69 elements of the phase data; no price: Am, Ba, Ca, K, Na, Np, Os, Pu, Sr, Th, Tm, U).
+  36 are prices of the element itself (Mg, Al, Si, S, Sc, Ti, Cr, Co, Ni, Cu, Zn, Ga, Ge, As, Se, Y, Zr, Ru, Rh, Pd, Ag, Cd, In, Sn, Sb, Te, I, Hf, Re, Ir, Pt, Au, Hg, Tl, Pb, Bi). The rest carry the Estimate badge and name their form:
+  18 are a compound or concentrate price divided by the mass fraction of the element in the stated formula, atomic masses from
+  `elements.json` (Li from Li2CO3, V from V2O5, Mn contained in ore, La from La2O3, Ce from CeO2, Pr from Pr6O11, Nd from Nd2O3, Sm from Sm2O3, Eu from Eu2O3, Gd from Gd2O3, Tb from Tb4O7, Dy from Dy2O3, Ho from Ho2O3, Er from Er2O3, Yb from Yb2O3, Lu from Lu2O3, Ta from Ta2O5, W from WO3); these understate the metal.
+  The oxide formulas are an assumption of this site (the release says only "oxide"). 4 are prices USGS prints for another product form, used
+  unchanged: Be (per kg of beryllium contained in beryllium-copper master alloy), Fe (No. 1 heavy melting steel scrap; USGS has no
+  iron-metal price), Nb (ferroniobium by gross weight; the niobium content is not in the release, so no conversion), Mo (molybdic oxide
+  price as printed; the table does not say whether per kg of oxide or of contained molybdenum). 2 are 1 gram ampoule prices (Rb, Cs).
+  Where a chapter lists several series for the metal the first (the U.S. market price) is used and the others are kept as `alt`
+  (the two magnesium series differ by a factor of about three). Ores of unstated grade and fertilizer or chemical commodities are
+  not converted (reasons in `meta.absent_why`); an element without a row is absent, never filled.
+  Rupees: one rate, the mean of the 250 daily H.10 observations of 2025 (87.15 INR per USD; latest observation in the
+  file 92.84 on 2026-12-24). Material estimate = sum of mass fraction x element price for the 379 records of `engmat.json` that
+  carry a composition (pure elements, the Ti-alloy literature records, MIL-HDBK-5J titanium grades with nominal composition from the
+  alloy name): 368 have an estimate, the rest contain only unpriced elements. It is always labelled "raw-material estimate: element prices only, excludes melting, alloying, processing, scrap and margin".
+  The other 335 materials (woods, ceramics, polymers, handbook alloys without a parsed composition) show "no estimate"; the base-metal shortcut
+  used for CO2 is deliberately not used for cost. A composition with an unpriced element shows a lower bound and is not ranked.
+  This is a second price source on the site: the older Elements layer of the Materials chart, the pair compare table and the
+  natural-language selector still use the Wikipedia snapshot (`Price_USD_kg`, CC BY-SA 4.0), which is unchanged.
 - Still open: thermal conductivity of alloys (NIST question above); high-entropy-alloy toughness (Fan et al.:
   licence fine, curation pending); 25 MIL-HDBK-5J design tables the parser could not read completely (listed in
   `engmat.json` meta.dropped) and the two laminate tables of section 7.5 (not metals).
@@ -93,6 +115,15 @@ edbc80ec03b7f0371971920e033c4e00ffbd3b514c3b06ee21ae612aa2334b44  nist_rm8456/RM
 dffd19d2015c9fd82d055ef4ff80840dee921b429b4f9f978cdc0f477f6766dd  pmc_polymers/PMC11085349.xml
 b97840a72ea3caf8f412a4761e90ae6ec4bb979f2e504cb9fc2df54aa2b9fe2e  pmc_polymers/PMC8912691.xml
 6fa1989d237a257f3d0e0f7583222030840a9fe2806443dbd3bcc09a28b384d5  pmc_polymers/PMC13861945.xml
+```
+
+Price layer, `raw/cost/` (not in git; `scripts/fetch_cost_raw.sh` downloads and checks them):
+
+```
+582a0aa231aea53d8a97dc8d1cd3dfa5f885cf3760353e3d029d7f0ae4fbaaf5  usgs_mcs2026/MCS2026_Commodities_Data.csv
+0588a74c5257484630cd41dbb60cbd9ef4862bd24b6660a762d1aecf3c73e15a  usgs_mcs2026/MCS2026_Commodities_Data.xml   (FGDC metadata, licence evidence)
+fbcb9e7008537141215440e7d92e18ec4d45dab9c8f8adf3fc13bdd4f958490c  fred/DEXINUS_2025-01-01_2026-12-24.csv      (fixed end date, so the download is reproducible)
+8c8e52a641746c010f1438a09f81e4b217ea6a624bdb5164df9844c766405c4b  terms/federalreserve_disclaimer.html        (licence evidence, captured 2026-12-29)
 ```
 
 ## Software added
