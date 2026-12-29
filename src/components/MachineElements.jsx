@@ -372,14 +372,19 @@ export default function MachineElements() {
   const data = useEngmat()
   const { route, navigate, useLazy, brief } = useApp()
   const MD = useLazy('machine')
-  const q = route.params
+  // Opened without parameters while a brief holds a part (a tab click, a link from the verify list): the page shows the
+  // part of the brief, so that what it then writes back is the same need and not the defaults.
+  const q0 = route.params
+  const q = !q0.el && brief?.el && ELM[brief.el] ? { el: brief.el, mode: brief.mode, m: brief.m, base: brief.base, ...q0 } : q0
   const el = ELM[q.el] || EL[0]
   const mode = el.modes[q.mode] ? q.mode : Object.keys(el.modes)[0]
-  const set = patch => navigate('machine', { el: el.id, mode, m: q.m, base: q.base, ...patch }, true)
+  const acted = useRef(false)   // the user changed something on this page
+  const set = patch => { acted.current = true; navigate('machine', { el: el.id, mode, m: q.m, base: q.base, ...patch }, true) }
   // a design brief in the address (b=) carries the inputs that differ from the defaults, so a link back to the part restores the loads
   const [rawAll, setRawAll] = useState(() => { const d = Object.fromEntries(EL.map(e => [e.id, defaults(e)])); if (brief?.el && d[brief.el] && brief.in && typeof brief.in === 'object') d[brief.el] = { ...d[brief.el], ...Object.fromEntries(Object.entries(brief.in).filter(([k]) => k in d[brief.el])) }; return d })
   const raw = rawAll[el.id]
-  const setRaw = (k, v) => setRawAll(a => ({ ...a, [el.id]: { ...a[el.id], [k]: v } }))
+  const setRaw = (k, v) => { acted.current = true; setRawAllFn(k, v) }
+  const setRawAllFn = (k, v) => setRawAll(a => ({ ...a, [el.id]: { ...a[el.id], [k]: v } }))
   const [hidden, setHidden] = useState(new Set(['wood', 'element', 'polymer']))
   const [nShow, setNShow] = useState(20)
   const [only, setOnly] = useState('all')
@@ -565,7 +570,7 @@ export default function MachineElements() {
           </div>
         </div>
 
-        <AlloyBase base={base} setBase={b => set({ base: b })} sel={sel} data={data} MD={MD} mkBrief={extra => {
+        <AlloyBase base={base} setBase={b => set({ base: b })} sel={sel} data={data} MD={MD} own={() => !(brief?.cd && !brief?.el) || acted.current} mkBrief={extra => {
           const d0 = defaults(el)
           const req = [sel.v.req_sy != null ? `σ_y ≥ ${fmtNum(sel.v.req_sy / MPA)} MPa` : null, fatigueMode && sel.v.req_S != null ? `fatigue strength ≥ ${fmtNum(sel.v.req_S / MPA)} MPa` : null, el.id === 'column' && sel.v.req_E != null ? `E ≥ ${fmtNum(sel.v.req_E / GPA)} GPa` : null].filter(Boolean)
           const load = el.inputs.filter(i => i[5]?.g === 'Loads' && shown(i, raw, mode) && raw[i[0]] !== '' && Number(raw[i[0]]) !== 0).slice(0, 4).map(i => `${i[0]} = ${raw[i[0]]}${i[2] ? ` ${i[2]}` : ''}`)
@@ -665,7 +670,7 @@ const NOTES = {
 const SHORT = { isomorphous: 'solid-solution strengthening only', intermetallic: 'intermetallic: strengthens as a fine dispersion, embrittles in bulk' }
 const ClassChip = ({ c, faint }) => <span className="badge" style={{ background: `color-mix(in srgb, ${CLASS_COLOR[c]} ${faint ? 12 : 24}%, transparent)`, border: `1px ${faint ? 'dashed' : 'solid'} color-mix(in srgb, ${CLASS_COLOR[c]} 70%, transparent)`, color: 'var(--text)' }}>{CLASS_LABEL[c] || c}</span>
 
-function AlloyBase({ base, setBase, sel, data, MD, mkBrief }) {
+function AlloyBase({ base, setBase, sel, data, MD, mkBrief, own }) {
   const { pairIndex, navigate, useLazy, brief, setBrief } = useApp()
   const TI = useLazy('ternindex'), WIN = useLazy('windows')
   // what the assessed diagram shows for a solute in this base at T_ref: the same reading as the Solute finder (windows.json)
@@ -689,7 +694,9 @@ function AlloyBase({ base, setBase, sel, data, MD, mkBrief }) {
   // merges it into the active brief; every other field (service conditions, windows, a base or solutes chosen in the design
   // thread that this page does not list) is kept. Base and solutes are rewritten only once they are changed here.
   const briefNow = () => {
-    const cur = brief || {}, need = mkBrief({})
+    // a need written by the Component designer is not replaced by this page's part until something is changed here
+    const cur = brief || {}, need = own() ? mkBrief({}) : {}
+    if (!own() && !touched.current) return cur
     if (cur.base && cur.base !== base && !touched.current) return { ...cur, ...need }
     const extras = cur.base === base && Array.isArray(cur.sol) ? cur.sol.filter(e => !els.includes(e)) : []
     const sol = [...pick.filter(e => pairIndex[`${base}-${e}`]), ...extras]

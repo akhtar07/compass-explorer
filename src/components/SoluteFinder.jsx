@@ -104,16 +104,16 @@ export default function SoluteFinder({ ctl }) {
                 {ctl && <td className="py-1 pr-1" onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={`Use ${r.s}`} checked={ctl.picked.includes(r.s)} onChange={() => ctl.toggle(r.s)} /></td>}
                 <td className="py-1 mono font-semibold whitespace-nowrap">{open === r.s ? <ChevronDown size={11} className="inline" /> : <ChevronRight size={11} className="inline" />} {r.s}</td>
                 <td className="py-1"><span className="inline-flex flex-wrap gap-x-1.5">{r.p.truth.map(c => <span key={c} style={{ color: CLASS_COLOR[c] }}>{CLASS_LABEL[c].split(' ')[0]}</span>)}</span></td>
-                <td className="py-1 mono text-right whitespace-nowrap">{refTxt(r)}</td>
+                <td className="py-1 pl-2 mono text-right whitespace-nowrap">{refTxt(r)}</td>
                 <td className="py-1 pl-2">{r.ref && r.ref.kind !== 'c' ? <>{KIND[r.ref.kind]?.label}{r.ref.partner && !'lg'.includes(r.ref.kind) ? <span className="text-[var(--dim)]"> · {r.ref.partner}{PTYPE[r.ref.ptype] ? ` (${PTYPE[r.ref.ptype]})` : ''}</span> : ''}</> : <span className="text-[var(--dim)]">{r.ref ? 'nothing: one phase' : '–'}</span>}</td>
-                <td className="py-1 mono text-right">{extTxt(r)}{r.h?.best && !r.h.cont && r.h.best.k !== 'v' ? <span className="font-sans text-[var(--dim)]"> ({KIND[r.h.best.k].label})</span> : ''}</td>
-                <td className="py-1 mono text-right whitespace-nowrap">{r.ref?.drop != null ? <>{pct(r.ref.drop)}{r.allo && <span className="text-amber-500 font-sans" data-allo="1" title={`Caveat: ${alloTxt(r)}.`}> <AlertTriangle size={10} className="inline -mt-0.5" /> allotrope</span>}</> : '–'}</td>
-                <td className="py-1 mono text-right">{r.ref?.f != null ? `${(r.ref.f * 100).toFixed(1)} %` : '–'}</td>
-                <td className="py-1 mono text-right whitespace-nowrap">{r.ref?.win && r.ref.win[2] === 'v' ? <>{r.ref.win[0].toFixed(0)}–{r.ref.win[1].toFixed(0)} <span className="text-[var(--dim)]">({(r.ref.win[1] - r.ref.win[0]).toFixed(0)} wide)</span></> : r.ref?.win ? <span className="text-[var(--dim)]" title={`At ${pct(r.ref.c_half)} at.% the alloy is single-phase from ${r.ref.win[0].toFixed(0)} K (${EDGE[r.ref.win[2]]}): it does not cross the solvus`}>no solvus crossing</span> : '–'}</td>
-                <td className="py-1 mono text-right whitespace-nowrap">{r.ref?.cmax ? `${pct(r.ref.cmax[0])} at ${r.ref.cmax[1].toFixed(0)}` : '–'}</td>
-                <td className="py-1 mono text-right">{r.dr != null ? r.dr.toFixed(1) : '–'}</td>
-                <td className="py-1 mono text-right">{r.rho != null ? r.rho.toFixed(2) : '–'}</td>
-                <td className="py-1 mono text-right">{r.hb === undefined ? '–' : r.hb === 0 ? '0' : pct(r.hb)}</td>
+                <td className="py-1 pl-2 mono text-right">{extTxt(r)}{r.h?.best && !r.h.cont && r.h.best.k !== 'v' ? <span className="font-sans text-[var(--dim)]"> ({KIND[r.h.best.k].label})</span> : ''}</td>
+                <td className="py-1 pl-2 mono text-right whitespace-nowrap">{r.ref?.drop != null ? <>{pct(r.ref.drop)}{r.allo && <span className="text-amber-500 font-sans" data-allo="1" title={`Caveat: ${alloTxt(r)}.`}> <AlertTriangle size={10} className="inline -mt-0.5" /> allotrope</span>}</> : '–'}</td>
+                <td className="py-1 pl-2 mono text-right">{r.ref?.f != null ? `${(r.ref.f * 100).toFixed(1)} %` : '–'}</td>
+                <td className="py-1 pl-2 mono text-right whitespace-nowrap">{r.ref?.win && r.ref.win[2] === 'v' ? <>{r.ref.win[0].toFixed(0)}–{r.ref.win[1].toFixed(0)} <span className="text-[var(--dim)]">({(r.ref.win[1] - r.ref.win[0]).toFixed(0)} wide)</span></> : r.ref?.win ? <span className="text-[var(--dim)]" title={`At ${pct(r.ref.c_half)} at.% the alloy is single-phase from ${r.ref.win[0].toFixed(0)} K (${EDGE[r.ref.win[2]]}): it does not cross the solvus`}>no solvus crossing</span> : '–'}</td>
+                <td className="py-1 pl-2 mono text-right whitespace-nowrap">{r.ref?.cmax ? `${pct(r.ref.cmax[0])} at ${r.ref.cmax[1].toFixed(0)}` : '–'}</td>
+                <td className="py-1 pl-2 mono text-right">{r.dr != null ? r.dr.toFixed(1) : '–'}</td>
+                <td className="py-1 pl-2 mono text-right">{r.rho != null ? r.rho.toFixed(2) : '–'}</td>
+                <td className="py-1 pl-2 mono text-right">{r.hb === undefined ? '–' : r.hb === 0 ? '0' : pct(r.hb)}</td>
               </tr>
               {open === r.s && <tr className="bg-[var(--panel2)]"><td colSpan={ctl ? 13 : 12} className="px-3 py-2 text-[11.5px] leading-relaxed">
                 {phaseLines(r.v.w, pct, r.s).map((t, i) => <div key={i}>{t}.</div>)}
@@ -127,9 +127,9 @@ export default function SoluteFinder({ ctl }) {
               {ctl && <td className="py-1 pr-1"><input type="checkbox" aria-label={`Use ${r.s}`} checked={ctl.picked.includes(r.s)} onChange={() => ctl.toggle(r.s)} /></td>}
               <td className="py-1 mono font-semibold whitespace-nowrap pl-[15px]">{r.s}</td>
               <td className="py-1" colSpan={8}><PredSet set={r.u.MAGh.set} alpha={un.meta.alpha} /> <span className="text-[var(--dim)]">no assessment, so no window</span></td>
-              <td className="py-1 mono text-right">–</td>
-              <td className="py-1 mono text-right">{r.rho != null ? r.rho.toFixed(2) : '–'}</td>
-              <td className="py-1 mono text-right">{r.hb === undefined ? '–' : r.hb === 0 ? '0' : pct(r.hb)}</td>
+              <td className="py-1 pl-2 mono text-right">–</td>
+              <td className="py-1 pl-2 mono text-right">{r.rho != null ? r.rho.toFixed(2) : '–'}</td>
+              <td className="py-1 pl-2 mono text-right">{r.hb === undefined ? '–' : r.hb === 0 ? '0' : pct(r.hb)}</td>
             </tr>))}</tbody>
         </table>
       </div>
