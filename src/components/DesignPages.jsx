@@ -78,7 +78,7 @@ export function MaterialCard({ m, data, onClose }) {
         {keys.map(k => { const p = m.props[k]; return (
           <div key={k} className="border-t border-[var(--border)] py-1.5 min-w-0">
             <dt className="text-[var(--dim)]">{ax[k].label.split(' (')[0]}</dt>
-            <dd className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><span className="mono">{fmtProp(p)} <span className="text-[var(--dim)]">{ax[k].unit}</span>{p.err ? <span className="text-[var(--dim)]"> ±{p.err}</span> : null}</span><BasisBadge basis={p.basis} title={data.meta.basis[p.basis]} /><LcaBadge p={p} both title={data.meta.lca?.[p.lca]} /></dd>
+            <dd className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><span className="mono">{fmtProp(p)} <span className="text-[var(--dim)]">{p.fmt ? "per kg" : ax[k].unit}</span>{p.err ? <span className="text-[var(--dim)]"> ±{p.err}</span> : null}</span><BasisBadge basis={p.basis} title={data.meta.basis[p.basis]} /><LcaBadge p={p} both title={data.meta.lca?.[p.lca]} /></dd>
             <dd className="text-[10.5px] text-[var(--dim)] leading-snug mt-0.5" style={{ overflowWrap: 'anywhere' }}>{where(p)}</dd>
           </div>) })}
       </dl>
@@ -88,7 +88,7 @@ export function MaterialCard({ m, data, onClose }) {
           <tbody>{keys.map(k => { const p = m.props[k]; return (
             <tr key={k} className="border-t border-[var(--border)] align-top">
               <td className="py-1 pr-2 whitespace-nowrap">{ax[k].label.split(' (')[0]}</td>
-              <td className="py-1 text-right mono whitespace-nowrap">{fmtProp(p)} <span className="text-[var(--dim)]">{ax[k].unit}</span>{p.err ? <span className="text-[var(--dim)]"> ±{p.err}</span> : null}</td>
+              <td className="py-1 text-right mono whitespace-nowrap">{fmtProp(p)} <span className="text-[var(--dim)]">{p.fmt ? "per kg" : ax[k].unit}</span>{p.err ? <span className="text-[var(--dim)]"> ±{p.err}</span> : null}</td>
               <td className="py-1 pl-2"><span className="inline-flex flex-wrap gap-1"><BasisBadge basis={p.basis} title={data.meta.basis[p.basis]} /><LcaBadge p={p} both title={data.meta.lca?.[p.lca]} /></span></td>
               <td className="py-1 pl-2 text-[10.5px] text-[var(--dim)] min-w-[180px]">{where(p)}</td>
             </tr>) })}

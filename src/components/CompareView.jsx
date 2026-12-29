@@ -20,7 +20,7 @@ export default function CompareView({ systems, dft, onBack, onOpen, onRemove }) 
     { k: 'sources', label: 'DFT sources' },
     { k: 'density', label: 'Density range (g/cc)', best: 'min' },
     { k: 'mp', label: 'Melting point range (K)', best: 'max' },
-    { k: 'price', label: 'Price range ($/kg)', best: 'min' },
+    { k: 'price', label: 'Element price range ($/kg, Wikipedia element table; the dated USGS prices are on Design pages)', best: 'min' },
   ]
   // numeric value used for the best-in-row highlight
   const numeric = (p, k) => {
