@@ -179,7 +179,89 @@
     0
    ],
    "n_pareto": 0
+  },
+  "11:Ba-Cu-Fe-Ni@10": {
+   "N": 286,
+   "n_pass": 17,
+   "n_measured": 0,
+   "counts": [
+    17,
+    140,
+    0,
+    0,
+    0,
+    125,
+    4
+   ],
+   "n_pareto": 6,
+   "cost_missing": 220,
+   "cost_min": 0.319,
+   "cost_max": 15.0
+  },
+  "12:Al-Ti-U@10": {
+   "N": 36,
+   "n_pass": 0,
+   "n_measured": 0,
+   "counts": [
+    0,
+    18,
+    0,
+    0,
+    0,
+    18,
+    0
+   ],
+   "n_pareto": 0,
+   "cost_missing": 36,
+   "cost_min": null,
+   "cost_max": null
+  },
+  "13:Fe-Mo-Rh-Ti@10": {
+   "N": 286,
+   "n_pass": 21,
+   "n_measured": 0,
+   "counts": [
+    21,
+    140,
+    0,
+    0,
+    0,
+    0,
+    125
+   ],
+   "n_pareto": 1,
+   "cost_missing": 0,
+   "cost_min": 0.319,
+   "cost_max": 186474.3301
+  },
+  "14:Co-Cr-Fe-Mn-Ni@5": {
+   "N": 1451,
+   "n_pass": 1163,
+   "n_measured": 35,
+   "counts": [
+    1163,
+    0,
+    0,
+    0,
+    0,
+    0,
+    288
+   ],
+   "n_pareto": 5,
+   "cost_missing": 0,
+   "cost_min": 6.0049,
+   "cost_max": 24.5236
   }
+ },
+ "cost_mix": {
+  "compositions": 125,
+  "systems": [
+   "Ba-Cu-Fe-Ni",
+   "Al-Ti-U",
+   "Fe-Mo-Rh-Ti",
+   "Co-Cr-Fe-Mn-Ni",
+   "Mo-Nb-Ta-W"
+  ]
  },
  "al_rich": {
   "wInter_at_Al40": 0.88,
@@ -254,8 +336,8 @@
    "either": 1.0
   }
  },
- "js_mutations": 26,
- "js_caught": 26,
- "data_mutations": 22,
- "data_caught": 22
+ "js_mutations": 35,
+ "js_caught": 35,
+ "data_mutations": 27,
+ "data_caught": 27
 }

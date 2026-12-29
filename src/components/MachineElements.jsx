@@ -520,7 +520,7 @@ export default function MachineElements() {
               <div className="stat !py-2 min-w-0"><div className="v !text-[19px]">{sel.v.mass != null ? fmtNum(sel.v.mass) : '–'}<span className="text-[11px] font-normal text-[var(--dim)]"> kg</span></div><div className="k">mass · volume {fmtNum(sel.v.vol * 1e6)} cm³</div></div>
               <PartCostStat id={sel.m.id} mass={sel.v.mass} />
             </div>
-            <CostNote>Material cost: mass × raw-material estimate (element prices only). Steels and copper-beryllium with a nominal composition in the handbook are priced from it; aluminium, magnesium and beryllium records at the price of the base metal alone (additions not priced); carbon and low-alloy steels have no estimate (no steel product price in the source).</CostNote>
+            <CostNote>Material cost: mass × raw-material estimate (element prices only). Steels and copper-beryllium with a nominal composition in the handbook are priced from it; aluminium, magnesium and beryllium records at the price of the base metal alone (additions not priced); carbon and low-alloy steels at a steel product price (unit value of U.S. imports: a trade average, not a mill quote).</CostNote>
             {sel.why && <div className="text-[11.5px] text-[var(--dim)]">{sel.why}.</div>}
             <div className="overflow-x-auto" role="region" aria-label="Computed values" tabIndex={0}>
               <table className="w-full text-[12px]"><tbody>

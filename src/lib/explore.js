@@ -4,7 +4,7 @@
 // (explore.worker.js) and the Node harness (scripts/explore_harness.mjs) run this same file.
 // Inputs are served files only: multi.json (pair enthalpies, radii, VEC, T_m), explore.json (atomic weight, density, CO2
 // per element; build_explore.py), pairs.json / unassessed.json (edge classes), mpea.json (measured alloys),
-// alloyrecs.json (dilute threshold). Checked against an independent Python implementation by scripts/verify_explore.py.
+// alloyrecs.json (dilute threshold), cost.json (element prices; build_cost.py). Checked against an independent Python implementation by scripts/verify_explore.py.
 
 export const CLASSES = ['isomorphous', 'partial', 'immiscible', 'intermetallic']   // order of pairs.json truth and unassessed.json p
 export const STEP_CHOICES = [1, 2, 2.5, 4, 5, 10, 20, 25]   // at.%; each divides 100
@@ -72,7 +72,8 @@ export function enumerate(step, lo, hi) {
 const pkey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`)
 const num = v => (v == null ? NaN : v)
 export const compKey = (E, c) => E.map((e, i) => `${e}${Math.round(c[i] * 1e4)}`).join(' ')
-// D: { multi, explore, pairs (array of pairs.json), unassessed, mpea, alloyrecs }
+// D: { multi, explore, pairs (array of pairs.json), unassessed, mpea, alloyrecs, cost (cost.json; optional) }
+// price: unrounded element price in USD/kg (cost.json usd_kg_raw; NaN = no price in source), fx: rupees per dollar
 export function makeCtx(D, elsIn) {
   const E = [...new Set(elsIn)].sort(), n = E.length
   const M = D.multi, X = D.explore
@@ -99,6 +100,7 @@ export function makeCtx(D, elsIn) {
   return {
     E, n, R: M.meta.R, r: me('r'), Tm: me('Tm'), VEC: me('VEC'), X: me('X'), A: xe('A'), rho: xe('rho'),
     co2: E.map(e => num(X.el[e]?.co2?.v)), mix: E.map(e => (X.el[e]?.co2?.lca === 'supply_mix' ? 1 : 0)),
+    price: E.map(e => num(D.cost?.elements?.[e]?.usd_kg_raw)), fx: num(D.cost?.meta?.fx?.mean),
     edges, meas, mc, nMeas: meas.length,
     yz: M.meta.rules.find(r => r.id === 'yz'), guo: M.meta.rules.find(r => r.id === 'guo'),
     dilute: D.alloyrecs.meta.dilute.threshold,
@@ -108,11 +110,13 @@ export function makeCtx(D, elsIn) {
 // ---------------------------------------------------------------- evaluation
 // columns of the result. NaN = not computable for that composition. co2 = primary-production values only (NaN when a
 // constituent has only a supply-mix value), co2all = every served value, mixw = mass fraction resting on supply-mix values;
+// cost = raw-material estimate in USD/kg: sum of mass fraction x element price (NaN when a constituent has no price: a
+// lower bound is not a value and is not ranked);
 // w* = edge weights by class, wPred / wNone = pair weight on predicted / uncovered edges; near = index into ctx.meas.
-export const COLS = ['dS', 'dH', 'delta', 'Tm', 'Omega', 'VEC', 'dX', 'rho', 'co2', 'co2all', 'mixw', 'wInter', 'wImm', 'wIso', 'wPart', 'wPred', 'wNone', 'dist', 'near', 'cmax']
+export const COLS = ['dS', 'dH', 'delta', 'Tm', 'Omega', 'VEC', 'dX', 'rho', 'co2', 'co2all', 'mixw', 'cost', 'wInter', 'wImm', 'wIso', 'wPart', 'wPred', 'wNone', 'dist', 'near', 'cmax']
 // frac: row-major atomic fractions (n per row, each row sums to 1); returns { name: Float64Array(N) }
 export function evalFrac(ctx, frac, N) {
-  const { n, R, r, Tm, VEC, X, A, rho, co2, mix, edges, mc, nMeas } = ctx
+  const { n, R, r, Tm, VEC, X, A, rho, co2, mix, price, edges, mc, nMeas } = ctx
   const o = Object.fromEntries(COLS.map(k => [k, new Float64Array(N)]))
   const c = new Float64Array(n)
   for (let q = 0; q < N; q++) {
@@ -123,13 +127,14 @@ export function evalFrac(ctx, frac, N) {
       if (x > 0) { dS -= x * Math.log(x); rb += x * r[i]; tm += x * Tm[i]; vec += x * VEC[i]; xb += x * X[i]; mass += x * A[i]; vol += x * A[i] / rho[i]; if (x > cmax) cmax = x }
     }
     dS *= R
-    let d2 = 0, x2 = 0, cm = 0, call = 0, mw = 0
+    let d2 = 0, x2 = 0, cm = 0, call = 0, mw = 0, cst = 0
     for (let i = 0; i < n; i++) {
       const x = c[i]
       if (x > 0) {
         d2 += x * (1 - r[i] / rb) ** 2; x2 += x * (X[i] - xb) ** 2
         const w = x * A[i] / mass
         call += w * co2[i]; if (mix[i]) { mw += w; cm = NaN } else cm += w * co2[i]
+        cst += w * price[i]
       }
     }
     let dH = 0, sw = 0, wI = 0, wM = 0, wO = 0, wP = 0, wPr = 0, wN = 0
@@ -150,7 +155,7 @@ export function evalFrac(ctx, frac, N) {
     o.dS[q] = dS; o.dH[q] = dH; o.delta[q] = 100 * Math.sqrt(d2); o.Tm[q] = tm
     o.Omega[q] = dH === 0 ? NaN : tm * dS / Math.abs(dH * 1000)
     o.VEC[q] = vec; o.dX[q] = Math.sqrt(x2)
-    o.rho[q] = mass / vol; o.co2[q] = cm; o.co2all[q] = call; o.mixw[q] = mw
+    o.rho[q] = mass / vol; o.co2[q] = cm; o.co2all[q] = call; o.mixw[q] = mw; o.cost[q] = cst
     o.wInter[q] = wI / sw; o.wImm[q] = wM / sw; o.wIso[q] = wO / sw; o.wPart[q] = wP / sw; o.wPred[q] = wPr / sw; o.wNone[q] = wN / sw
     o.dist[q] = dist; o.near[q] = near; o.cmax[q] = cmax
   }

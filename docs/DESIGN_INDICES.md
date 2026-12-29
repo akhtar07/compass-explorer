@@ -117,7 +117,7 @@ properties left in m are collected; M is the group to maximise so that m is smal
   (yield) stress. M = σ²/E per unit volume, and σ²/(Eρ) per unit mass. (Torsion bars and leaf springs change
   the numerical constant, not the group.)
 - **Material cost instead of mass.** Material cost of the part = m × C_m (price per kg), so ρ is replaced by ρ·C_m
-  in a mass index, exactly as for CO₂. C_m is the raw-material estimate of `cost.json` (element prices only, see
+  in a mass index, exactly as for CO₂. C_m is the raw-material estimate of `cost.json` (element prices; for carbon and low-alloy steels a steel product price, see
   `docs/DATA_LICENCES_design.md`); records without one are not assessable under this objective.
 - **CO₂ instead of mass.** Embodied CO₂ of the part = m × (CO₂ per kg), so ρ is replaced by ρ·CO₂ in a mass
   index. Indices that are not mass indices (the two fracture indices, spring energy per unit volume) have no

@@ -8,7 +8,8 @@ const here = path.dirname(new URL(import.meta.url).pathname)
 const X = await import(pathToFileURL(path.resolve(process.argv[2] || path.join(here, '../src/lib/explore.js'))))
 const dir = process.argv[3] || path.join(here, '../public/data')
 const J = n => JSON.parse(fs.readFileSync(path.join(dir, `${n}.json`), 'utf8'))
-const D = { multi: J('multi'), explore: J('explore'), pairs: J('pairs'), unassessed: J('unassessed'), mpea: J('mpea'), alloyrecs: J('alloyrecs') }
+const D = { multi: J('multi'), explore: J('explore'), pairs: J('pairs'), unassessed: J('unassessed'), mpea: J('mpea'), alloyrecs: J('alloyrecs'), cost: J('cost') }
+const C = await import(pathToFileURL(path.join(here, '../src/lib/cost.js')))
 const arr = a => Array.from(a)
 const cols = c => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, arr(v)]))
 const F = {
@@ -31,6 +32,8 @@ const F = {
   explain: (els, c) => { const ctx = X.makeCtx(D, els), e = X.edgeExplain(ctx, c); return { tot: e.tot, pred: e.pred, none: e.none, edges: e.edges.map(x => ({ k: x.k, kind: x.kind, w: x.w, contrib: x.contrib })), order: X.CLASSES.map((_, k) => e.by(k).map(x => x.k)) } },
   ternary: (els, tri, fixed, m) => { const ctx = X.makeCtx(D, els), t = X.ternaryFrac(ctx, tri, fixed, m); return { N: t.N, free: t.free, frac: arr(t.frac), cols: cols(X.evalFrac(ctx, t.frac, t.N)) } },
   params: comp => { const p = X.params(D.multi, comp); return [p.dS, p.dH, p.delta, p.Tm, p.Omega, p.VEC, p.dX] },
+  // the same composition through the designer's raw-material estimate (src/lib/cost.js mixCost) and through the explorer column
+  mix: (els, cs) => { const ctx = X.makeCtx(D, els), el = J('elements'); return { fx: ctx.fx, rows: cs.map(c => { const m = C.mixCost(D.cost, Object.fromEntries(ctx.E.map((e, i) => [e, c[i]])), el, 'at'); return { col: X.evalFrac(ctx, Float64Array.from(c), 1).cost[0], raw: m.none ? null : m.raw, lower: m.none ? true : m.lower, usd: m.none ? null : m.usd, inr: m.none ? null : m.inr, unpriced: m.unpriced } }) } },
   measured: els => { const ctx = X.makeCtx(D, els); return { n: ctx.nMeas, cols: ctx.nMeas ? cols(X.measuredCols(ctx)) : null } },
 }
 let s = ''

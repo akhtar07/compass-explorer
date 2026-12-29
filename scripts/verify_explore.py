@@ -12,6 +12,12 @@ B. JS against Python on the whole enumerated grid (scripts/explore_harness.mjs r
    data to contain an unassessed edge, an element without a CO2 value and one with a supply-mix value, with bounds.
    Also: the grid count against the closed form, the 6-element count, the ternary section, the edge explanation,
    params() against the reference alloys of multi.json, the coarser-step fallback.
+   Raw-material cost column: recomputed here from the element prices of cost.json (usd_kg_raw; verify_cost.py re-derives
+   those from the USGS file) with mass fractions from the atomic masses of elements.json; a composition with an element
+   that has no price has no value (never a lower bound), is "not assessable" under a cost range and is left out of a
+   Pareto set; systems with an unpriced element are chosen from the data. The column is also compared with the
+   designer's mixCost() of src/lib/cost.js for the same compositions, and its two-significant-figure USD and INR display
+   values with decimal rounding done here.
 C. Acceptance checks of VISION_PLAN F7: the measured Cantor alloy and NbMoTaW pass the default screen of their systems;
    Al-rich AlCoCrFeNi compositions are flagged (stated below exactly as checked).
 D. --mutate: each listed change of explore.js and of explore.json must be caught by A, B or C.
@@ -19,6 +25,7 @@ D. --mutate: each listed change of explore.js and of explore.json must be caught
 Run: CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 /home/faiz/softwares/mambaforge3/envs/pafi/bin/python scripts/verify_explore.py [--mutate]
 """
 import json, math, sys, copy, subprocess, tempfile, shutil, datetime, random
+from decimal import Decimal, ROUND_HALF_EVEN
 from itertools import combinations
 from pathlib import Path
 import numpy as np
@@ -26,7 +33,11 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 LIB = ROOT / 'src/lib/explore.js'; HARN = ROOT / 'scripts/explore_harness.mjs'; DATA = ROOT / 'public/data'
 J = lambda n: json.load(open(DATA / f'{n}.json'))
-MULTI, ELEMENTS, ENG, MPEA, UN, RECS = J('multi'), J('elements'), J('engmat'), J('mpea'), J('unassessed'), J('alloyrecs')
+MULTI, ELEMENTS, ENG, MPEA, UN, RECS, COST = J('multi'), J('elements'), J('engmat'), J('mpea'), J('unassessed'), J('alloyrecs'), J('cost')
+PRICE = {e: v['usd_kg_raw'] for e, v in COST['elements'].items()}   # USD/kg, unrounded; an element that is not here has no price
+FXR = COST['meta']['fx']['mean']
+def sig2(x):
+    d = Decimal(repr(float(x))); return float(d.quantize(Decimal(1).scaleb(d.adjusted() - 1), rounding=ROUND_HALF_EVEN)) if x else 0.0
 TRUTH = {p['pair']: p['truth'] for p in J('pairs')}
 CL = ['isomorphous', 'partial', 'immiscible', 'intermetallic']
 THR = RECS['meta']['dilute']['threshold']
@@ -65,6 +76,8 @@ class Sys:
         self.rho = np.array([np.nan if xe[e]['rho'] is None else xe[e]['rho'] for e in self.E], float)
         self.co2 = np.array([np.nan if xe[e]['co2'] is None else xe[e]['co2']['v'] for e in self.E], float)
         self.mix = np.array([bool(xe[e]['co2']) and xe[e]['co2']['lca'] == 'supply_mix' for e in self.E])
+        self.price = np.array([PRICE.get(e, np.nan) for e in self.E], float)
+        self.AW = np.array([ELEMENTS[e]['MAGPIE_AtomicWeight'] for e in self.E], float)       # atomic masses read again from elements.json for the cost column
         self.pairs = list(combinations(range(n), 2))
         self.dH = np.array([MULTI['dH'].get(pk(self.E[i], self.E[j]), np.nan) for i, j in self.pairs], float)
         ev = [edge_vec(self.E[i], self.E[j]) for i, j in self.pairs]
@@ -99,6 +112,8 @@ class Sys:
             call = np.where((pres & np.isnan(self.co2)).any(1), np.nan, np.where(pres, w * np.nan_to_num(self.co2), 0).sum(1))
             o['co2all'] = call; o['mixw'] = (w * self.mix).sum(1)
             o['co2'] = np.where((pres & self.mix).any(1), np.nan, call)
+            wm = F * self.AW; wm = wm / wm.sum(1)[:, None]                                      # mass fractions
+            o['cost'] = np.where((pres & np.isnan(self.price)).any(1), np.nan, np.where(pres, wm * np.nan_to_num(self.price), 0).sum(1))
             sw = W.sum(1)
             cov = np.array([k != 'none' for k in self.kind])
             for name, k in (('wIso', 0), ('wPart', 1), ('wImm', 2), ('wInter', 3)):
@@ -359,6 +374,13 @@ def pick_systems(X):
     for e in gap[:2]: out.append(sorted([e, 'Cu', 'Ti']))
     return out
 
+def cost_systems(X):
+    """Systems for the cost column, found in the data: two with an element that has no price, one fully priced one with the dearest and the cheapest element."""
+    els = sorted(e for e in MULTI['el'] if all(MULTI['el'][e][f] is not None for f in ('r', 'Tm', 'VEC', 'X')) and X['el'][e]['rho'] is not None)
+    un = [e for e in els if e not in PRICE]; pr = sorted((e for e in els if e in PRICE), key=lambda e: PRICE[e])
+    assert len(un) >= 2 and len(pr) >= 6, (un, len(pr))
+    return [sorted([un[0], 'Cu', 'Ni', 'Fe']), sorted([un[-1], 'Al', 'Ti']), sorted([pr[0], pr[-1], pr[len(pr) // 2], 'Ti'])]
+
 def cmp_cols(tag, js, py, bad, names=None):
     for k in (names or py):
         a = np.array([np.nan if v is None else v for v in js[k]], float); b = np.asarray(py[k], float)
@@ -377,6 +399,14 @@ def check_js(X, module=None, data=None, quick=False):
     extra = pick_systems(X)
     for E in extra:
         runs.append((E, dict(step=10, **FULL(len(E))), dict(yz=True, vec='any', ranges={'co2all': [None, rnd.choice([5, 20, 80])], 'wPred': [None, 0.5]}), ['co2all', 'wInter', -1, -1]))
+    # cost column: as a range (a composition without a value is not assessable), and as a Pareto objective in both directions
+    csys = cost_systems(X)
+    med = lambda E: float(np.median([PRICE[e] for e in E if e in PRICE]))
+    runs.append((csys[0], dict(step=10, **FULL(4)), dict(yz=False, vec='any', ranges={'cost': [None, med(csys[0])]}), ['cost', 'Tm', -1, 1]))
+    runs.append((csys[1], dict(step=10, lo=[10] * 3, hi=[100] * 3), dict(yz=False, vec='any', ranges={'cost': [0, None]}), ['cost', 'rho', -1, -1]))
+    runs.append((csys[2], dict(step=10, **FULL(4)), dict(yz=False, vec='any', ranges={'cost': [None, 2 * med(csys[2])]}), ['cost', 'Tm', 1, 1]))
+    runs.append((REF[0][0].split('-'), dict(step=5, lo=[5] * 5, hi=[35] * 5), dict(yz=True, vec='any', ranges={'cost': [0.5 * med(REF[0][0].split('-')), 1.5 * med(REF[0][0].split('-'))]}), ['cost', 'Omega', -1, 1]))
+    n_cost = 4
     if quick: runs = runs[:1] + runs[3:]
     calls = [dict(fn='run', args=list(r)) for r in runs]
     calls += [dict(fn='count', args=[5, [0] * 6, [100] * 6]), dict(fn='count', args=[2.5, [0, 10, 0, 5], [60, 40, 100, 35]]),
@@ -386,6 +416,8 @@ def check_js(X, module=None, data=None, quick=False):
               dict(fn='ternary', args=[REF[2][0].split('-'), [0, 2, 4], [0, 0.2, 0, 0.2, 0], 20]),
               dict(fn='explain', args=[REF[2][0].split('-'), [0.4, 0.15, 0.15, 0.15, 0.15]]), dict(fn='explain', args=[extra[0], [0.4, 0.3, 0.2, 0.1]]),
               dict(fn='measured', args=[REF[0][0].split('-')])]
+    mixc = [(E, [list(map(float, c)) for c in rnd.sample([list(u / 10) for u in grid_units(10, [0] * len(E), [100] * len(E))[0]], 25)]) for E in csys + [REF[0][0].split('-'), REF[1][0].split('-')]]
+    calls += [dict(fn='mix', args=[E, cs]) for E, cs in mixc]
     calls += [dict(fn='params', args=[v['comp']]) for v in MULTI['check'].values()]
     try: res = node(calls, module, data)
     except Exception as e: return [f'harness failed: {str(e)[:300]}'], {}
@@ -409,6 +441,14 @@ def check_js(X, module=None, data=None, quick=False):
             if pb != r['pareto']: bad.append(f'{tag}: Pareto set {len(r["pareto"])} vs brute force {len(pb)}')
         if len(r['meas']) != len(S.meas) or any(not np.allclose(a['c'], b['c']) or a['n'] != b['n'] for a, b in zip(r['meas'], S.meas)): bad.append(f'{tag}: measured compositions')
         info[tag] = dict(N=len(U), n_pass=len(pas), n_measured=len(S.meas), counts=r['counts'], n_pareto=len(r['pareto']))
+        if i >= len(runs) - n_cost:                               # the cost runs must exercise what they are there for
+            ci_ = i - (len(runs) - n_cost); nan = np.isnan(py['cost']); has = (U[:, [S.E.index(e) for e in S.E if e not in PRICE]] > 0).any(1) if any(e not in PRICE for e in S.E) else np.zeros(len(U), bool)
+            if not np.array_equal(nan, has): bad.append(f'{tag}: cost is missing on {int(nan.sum())} points, an unpriced element is present on {int(has.sum())}')
+            if ci_ in (0, 1) and not ((st[has] == 5).any() and np.isin(st[has], (1, 5)).all()): bad.append(f'{tag}: compositions with an unpriced element are not all "not assessable" under a cost range')
+            if ci_ == 1 and (not has.all() or len(pas) or r['pareto']): bad.append(f'{tag}: every point holds the unpriced element, yet {len(pas)} pass and {len(r["pareto"])} are on the front')
+            if ci_ in (0, 2, 3) and not ((st == 6).any() and len(pas) and r['pareto']): bad.append(f'{tag}: the cost range does not cut the grid ({int((st == 6).sum())} outside, {len(pas)} pass)')
+            if ci_ == 2 and nan.any(): bad.append(f'{tag}: a fully priced system has points without a cost')
+            info[tag].update(cost_missing=int(nan.sum()), cost_min=None if nan.all() else round(float(np.nanmin(py['cost'])), 4), cost_max=None if nan.all() else round(float(np.nanmax(py['cost'])), 4))
         # ---- C. acceptance
         if i < 3 and not quick or (quick and i == 0):
             eq = np.flatnonzero((U == U[:, :1]).all(1))
@@ -460,7 +500,21 @@ def check_js(X, module=None, data=None, quick=False):
     mm = res[n0 + 8]['ok']; S = Sys(REF[0][0].split('-'), X)
     if mm['n'] != len(S.meas): bad.append('measured: count')
     else: cmp_cols('measured', mm['cols'], S.cols(S.MC), bad)
-    for (name, v), r in zip(MULTI['check'].items(), res[n0 + 9:]):
+    # the designer's raw-material estimate (cost.js mixCost) and the explorer column give the same number; display values at two significant figures
+    nmix = 0
+    for k, (E, cs) in enumerate(mixc):
+        mr = res[n0 + 9 + k]['ok']; S = Sys(E, X); py = S.cols(cs)['cost']
+        if mr['fx'] != FXR: bad.append(f'mix {E}: exchange rate {mr["fx"]} vs {FXR}')
+        for c, row, v in zip(cs, mr['rows'], py):
+            nmix += 1; un = sorted(e for e, x in zip(S.E, c) if x > 0 and e not in PRICE)
+            if row['unpriced'] != un or row['lower'] != bool(un): bad.append(f'mix {E} {c}: unpriced {row["unpriced"]} vs {un}'); continue
+            if un:
+                if row['col'] is not None or not math.isnan(v): bad.append(f'mix {E} {c}: a cost value ({row["col"]}) for a composition with an unpriced element')
+                continue
+            if row['col'] is None or abs(row['col'] - v) > 1e-9 * v or abs(row['raw'] - v) > 1e-9 * v: bad.append(f'mix {E} {c}: column {row["col"]}, mixCost {row["raw"]}, here {v}'); continue
+            if row['usd'] not in (sig2(v), sig2(v * (1 + 1e-12)), sig2(v * (1 - 1e-12))) or row['inr'] not in (sig2(v * FXR), sig2(v * FXR * (1 + 1e-12)), sig2(v * FXR * (1 - 1e-12))): bad.append(f'mix {E} {c}: display {row["usd"]} USD {row["inr"]} INR vs {sig2(v)} {sig2(v * FXR)}')
+    info['cost_mix'] = dict(compositions=nmix, systems=['-'.join(E) for E, _ in mixc])
+    for (name, v), r in zip(MULTI['check'].items(), res[n0 + 9 + len(mixc):]):
         want = [v[k] for k in ('dS', 'dH', 'delta', 'Tm', 'Omega', 'VEC', 'dX')]
         if any((a is None) != (b is None) or (a is not None and abs(a - b) > 1e-9 * max(1, abs(b))) for a, b in zip(r['ok'], want)): bad.append(f'params {name}')
     return bad, info
@@ -504,7 +558,25 @@ JS_MUT = [
     ('ternary section: fixed share not subtracted', 'const free = 1 - fixed.reduce(', 'const free = 1 - 0 * fixed.reduce('),
     ('edge list sorted the wrong way', 'q.contrib[k] - p.contrib[k]', 'p.contrib[k] - q.contrib[k]'),
     ('VEC of a missing element read as 0', "const num = v => (v == null ? NaN : v)", "const num = v => (v == null ? 0 : v)"),
+    ('cost weighted by atoms', 'cst += w * price[i]', 'cst += x * price[i]'),
+    ('cost: an element without a price counted as free', 'cst += w * price[i]', 'cst += w * (price[i] || 0)'),
+    ('cost: lower bound served as a value', 'o.cost[q] = cst', 'o.cost[q] = Number.isNaN(cst) ? 1 : cst'),
+    ('cost from the rounded price', 'num(D.cost?.elements?.[e]?.usd_kg_raw)', 'num(D.cost?.elements?.[e]?.usd_kg)'),
+    ('cost in rupees', 'num(D.cost?.elements?.[e]?.usd_kg_raw)', 'num(D.cost?.elements?.[e]?.inr_kg)'),
+    ('cost not normalised by mass', 'o.cost[q] = cst', 'o.cost[q] = cst * mass'),
+    ('cost reads the CO2 values', 'cst += w * price[i]', 'cst += w * co2[i]'),
+    ('exchange rate: latest observation instead of the yearly mean', 'num(D.cost?.meta?.fx?.mean)', 'num(D.cost?.meta?.fx?.latest)'),
+    ('Pareto direction of x ignored', 'P.sort((a, b) => dx * (xs[b] - xs[a])', 'P.sort((a, b) => (xs[b] - xs[a])'),
 ]
+def cost_mut(X):
+    """changed copies of cost.json: the page reads the file, so the comparison with this script (which reads the served file) must fail"""
+    def m(f): Y = copy.deepcopy(COST); f(Y); return Y
+    yield 'cost.json: price of Ni', m(lambda Y: Y['elements']['Ni'].__setitem__('usd_kg_raw', Y['elements']['Ni']['usd_kg_raw'] * 1.03))
+    yield 'cost.json: iron at the carbon steel product price', m(lambda Y: Y['elements']['Fe'].__setitem__('usd_kg_raw', Y['meta']['products']['carbon_steel']['usd_kg_raw']))
+    yield 'cost.json: an unpriced element given a price', m(lambda Y: Y['elements'].__setitem__(next(e for e in cost_systems(X)[0] if e not in PRICE), copy.deepcopy(Y['elements']['Cu'])))
+    yield 'cost.json: price of Ti removed', m(lambda Y: Y['elements'].pop('Ti'))
+    yield 'cost.json: exchange rate', m(lambda Y: Y['meta']['fx'].__setitem__('mean', round(Y['meta']['fx']['mean'] + 1, 2)))
+
 def data_mut(X):
     def m(f): Y = copy.deepcopy(X); f(Y); return Y
     def s(path, fn):
@@ -543,7 +615,7 @@ if __name__ == '__main__':
     for k, v in info.items(): print('   ', k, v)
     b3, acc = check_accept(X); bad += b3
     print(f'C. acceptance: {len(b3)} problems', acc); [print('   ', b) for b in b3]
-    out = dict(status='PASS' if not bad else 'FAIL', mismatches=len(bad), date=datetime.date.today().isoformat(), grids={k: v for k, v in info.items() if k not in ('al_rich', 'al_grid')}, al_rich={**info.get('al_rich', {}), **acc}, al_grid=info.get('al_grid'))
+    out = dict(status='PASS' if not bad else 'FAIL', mismatches=len(bad), date=datetime.date.today().isoformat(), grids={k: v for k, v in info.items() if k not in ('al_rich', 'al_grid', 'cost_mix')}, cost_mix=info.get('cost_mix'), al_rich={**info.get('al_rich', {}), **acc}, al_grid=info.get('al_grid'))
     if '--mutate' in sys.argv and not bad:
         src = LIB.read_text(); caught = 0; tmp = Path(tempfile.mkdtemp(dir=LIB.parent, prefix='.mut_'))
         try:
@@ -561,9 +633,18 @@ if __name__ == '__main__':
             if not mb:   # values the browser reads: the JS comparison must see them
                 dd = Path(tempfile.mkdtemp(prefix='explore_mut_'))
                 try:
-                    for f in ('multi', 'pairs', 'unassessed', 'mpea', 'alloyrecs'): (dd / f'{f}.json').symlink_to(DATA / f'{f}.json')
+                    for f in ('multi', 'pairs', 'unassessed', 'mpea', 'alloyrecs', 'cost', 'elements'): (dd / f'{f}.json').symlink_to(DATA / f'{f}.json')
                     json.dump(Y, open(dd / 'explore.json', 'w')); mb, _ = check_js(X, data=dd, quick=True)
                 finally: shutil.rmtree(dd)
+            cd += bool(mb)
+            if not mb: bad.append(f'data mutation not caught: {name}')
+            print(f'   data {"caught" if mb else "MISSED"}: {name}' + (f'  [{mb[0][:90]}]' if mb else ''))
+        for name, Y in cost_mut(X):
+            nd += 1; dd = Path(tempfile.mkdtemp(prefix='explore_mut_'))
+            try:
+                for f in ('multi', 'pairs', 'unassessed', 'mpea', 'alloyrecs', 'explore', 'elements'): (dd / f'{f}.json').symlink_to(DATA / f'{f}.json')
+                json.dump(Y, open(dd / 'cost.json', 'w')); mb, _ = check_js(X, data=dd, quick=True)
+            finally: shutil.rmtree(dd)
             cd += bool(mb)
             if not mb: bad.append(f'data mutation not caught: {name}')
             print(f'   data {"caught" if mb else "MISSED"}: {name}' + (f'  [{mb[0][:90]}]' if mb else ''))

@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """build_cost.py -- approximate price layer of the explorer: public/data/cost.json.
 
-Sources (both U.S. Government, public domain; terms quoted in docs/DATA_LICENCES_design.md):
+Sources (all U.S. Government, public domain; terms quoted in docs/DATA_LICENCES_design.md):
   * U.S. Geological Survey, Mineral Commodity Summaries 2026 data release, doi:10.5066/P1WKQ63T
     (raw/cost/usgs_mcs2026/MCS2026_Commodities_Data.csv; CC0 1.0 per its FGDC metadata, same folder)
   * Board of Governors of the Federal Reserve System, H.10 foreign exchange rates, series DEXINUS (rupees per U.S. dollar,
     daily) as served by FRED (raw/cost/fred/DEXINUS_2025-01-01_2026-12-24.csv)
-Both files are pinned by sha256 and fetched by scripts/fetch_cost_raw.sh; raw/cost is not stored in git.
+  * U.S. Census Bureau, FT-900A Supplement, "U.S. Imports for Consumption of Steel Products", final report for December 2025
+    (release CB 26-33): the spreadsheets of Exhibits 1, 1a, 1b, 1c (raw/cost/census_ft900a/steelf-excel_2512.zip; the printed
+    report steelf_2512.pdf is pinned beside it and read by the verifier).  Quantity in metric tons, Customs value in
+    thousands of dollars, with an annual column "2025 Final".
+All files are pinned by sha256 and fetched by scripts/fetch_cost_raw.sh; raw/cost is not stored in git.
 
 No price is typed in.  SERIES below only says WHICH row of the USGS table stands for an element (chapter, commodity,
 a pattern that must match exactly one series) and in what form USGS prices it.  Rules:
@@ -36,24 +40,40 @@ heat-resistant alloys) are estimated here in this order of preference, and every
   'base'  no composition in the sources held: the price of the base metal alone (aluminium, magnesium, beryllium:
           the records for which engmat.json names a base metal).  Alloying additions are not priced, so the number is
           approximate: too low where the additions are dearer than the base metal, too high where they are cheaper.
-  none    carbon and low-alloy steels (USGS prints no steel product price in dollars, only a producer price index, and
-          the scrap price badly understates steel); stainless and other alloyed steels, heat-resistant alloys and
-          copper alloys without a parsed composition (chromium, nickel, cobalt or zinc decide their cost).
+  'product'  carbon steels (handbook section 2.2) and low-alloy steels (section 2.3): no composition is priced; the record
+          gets a STEEL PRODUCT PRICE = unit value of U.S. imports for consumption in 2025 (Census FT-900A): Customs value
+          divided by quantity of the steel mill products of the trade class, semifinished products (ingots, blooms, billets,
+          slabs) left out.  Carbon steels: Exhibit 1c "Carbon (Non-Alloy) Steel Products"; low-alloy steels: Exhibit 1a
+          "Alloy Steel Products" (the Census trade class "alloy steel": every alloy steel other than stainless, tool steel
+          included; it is NOT the AISI low-alloy class, and is labelled as what it is).  A trade average, not a mill quote;
+          unlike the element-price tiers it includes steelmaking and rolling.  A record belongs to section 2.2 or 2.3 by its
+          table number; a fracture record of Table 2.1.2.1.3 by the section that the alloy index of Appendix B gives for
+          its designation (D6AC: 2.3.1).
+  none    stainless and other alloyed steels, heat-resistant alloys and copper alloys without a parsed composition
+          (chromium, nickel, cobalt or zinc decide their cost).
 Stated rules of the two composition tiers: the balance is the base metal of the handbook chapter; carbon in a steel is
-left in the iron balance (the steel scrap that stands in for iron already contains carbon; carbon has no price row); an
-element named without an amount stays in the balance and makes the estimate a lower bound (the builder checks that it
-is dearer than the base metal).
+left in the iron balance (carbon has no price row); an element named without an amount stays in the balance and makes the
+estimate a lower bound (the builder checks that it is dearer than the base metal).
+IRON BALANCE OF A STEEL (decision of 2026-12-29): in the name and text tiers of the steel chapter the iron balance is priced
+at the carbon steel product price (Exhibit 1c, as above), not at the scrap price: the base of a steel is steel.  Otherwise a
+low-alloy steel at a product price would rank dearer than a 5Cr-Mo-V steel built on scrap iron.  The ELEMENT iron keeps the
+USGS scrap price (elements.Fe, the pure-element record, iron as an addition to another base metal, and every composition
+priced outside the steel chapter).
 
 Run with python -I.  scripts/verify_cost.py re-derives everything independently.
 """
-import csv, json, re, hashlib, datetime, collections, sys, subprocess
+import csv, json, re, hashlib, datetime, collections, sys, subprocess, zipfile, io
+import openpyxl
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / 'raw/cost'
+CENSUS_F, CENSUS_PDF = 'census_ft900a/steelf-excel_2512.zip', 'census_ft900a/steelf_2512.pdf'
 USGS_F, FRED_F, META_F = 'usgs_mcs2026/MCS2026_Commodities_Data.csv', 'fred/DEXINUS_2025-01-01_2026-12-24.csv', 'usgs_mcs2026/MCS2026_Commodities_Data.xml'
 PIN = {
     USGS_F: ('582a0aa231aea53d8a97dc8d1cd3dfa5f885cf3760353e3d029d7f0ae4fbaaf5', 'https://www.sciencebase.gov/catalog/item/69837e43b66b01367d7ec7c7'),
     META_F: ('0588a74c5257484630cd41dbb60cbd9ef4862bd24b6660a762d1aecf3c73e15a', 'https://www.sciencebase.gov/catalog/item/69837e43b66b01367d7ec7c7'),
+    CENSUS_F: ('ceb038fb4dc9173e610665b498db3796759811783235a7f92898a3fe129d55ce', 'https://www.census.gov/foreign-trade/Press-Release/steel/steelf-excel_2512.zip'),
+    CENSUS_PDF: ('8184c28cad27dd02c84f807733aee0506966f27c046359abe485ddfcc07d6832', 'https://www.census.gov/foreign-trade/Press-Release/steel/steelf_2512.pdf'),
     FRED_F: ('fbcb9e7008537141215440e7d92e18ec4d45dab9c8f8adf3fc13bdd4f958490c', 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXINUS&cosd=2025-01-01&coed=2026-12-24'),
 }
 RETRIEVED = '2026-12-29'
@@ -245,6 +265,65 @@ rate_raw = sum(yr) / len(yr)
 rate = round(rate_raw, 2)
 for e in elements.values(): e['inr_kg'] = sig2(e['usd_kg_raw'] * rate)
 
+# ---- steel product prices: unit values of U.S. imports for consumption (Census FT-900A, final report for December 2025)
+# Nothing is typed in but WHERE to read: the exhibit (file and title), the annual column and the row labels.
+STEEL_YEAR = 2025
+EXHIBITS = {'1': ('steel1f.xlsx', 'Steel Products'), '1a': ('steel1af.xlsx', 'Alloy Steel Products'), '1b': ('steel1bf.xlsx', 'Stainless Steel Products'),
+            '1c': ('steel1cf.xlsx', 'Carbon (Non-Alloy) Steel Products')}
+TOTAL_ROW = 'Total Selected Commodities'
+SEMIS = ('Ingots And Steel For Castings', 'Blooms, Billets And Slabs')          # semifinished: left out of the unit value
+COLLETTER = lambda c: openpyxl.utils.get_column_letter(c)
+
+
+def read_exhibit(z, ex):
+    """{row label: (sheet row, quantity in metric tons, value in thousand dollars)} of the annual STEEL_YEAR column, and the two column letters"""
+    fn, title = EXHIBITS[ex]
+    ws = openpyxl.load_workbook(io.BytesIO(z.read(fn)), data_only=True).worksheets[0]
+    cell = lambda r, c: ws.cell(r, c).value
+    norm = lambda t: re.sub(r'\s+', ' ', str(t)).strip()
+    assert norm(cell(3, 1)) == f'Exhibit {ex}. U.S. Imports For Consumption of {title}', cell(3, 1)
+    assert norm(cell(4, 1)).startswith('Quantity in metric tons/value in thousands of dollars.'), cell(4, 1)
+    cq = [c for c in range(2, ws.max_column + 1) if cell(8, c) is not None and norm(cell(8, c)) == f'{STEEL_YEAR} Final']
+    assert len(cq) == 1, (ex, cq)
+    cq = cq[0]
+    assert norm(cell(6, cq)) == 'Annual' and norm(cell(11, cq)) == 'Quantity' and norm(cell(11, cq + 1)) == 'Value', ex
+    out = {}
+    for r in range(12, ws.max_row + 1):
+        lab = cell(r, 1)
+        if lab is None or not isinstance(cell(r, cq), (int, float)): continue
+        assert norm(lab) not in out, (ex, lab)
+        assert isinstance(cell(r, cq + 1), (int, float)), (ex, lab)
+        out[norm(lab)] = (r, cell(r, cq), cell(r, cq + 1))
+    assert TOTAL_ROW in out and all(k in out for k in SEMIS), ex
+    return out, (COLLETTER(cq), COLLETTER(cq + 1))
+
+
+with zipfile.ZipFile(RAW / CENSUS_F) as _z: EXH = {ex: read_exhibit(_z, ex) for ex in EXHIBITS}
+# the three steel types add up to Exhibit 1 (exactly, quantity and value), so the exhibits are the partition they claim to be
+for k in (1, 2):
+    assert sum(EXH[ex][0][TOTAL_ROW][k] for ex in ('1a', '1b', '1c')) == EXH['1'][0][TOTAL_ROW][k], 'Exhibits 1a + 1b + 1c do not add up to Exhibit 1'
+KG_PER_T, USD_PER_KUSD = TONNE, 1000.0
+PRODUCT_SPEC = {      # product key -> (exhibit, name of the trade class in words)
+    'carbon_steel': ('1c', 'carbon (non-alloy) steel'),
+    'alloy_steel': ('1a', 'alloy steel other than stainless'),
+}
+products = {}
+for key, (ex, cls) in PRODUCT_SPEC.items():
+    R, (colq, colv) = EXH[ex]
+    r0, q0, v0 = R[TOTAL_ROW]
+    q = q0 - sum(R[k][1] for k in SEMIS); v = v0 - sum(R[k][2] for k in SEMIS)
+    raw = (v * USD_PER_KUSD) / (q * KG_PER_T)
+    raw_all = (v0 * USD_PER_KUSD) / (q0 * KG_PER_T)
+    products[key] = dict(
+        usd_kg=sig2(raw), usd_kg_raw=round(raw, 6), inr_kg=sig2(raw * rate), year=STEEL_YEAR, exhibit=ex, title=f'Exhibit {ex}. U.S. Imports For Consumption of {EXHIBITS[ex][1]}',
+        trade_class=cls, member=EXHIBITS[ex][0], column=f'Annual, {STEEL_YEAR} Final', quantity_unit='metric tons', value_unit='thousands of dollars (Customs value)',
+        total=dict(label=TOTAL_ROW, row=r0, cells=[f'{colq}{r0}', f'{colv}{r0}'], quantity=q0, value=v0),
+        excluded=[dict(label=k, row=R[k][0], cells=[f'{colq}{R[k][0]}', f'{colv}{R[k][0]}'], quantity=R[k][1], value=R[k][2]) for k in SEMIS],
+        quantity=q, value=v,
+        form=f'unit value of U.S. imports for consumption of {cls} mill products, {STEEL_YEAR} (semifinished products left out): a trade average, not a mill quote',
+        alt=dict(all_products=dict(usd_kg=sig2(raw_all), usd_kg_raw=round(raw_all, 6), what='semifinished products (ingots, blooms, billets, slabs) included')))
+STEEL_BASE = 'carbon_steel'                                # the iron balance of a steel of the name and text tiers
+
 # ---- raw-material estimate of every engmat record with a composition
 ENG = json.load(open(ROOT / 'public/data/engmat.json'))
 materials = {}
@@ -369,8 +448,36 @@ for pi, pg in enumerate(PAGES, start=1):
             assert sec not in NAMED, sec
             NAMED[sec] = dict(els=list(dict.fromkeys(els)), page=pi, quote=sent)
 
+# ---- carbon and low-alloy steels: placement in the handbook
+# section headings as printed (asserted), and the alloy index of Appendix B (alloy name, form, specification, section)
+RAWPAGES = MILTXT.split('\f')
+PRODUCT_SEC = {'2.2': ('carbon_steel', 'CARBON STEELS'), '2.3': ('alloy_steel', 'LOW-ALLOY STEELS (AISI GRADES AND PROPRIETARY GRADES)')}
+for sec, (_, head) in PRODUCT_SEC.items():
+    assert re.search(rf'^{re.escape(sec)}\s+{re.escape(head)}\s*$', MILTXT, re.M), f'section heading {sec} {head}'
+ALLOY_INDEX = collections.defaultdict(lambda: dict(sections=set(), pages=set()))
+for pi, pg in enumerate(RAWPAGES, start=1):
+    lines = pg.split('\n')
+    if not any(re.match(r'Alloy Name\s+Form\s+Specification\s+Section\s*$', ln) for ln in lines): continue
+    assert any('APPENDIX B' in ln for ln in lines), pi
+    for ln in lines:
+        mm = re.match(r'(\S(?:.*?\S)?)\s{2,}\S.*\s(\d\.\d+\.\d+)\s*$', ln)
+        if mm: ALLOY_INDEX[mm.group(1)]['sections'].add(mm.group(2)); ALLOY_INDEX[mm.group(1)]['pages'].add(pi)
+assert len(ALLOY_INDEX) > 100
+
+
+def steel_section(m):
+    """(two-level handbook section, how it is known, PDF page or None) of a steel record"""
+    mm = re.match(r'mil:(\d\.\d+)\.', m['id'])
+    if mm: return mm.group(1), f"table of section {mm.group(1)}", None
+    hit = [a for a in ALLOY_INDEX if m['name'] == a or m['name'].startswith(a + ' ')]
+    if not hit: return None, None, None
+    a = max(hit, key=len); secs = ALLOY_INDEX[a]['sections']
+    two = {'.'.join(x.split('.')[:2]) for x in secs}
+    assert len(two) == 1, (m['id'], secs)
+    return two.pop(), f"alloy index of Appendix B: {a}, section {', '.join(sorted(secs))}", min(ALLOY_INDEX[a]['pages'])
+
+
 NONE_WHY = dict(
-    steel_price='carbon or low-alloy steel: USGS prints no steel product price in dollars (only a producer price index), and the scrap price would badly understate steel',
     alloyed='no composition in the sources held, and additions such as chromium, nickel, cobalt or zinc can decide the cost of this alloy: a base-metal figure would mislead',
 )
 none_why, tiers_new = {}, collections.Counter()
@@ -400,10 +507,15 @@ for m in ENG['materials']:
         priced = {s: w for s, w in comp.items() if s in elements}
         unpriced = sorted(s for s in comp if s not in elements)
         assert base in priced, m['id']
-        for s in bare: assert s in elements and elements[s]['usd_kg_raw'] > elements[base]['usd_kg_raw'], (m['id'], s)   # then the sum is a lower bound
-        raw = sum(w * elements[s]['usd_kg_raw'] for s, w in priced.items())
+        # a steel: the iron balance at the carbon steel product price (the base of a steel is steel); elsewhere the element price
+        steel = fam == 'steel' and base == 'Fe'
+        px = {s: elements[s]['usd_kg_raw'] for s in priced}
+        if steel: px[base] = products[STEEL_BASE]['usd_kg_raw']
+        for s in bare: assert s in elements and elements[s]['usd_kg_raw'] > px[base], (m['id'], s)   # then the sum is a lower bound
+        raw = sum(w * px[s] for s, w in priced.items())
         d = dict(usd_kg=sig2(raw), usd_kg_raw=round(raw, 6), inr_kg=sig2(raw * rate), covered=r6(sum(priced.values())), lower_bound=bool(unpriced or bare),
                  tier=tier, base=base, comp=comp, src=src)
+        if steel: d['base_product'] = STEEL_BASE
         if unpriced: d['unpriced'] = unpriced
         if bare: d['unquantified'] = bare
         if folded: d['folded'] = folded
@@ -421,8 +533,16 @@ for m in ENG['materials']:
         if dear: d['dear'] = dear
         if elements[b]['estimate']: d['est_els'] = [b]
         materials[m['id']] = d; tiers_new['base'] += 1
+    elif fam == 'steel' and steel_section(m)[0] in PRODUCT_SEC:
+        sec, how, page = steel_section(m)
+        pk, head = PRODUCT_SEC[sec]; P = products[pk]
+        d = dict(usd_kg=P['usd_kg'], usd_kg_raw=P['usd_kg_raw'], inr_kg=P['inr_kg'], covered=1.0, lower_bound=False, tier='product', base='Fe', product=pk,
+                 src=dict(kind='product', loc=table_loc(m), section=sec, heading=head, placed=how))
+        if page: d['src']['page'] = page
+        materials[m['id']] = d; tiers_new['product'] += 1
     else:
-        none_why[m['id']] = 'steel_price' if m.get('base') == 'Fe' else 'alloyed'
+        assert m.get('base') != 'Fe', m['id']                 # engmat.json marks the tables of sections 2.2 and 2.3 with base Fe: all of them are priced above
+        none_why[m['id']] = 'alloyed'
 
 by_ft = collections.defaultdict(collections.Counter)
 for m in ENG['materials']:
@@ -435,29 +555,36 @@ TIERS = dict(
     name='composition estimate: nominal composition read from the alloy name, balance base metal',
     text='composition estimate: nominal composition stated in MIL-HDBK-5J, balance base metal',
     base='base-metal estimate: alloying additions not priced',
+    product='product price: unit value of U.S. steel imports, a trade average and not a mill quote',
 )
 TIER_NOTE = dict(
     name='Only the elements in the name are priced; everything else is counted as base metal.',
     text='Only the elements the handbook sentence names are priced; everything else is counted as base metal.',
+    product='It includes steelmaking and rolling, and excludes U.S. import duties, freight and insurance. No grade, product form or heat treatment is told apart.',
+    steel_base=f'The iron balance of a steel is priced as carbon steel (unit value of U.S. imports, {STEEL_YEAR}), not as scrap.',
     base='Price of the base metal alone. Too low where the additions are dearer than the base metal (a lower bound for high-value additions), slightly too high where they are cheaper.',
 )
 LABEL = 'raw-material estimate: element prices only, excludes melting, alloying, processing, scrap and margin'
-NOTE = (f'Prices: USGS MCS 2026 ({FX_YEAR} averages, mostly USGS estimates), INR at {rate:.2f} per USD (Fed H.10, {FX_YEAR} mean). '
+LABEL_PRODUCT = 'product-price estimate: average Customs value of imported steel mill products; includes steelmaking and rolling, excludes U.S. import duties, freight, distribution and margin'
+NOTE = (f'Prices: USGS MCS 2026 ({FX_YEAR} averages, mostly USGS estimates); steel: unit values of U.S. imports {STEEL_YEAR} (Census FT-900A); INR at {rate:.2f} per USD (Fed H.10, {FX_YEAR} mean). '
         'Taken when this explorer was built; current prices vary.')
 out = dict(
     meta=dict(
-        built=datetime.date.today().isoformat(), retrieved=RETRIEVED, label=LABEL, note=NOTE,
+        built=datetime.date.today().isoformat(), retrieved=RETRIEVED, label=LABEL, label_product=LABEL_PRODUCT, note=NOTE,
         rules=['latest year with a number (2025 unless stated)', 'first listed metal series of the chapter (U.S. market price); other series kept as alt',
                'exact unit factors only', 'compound or concentrate prices divided by the mass fraction of the element (atomic masses of elements.json): Estimate',
                'another product form printed by USGS and used unchanged: Estimate, form named', 'no row, no price: the element is absent',
                'display values rounded to 2 significant figures; usd_kg_raw keeps the unrounded number',
                'material estimate = sum of mass fraction x usd_kg_raw over the priced elements of comp (engmat.json); lower_bound when an element is unpriced',
-               'MIL-HDBK-5J metal records without comp: composition from the alloy name (tier name), else from a sentence of the handbook (tier text), balance = base metal of the chapter; else the base-metal price for aluminium, magnesium and beryllium records (tier base); else no estimate',
+               'MIL-HDBK-5J metal records without comp: composition from the alloy name (tier name), else from a sentence of the handbook (tier text), balance = base metal of the chapter; else the base-metal price for aluminium, magnesium and beryllium records (tier base); else the steel product price for carbon and low-alloy steels (tier product); else no estimate',
                f'base-metal estimate: additions the handbook names (without amounts) are listed; when one is more than {DEAR_FACTOR} times dearer than the base metal the figure is a lower bound',
                'carbon in a steel stays in the iron balance; an element named without an amount stays in the balance and makes the estimate a lower bound',
-               'no steel product price in the source: carbon and low-alloy steels get no estimate; iron in a composition estimate is priced at the steel scrap price'],
+               f'steel product price = Customs value / quantity of U.S. imports for consumption, annual {STEEL_YEAR} final (Census FT-900A), total of the exhibit minus ingots and blooms, billets and slabs; value in thousand dollars, quantity in metric tons; Exhibit 1c for carbon steels (handbook section 2.2), Exhibit 1a for low-alloy steels (section 2.3)',
+               'iron balance of a steel (name and text tiers of the steel chapter) at the carbon steel product price; the element iron, and iron in any other composition, at the steel scrap price'],
         tiers=TIERS, tier_note=TIER_NOTE, none_why_text=NONE_WHY, none_why=none_why,
-        dear_factor=DEAR_FACTOR, steel_price=dict(found=False, checked='USGS MCS 2026, chapter IRON AND STEEL: the only Price statistic is "Producer price index, steel mill products (1982=100)" (unit: index); no steel product, semi-finished steel or pig iron price in dollars'),
+        dear_factor=DEAR_FACTOR, products=products, steel_base=STEEL_BASE,
+        steel_sections={sec: dict(product=pk, heading=head) for sec, (pk, head) in PRODUCT_SEC.items()},
+        steel_price=dict(found=True, source='census', usgs_checked='USGS MCS 2026, chapter IRON AND STEEL: the only Price statistic is "Producer price index, steel mill products (1982=100)" (unit: index); no steel product, semi-finished steel or pig iron price in dollars'),
         n_by_tier=dict(n_tier), n_value_by_tier=dict(n_value), n_by_family_tier={f: dict(c) for f, c in by_ft.items()},
         statements={a: dict(page=st['page'], quote=st['quote'], wt=st['wt']) for a, st in STATEMENTS.items()},
         mil=dict(file='raw/design/milhdbk5j/MIL_HDBK_5J.pdf', sha256=MIL_SHA, pdftotext=subprocess.run(['pdftotext', '-v'], capture_output=True).stderr.decode().split('\n')[0]),
@@ -473,7 +600,11 @@ out = dict(
                       metadata_file='raw/cost/' + META_F, metadata_sha256=PIN[META_F][0]),
             fred=dict(cite='Board of Governors of the Federal Reserve System (US), Indian Rupees to U.S. Dollar Spot Exchange Rate [DEXINUS], H.10 release, retrieved from FRED, Federal Reserve Bank of St. Louis',
                       url='https://fred.stlouisfed.org/series/DEXINUS', download=PIN[FRED_F][1], licence='public domain (Federal Reserve Board); cite the Board as the source',
-                      file='raw/cost/' + FRED_F, sha256=PIN[FRED_F][0])),
+                      file='raw/cost/' + FRED_F, sha256=PIN[FRED_F][0]),
+            census=dict(cite='U.S. Census Bureau, U.S. Imports for Consumption of Steel Products, FT-900A Supplement, final report for December 2025 (release CB 26-33, 19 February 2026), Exhibits 1, 1a, 1b and 1c',
+                        url='https://www.census.gov/foreign-trade/Press-Release/steel_index.html', download=PIN[CENSUS_F][1], pdf=PIN[CENSUS_PDF][1],
+                        licence='U.S. Government work, not subject to copyright in the United States (17 U.S.C. 105); the Census Bureau asks to be cited as the source',
+                        file='raw/cost/' + CENSUS_F, sha256=PIN[CENSUS_F][0], pdf_file='raw/cost/' + CENSUS_PDF, pdf_sha256=PIN[CENSUS_PDF][0])),
         absent_why=ABSENT_WHY,
         n_elements=len(elements), n_by_kind=dict(counts), n_usgs_estimated=sum(1 for e in elements.values() if e['usgs_estimated']),
         n_has_data=sum(1 for s, e in EL.items() if e.get('has_data')), n_has_data_priced=sum(1 for s in elements if EL[s].get('has_data')),
@@ -488,6 +619,7 @@ out = dict(
 if __name__ == '__main__':
     print(f"{len(elements)} elements priced {dict(counts)}; {out['meta']['n_has_data_priced']} of {out['meta']['n_has_data']} site elements; unpriced: {out['meta']['has_data_unpriced']}")
     print(f"INR per USD {rate} (n={len(yr)}), latest {fx[-1]}")
+    for k, P in products.items(): print(f"product {k}: {P['usd_kg_raw']} USD/kg ({P['usd_kg']}), {P['inr_kg']} INR/kg; Exhibit {P['exhibit']} {P['value']} k$ / {P['quantity']} t; all products {P['alt']['all_products']['usd_kg_raw']}")
     print(f"materials: {len(materials)} estimates; {n_tier_comp} of {n_comp} with comp; by tier {dict(n_tier)}; lower bounds {out['meta']['n_materials_lower_bound']}; none with reason {len(none_why)}")
     for f, c in by_ft.items(): print('   ', f, dict(c))
     for a, st in STATEMENTS.items(): print('    statement', a, st['wt'], 'p.', st['page'])

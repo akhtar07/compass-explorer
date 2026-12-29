@@ -18,7 +18,8 @@ const F = {
   partCost: (id, mass) => { const r = mod.partCost(cost, id, mass); return r && { usd: r.usd, inr: r.inr, lower: r.lower } },
   elPrice: s => { const r = mod.elPrice(cost, s); return r && { usd: r.usd, inr: r.inr } },
   withCost: () => { const d = mod.withCost(engmat, cost); return { n: d.meta.axes.cost.n, same: mod.withCost(engmat, cost) === d, untouched: !engmat.meta.axes.cost && !engmat.materials.some(m => m.props.cost),
-    props: Object.fromEntries(d.materials.filter(m => m.props.cost).map(m => [m.id, m.props.cost.v])), tiers: Object.fromEntries(d.materials.filter(m => m.props.cost).map(m => [m.id, m.props.cost.tier])), byTier: d.meta.axes.cost.byTier } },
+    props: Object.fromEntries(d.materials.filter(m => m.props.cost).map(m => [m.id, m.props.cost.v])), tiers: Object.fromEntries(d.materials.filter(m => m.props.cost).map(m => [m.id, m.props.cost.tier])), byTier: d.meta.axes.cost.byTier,
+    srcs: Object.fromEntries(d.materials.filter(m => m.props.cost).map(m => [m.id, m.props.cost.src])), locs: Object.fromEntries(d.materials.filter(m => m.props.cost).map(m => [m.id, m.props.cost.loc])), census: !!d.meta.sources.census } },
   fmt: (u, i) => [mod.fmtUSD(u), mod.fmtINR(i)],
   // designer: exponents of the index under the cost objective, and the order of the ranking it gives (ids, with rank)
   indexOf: (c, k, o) => design.indexOf(c, k, o),

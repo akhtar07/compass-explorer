@@ -18,6 +18,7 @@ captured licence pages are not committed (see `.gitignore`), their sha256 is lis
 | Fan et al., Sci. Data (2023), doi:10.1038/s41597-022-01911-4; data doi:10.24435/materialscloud:d6-pf | LICENCE PASSES, NOT INGESTED | Materials Cloud record rights: "Creative Commons Attribution 4.0 International"; article CC BY 4.0. The spreadsheet has free-text cells ("5.34±0.07", "295 (200K)") and mixes indentation, J-integral and K_Q tests; it needs curation rules before any value is served. File hashed (below), not parsed into the site. |
 | U.S. Geological Survey, Mineral Commodity Summaries 2026 data release, doi:10.5066/P1WKQ63T (ScienceBase item 69837e43b66b01367d7ec7c7), file `MCS2026_Commodities_Data.csv` | USED (price layer, `cost.json`; checked 2026-12-29) | FGDC metadata of the release (`raw/cost/usgs_mcs2026/MCS2026_Commodities_Data.xml`, access and use constraints): "These data are marked with a Creative Common CC0 1.0 Universal License. These data are in the public domain and do not have any use constraints. Users are advised to read the dataset's metadata thoroughly to understand appropriate use and data limitations." The earlier verdict (NOT USED, 2026-12-28) rested on the USGS copyright page not loading; the terms are now read from the data release itself. Several price series are quoted by USGS from trade publications (named in each row's note); only the annual figures that USGS publishes in this release are used, nothing is taken from those publications. |
 | Board of Governors of the Federal Reserve System, H.10 Foreign Exchange Rates, series DEXINUS (Indian rupees per U.S. dollar, daily), downloaded from FRED (Federal Reserve Bank of St. Louis) | USED (rupee conversion of the price layer; checked 2026-12-29) | federalreserve.gov/disclaimer.htm, "Copyright/trademark": "Unless otherwise indicated, information on Board's website is in the public domain and may be copied and distributed without permission. Please cite to the Board as the source of the information." The H.10 page of the Board (federalreserve.gov/releases/h10/current/) prints the same last observations as the FRED file. The FRED series page itself could not be opened by script (connection refused), so the terms are those of the Board, the source of the data; the Board is cited on the site. |
+| U.S. Census Bureau, "U.S. Imports for Consumption of Steel Products", FT-900A Supplement, final report for December 2025 (release CB 26-33, 19 February 2026): spreadsheets `steelf-excel_2512.zip` (Exhibits 1, 1a, 1b, 1c) and printed report `steelf_2512.pdf`, from census.gov/foreign-trade/Press-Release/steel/ | USED (steel product prices of the price layer, `cost.json` `meta.products`; checked 2026-12-29) | A work of the U.S. Government (17 U.S.C. 105: no copyright in the United States). Census Bureau Data Stewardship policy DS027, p. 8 (www2.census.gov/foia/ds_policies/ds027.pdf): "Data/works created by Census Bureau employees generally are not subject to copyright protection within the United States. Census Bureau data or other works may be subject to copyright protection in foreign countries." census.gov/about/policies/citation.html: "Data users who create their own estimates using data from disseminated tables and other data should cite the Census Bureau as the source of the original data only." The Bureau is cited on the site. Valuation, from the Bureau's trade definitions (census.gov/foreign-trade/reference/definitions) and the record layout of the release (stlstruc.txt: "Customs value (in dollars)"): "Customs Value ... is generally defined as the price actually paid or payable for merchandise when sold for exportation to the United States, excluding U.S. import duties, freight, insurance, and other charges incurred in bringing the merchandise to the United States." The foreign-copyright caveat of DS027 is noted for the owner. USGS was checked first and has no dollar value: MCS 2026 prints only a producer price index, and the Minerals Yearbook 2023 iron and steel tables (advance release, myb1-2023-feste-ert.xlsx, Tables 1 to 6) give trade quantities only, from the American Iron and Steel Institute. |
 | MatWeb, MakeItFrom, Granta / EduPack, ICE database, Cambridge Materials Data Book | NEVER USED | Proprietary or not redistributable; not opened for data. |
 
 ## Ceramics, glasses and polymers (gate of 2026-12-28, second pass)
@@ -104,8 +105,8 @@ tool is available: an image scan cannot be read by a builder and re-read by a ve
   - Rules of both: balance = the metal of the handbook chapter; only the named elements are priced (17-4PH also contains Cu and Nb,
     which the name does not give, so the figure is slightly low); carbon in a steel stays in the iron balance (the steel scrap that
     stands in for iron already contains carbon, and carbon has no price row); an element named without an amount stays in the balance
-    and makes the estimate a lower bound (6 records: 5Cr-Mo-V, PH13-8Mo, PH15-7Mo), shown with "≥" and not ranked. Iron is priced at the
-    steel scrap price, as before.
+    and makes the estimate a lower bound (6 records: 5Cr-Mo-V, PH13-8Mo, PH15-7Mo), shown with "≥" and not ranked. The iron balance
+    of a steel is priced as carbon steel (see "Steel product price" below), not as scrap; iron anywhere else keeps the scrap price.
   - tier `base` (103 records: 92 aluminium, 9 magnesium, 2 beryllium): no composition in the sources held, so the price of the base
     metal alone, labelled "base-metal estimate: alloying additions not priced" and marked "base metal only" wherever it is shown or
     ranked. It is too low where the additions are dearer than the base metal and slightly too high where they are cheaper (Zn and Si
@@ -114,13 +115,39 @@ tool is available: an image scan cannot be read by a builder and re-read by a ve
     more than 10 times dearer than the base metal (Li or Ag in 2090, 2297, A201.0, QE22A) the figure is only a lower bound and is
     not ranked. The factor 10 is a rule of this site: one percent of such an addition moves the figure by more than ten percent.
     The designer and the chart have a switch "include base-metal estimates" (on by default).
-  - no estimate, with the reason stored (`meta.none_why`): 9 carbon and low-alloy steel tables (USGS MCS 2026 prints no steel
-    product, semi-finished steel or pig iron price in dollars, only "Producer price index, steel mill products (1982=100)"; the scrap
-    price would badly understate steel, so no base-metal figure is given); 16 other steels (AM-350, AM-355, Custom 450/455/465,
-    AerMet 100, D6AC), the 20 heat-resistant and Co-Ni alloys and the 2 manganese bronzes (no composition in the sources held, and
-    Cr, Ni, Co or Zn decide their cost). Woods, ceramics and polymers have no element composition.
+  - tier `product` (13 records; added 2026-12-29, owner request "a dollar price for plain carbon and low-alloy steels"): the 9
+    carbon and low-alloy steel tables of handbook sections 2.2 and 2.3 and the 4 D6AC fracture records. **Steel product price** =
+    unit value of U.S. imports for consumption in 2025 from the Census FT-900A final report for December 2025, annual column
+    "2025 Final": Customs value (thousand dollars) divided by quantity (metric tons) of the row "Total Selected Commodities" less the
+    two semifinished rows ("Ingots And Steel For Castings", "Blooms, Billets And Slabs"; a designer buys bar, plate or sheet, not slab).
+    Carbon steels (section 2.2, "CARBON STEELS"): Exhibit 1c "Carbon (Non-Alloy) Steel Products", cells J15 and K15 less rows 17 and 18:
+    13,729,280 thousand dollars / 13,450,121 t = 1.0208 USD/kg, shown as 1 USD/kg and 89 INR/kg (with semifinished products 0.9191).
+    Low-alloy steels (section 2.3, "LOW-ALLOY STEELS (AISI GRADES AND PROPRIETARY GRADES)"): Exhibit 1a "Alloy Steel Products", the same cells:
+    4,239,295 thousand dollars / 2,695,213 t = 1.5729 USD/kg, shown as 1.6 USD/kg and 140 INR/kg (with semifinished products 1.1538).
+    The builder asserts that Exhibits 1a + 1b + 1c add up to Exhibit 1 exactly, so "alloy" here is every alloy steel other than
+    stainless. It is the Census trade class, which also holds tool steel (a row of Exhibit 1a); it is not the AISI
+    low-alloy class and is labelled as what it is. Limits, all shown with the value: a trade average over every grade and product
+    form, not a mill quote for 4340 bar; Customs value excludes U.S. import duties, freight and insurance,
+    so it sits below what a U.S. buyer paid; unlike the element-price tiers it includes steelmaking and rolling. Placement: a `mil:`
+    record by its table number (2.2.x, 2.3.x); a fracture record of Table 2.1.2.1.3 by the section the alloy index of Appendix B
+    gives for its designation (D6AC: 2.3.1, PDF p. 1702). AerMet 100 (2.5.3) and Custom 465 (2.6.5) are therefore not priced.
+    **Iron balance of a steel** (decision of 2026-12-29): in the `name` and `text` tiers of the steel chapter the balance is priced at
+    the carbon steel product price (1.0208 USD/kg) instead of the scrap price (0.319): the base of a steel is steel, and
+    otherwise a low-alloy steel at a product price would rank dearer than 5Cr-Mo-V or 17-4PH built on scrap iron. This raised 20
+    estimates (17-4PH 3.1 to 3.6 USD/kg, 15-5PH 3.0 to 3.5, 17-7PH and Type 301 3.5 to 4.0, 9Ni-4Co 3.5 to 4.1, AF1410 9.0 to 9.5;
+    lower bounds PH13-8Mo 3.1 to 3.7, PH15-7Mo 3.2 to 3.8, 5Cr-Mo-V 0.95 to 1.6). The element iron keeps the USGS scrap price:
+    `elements.Fe`, the pure-iron record, iron as an addition to another base metal, and every free composition (designer, Explore).
+  - no estimate, with the reason stored (`meta.none_why`): 12 steels (AM-350, AM-355, Custom 450/455/465, AerMet 100), the 20
+    heat-resistant and Co-Ni alloys and the 2 manganese bronzes (no composition in the sources held, and Cr, Ni, Co or Zn decide
+    their cost). Woods, ceramics and polymers have no element composition.
+  Explore compositions (added 2026-12-29): the grid has a `cost` column = sum of mass fraction x `usd_kg_raw` of the elements
+  (`src/lib/explore.js`), shown at two significant figures in USD and INR; a composition with an element that has no price has no
+  value (not a lower bound), counts as not assessable under a cost range and is left out of a Pareto set. Iron is at the scrap
+  price there. `scripts/verify_explore.py` recomputes the column and compares it with the designer's `mixCost`.
   `scripts/verify_cost.py` decides every tier again from a second extraction of the PDF (reading-order mode, token walks instead of
-  the builder's regular expressions) and from its own name scanner.
+  the builder's regular expressions) and from its own name scanner. The steel product prices are re-derived from the printed
+  report (the builder reads the spreadsheets), the named cells are read back from the sheet XML, and the section of a fracture
+  record from the specification index of Appendix B (the builder uses the alloy index).
   This is a second price source on the site: the older Elements layer of the Materials chart, the pair compare table and the
   natural-language selector still use the Wikipedia snapshot (`Price_USD_kg`, CC BY-SA 4.0), which is unchanged.
 - Still open: thermal conductivity of alloys (NIST question above); high-entropy-alloy toughness (Fan et al.:
@@ -153,6 +180,10 @@ Price layer, `raw/cost/` (not in git; `scripts/fetch_cost_raw.sh` downloads and 
 582a0aa231aea53d8a97dc8d1cd3dfa5f885cf3760353e3d029d7f0ae4fbaaf5  usgs_mcs2026/MCS2026_Commodities_Data.csv
 0588a74c5257484630cd41dbb60cbd9ef4862bd24b6660a762d1aecf3c73e15a  usgs_mcs2026/MCS2026_Commodities_Data.xml   (FGDC metadata, licence evidence)
 fbcb9e7008537141215440e7d92e18ec4d45dab9c8f8adf3fc13bdd4f958490c  fred/DEXINUS_2025-01-01_2026-12-24.csv      (fixed end date, so the download is reproducible)
+ceb038fb4dc9173e610665b498db3796759811783235a7f92898a3fe129d55ce  census_ft900a/steelf-excel_2512.zip         (FT-900A December 2025 final, exhibit spreadsheets; read by the builder)
+8184c28cad27dd02c84f807733aee0506966f27c046359abe485ddfcc07d6832  census_ft900a/steelf_2512.pdf               (the same report as printed; read by the verifier)
+ce11f92f99d636b9a096b704bdf717112d724132f74bf8a9ec2a69b6ca6716c5  census_ft900a/census_ds027_policy.pdf   (licence evidence, captured 2026-12-29)
+4c0f466b764d2c45310cf5f3cce1261777a351cb6d79f53242bae735afebcacd  census_ft900a/census_trade_definitions.html   (valuation definitions, captured 2026-12-29)
 8c8e52a641746c010f1438a09f81e4b217ea6a624bdb5164df9844c766405c4b  terms/federalreserve_disclaimer.html        (licence evidence, captured 2026-12-29)
 ```
 

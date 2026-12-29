@@ -4,13 +4,15 @@ import { useApp, useChartTheme, useUnassessed } from '../lib/app'
 import { CLASS_COLOR, CLASS_LABEL, viridis } from '../lib/util'
 import { Ev, PredSet } from './Evidence'
 import { PH_COLOR } from './AlloySpace'
+import { fmtUSD, fmtINR, sig2 } from '../lib/cost'
 import { CLASSES, STEP_CHOICES, BUDGET_MS, makeCtx, runExplore, screen, pareto, edgeExplain, measuredCols, phaseGroup, ternaryFrac, evalFrac, vecClass, countGrid } from '../lib/explore'
 
 // Composition explorer (F7): every number on this page is computed by src/lib/explore.js from served files, or read from
 // explore.json (scripts/build_explore.py, checked with the browser arithmetic by scripts/verify_explore.py). Nothing is typed here.
 
 const useL = n => useApp().useLazy(n)
-const nf = (v, d = 2) => (v == null || Number.isNaN(v) ? '–' : v.toFixed(d))
+// d = 'sig2': a price, shown at two significant figures like every other price of the site
+const nf = (v, d = 2) => (v == null || Number.isNaN(v) ? '–' : d === 'sig2' ? sig2(v).toLocaleString('en-US', { maximumSignificantDigits: 2 }) : v.toFixed(d))
 const pc = (v, d = 0) => (v == null || Number.isNaN(v) ? '–' : `${(100 * v).toFixed(d)} %`)
 const ci = t => `${(100 * t[0]).toFixed(0)} % (${(100 * t[1]).toFixed(0)} to ${(100 * t[2]).toFixed(0)})`
 const ci2 = t => `${t[0].toFixed(2)} (${t[1].toFixed(2)} to ${t[2].toFixed(2)})`
@@ -24,6 +26,7 @@ const QTY = [
   { k: 'Tm', s: 'T_m', l: 'melting point, rule of mixtures', u: 'K', d: 0, ev: 'estimate' },
   { k: 'co2', s: 'CO₂', l: 'CO₂ of the constituents, primary production', u: 'kg/kg', d: 1, ev: 'estimate' },
   { k: 'co2all', s: 'CO₂*', l: 'CO₂ of the constituents, supply-mix values included', u: 'kg/kg', d: 1, ev: 'estimate' },
+  { k: 'cost', s: 'cost', l: 'raw-material cost, element prices only', u: 'USD/kg', d: 'sig2', ev: 'estimate' },
   { k: 'wInter', s: 'w_IM', l: 'pair weight on intermetallic edges', d: 2 },
   { k: 'wImm', s: 'w_gap', l: 'pair weight on immiscible edges', d: 2 },
   { k: 'wIso', s: 'w_iso', l: 'pair weight on isomorphous edges', d: 2 },
@@ -74,7 +77,7 @@ function PhaseLegend() {
 export default function Explore({ els0 }) {
   const { elements, pairIndex, navigate, theme, route } = useApp()
   const noWorker = route.params.nw === '1'   // #/design?v=explore&nw=1 runs the enumeration on the page itself (timing tests)
-  const M = useL('multi'), X = useL('explore'), MP = useL('mpea'), AR = useL('alloyrecs'), UN = useUnassessed()
+  const M = useL('multi'), X = useL('explore'), MP = useL('mpea'), AR = useL('alloyrecs'), UN = useUnassessed(), C = useL('cost')
   const ct = useChartTheme()
   const init = () => { const e = (els0 || []).filter(s => elements[s]?.has_data); return e.length >= 3 && e.length <= 6 ? [...new Set(e)].sort() : ['Co', 'Cr', 'Fe', 'Mn', 'Ni'] }
   const [els, setEls] = useState(init)
@@ -87,9 +90,9 @@ export default function Explore({ els0 }) {
   const [sort, setSort] = useState(['dist', 1])   // nearest to a measured alloy first
   const [all, setAll] = useState(false)
   const [sel, setSel] = useState(null)
-  const ready = M && X && MP && AR && UN
+  const ready = M && X && MP && AR && UN && C
   const syms = useMemo(() => (M ? Object.keys(M.el).filter(s => elements[s]?.has_data).sort() : []), [M, elements])
-  const ctx = useMemo(() => (ready ? makeCtx({ multi: M, explore: X, pairIndex, unassessed: UN, mpea: MP, alloyrecs: AR }, els) : null), [ready, els.join(',')])   // eslint-disable-line
+  const ctx = useMemo(() => (ready ? makeCtx({ multi: M, explore: X, pairIndex, unassessed: UN, mpea: MP, alloyrecs: AR, cost: C }, els) : null), [ready, els.join(',')])   // eslint-disable-line
   const hiDef = ctx ? 100 * ctx.dilute : 50
   const lo = els.map(e => bnd[e]?.[0] ?? step), hi = els.map(e => bnd[e]?.[1] ?? hiDef)
   const co2k = mixIn ? 'co2all' : 'co2'
@@ -134,11 +137,13 @@ export default function Explore({ els0 }) {
   const nWanted = countGrid(step, lo, hi)
   const exportCSV = () => {
     const ks = QTY.map(q => q.k)
-    const head = ['composition_at_pct', 'status', ...ks, 'co2_mass_share_on_supply_mix', 'nearest_measured', 'nearest_measured_phase']
-    const lines = rows.map(q => { const m = ctx.meas[res.cols.near[q]]; return [compTxt(fracOf(q)), S.st[q] === 0 ? 'pass' : S.st[q], ...ks.map(k => (Number.isNaN(res.cols[k][q]) ? '' : +res.cols[k][q].toPrecision(6))), +res.cols.mixw[q].toFixed(4), m ? compTxt(m.c) : '', m ? Object.keys(m.ph).join(' | ') : ''].map(v => `"${v}"`).join(',') })
+    const head = ['composition_at_pct', 'status', ...ks.map(k => (k === 'cost' ? 'raw_material_cost_usd_per_kg_estimate' : k)), 'raw_material_cost_inr_per_kg_estimate', 'co2_mass_share_on_supply_mix', 'nearest_measured', 'nearest_measured_phase']
+    const lines = rows.map(q => { const m = ctx.meas[res.cols.near[q]]; return [compTxt(fracOf(q)), S.st[q] === 0 ? 'pass' : S.st[q], ...ks.map(k => (Number.isNaN(res.cols[k][q]) ? '' : k === 'cost' ? sig2(res.cols[k][q]) : +res.cols[k][q].toPrecision(6))), Number.isNaN(res.cols.cost[q]) ? '' : sig2(res.cols.cost[q] * ctx.fx), +res.cols.mixw[q].toFixed(4), m ? compTxt(m.c) : '', m ? Object.keys(m.ph).join(' | ') : ''].map(v => `"${v}"`).join(',') })
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([[head.join(','), ...lines].join('\n')], { type: 'text/csv' })); a.download = `explore_${ctx.E.join('')}_${res.step}.csv`; a.click()
   }
-  const TCOLS = ['Omega', 'delta', 'VEC', 'dH', 'rho', 'Tm', co2k, 'wInter', 'wPred', 'dist']
+  const TCOLS = ['Omega', 'delta', 'VEC', 'dH', 'rho', 'Tm', co2k, 'cost', 'wInter', 'wPred', 'dist']
+  const noPrice = ctx.E.filter((e, i) => Number.isNaN(ctx.price[i]))   // elements of this set without a price in the source
+  const costNote = `${C.meta.label[0].toUpperCase()}${C.meta.label.slice(1)}. Sum of mass fraction × element price; iron at the steel scrap price.`
   const stages = S && [['not dilute', res.N - S.counts[1]], scr.yz && [`${yz.name}`, res.N - S.counts[1] - S.counts[2] - S.counts[3]], scr.vec !== 'any' && ['VEC band', res.N - S.counts[1] - S.counts[2] - S.counts[3] - S.counts[4]], ['your ranges', S.counts[0]]].filter(Boolean)
 
   return (
@@ -197,7 +202,7 @@ export default function Explore({ els0 }) {
                 <td className="text-right mono pl-2 text-[var(--dim)] whitespace-nowrap">{a === Infinity ? 'not assessable' : `${nf(a, q.d)} to ${nf(b, q.d)}`}{na > 0 && a !== Infinity ? ` · ${na.toLocaleString()} n/a` : ''}</td></tr>
             })}</tbody></table></div>
         </div>
-        <div className="text-[10.5px] text-[var(--dim)] leading-relaxed">A composition with no value for a quantity that has a range set is counted as not assessable ({S.counts[5].toLocaleString()} here), not as a pass. CO₂: {X.meta.sources.co2}. A composition that contains an element with only a supply-mix value has no primary-production CO₂. Density: {X.meta.formulas.rho}. Pair weights: {X.meta.formulas.edge}. The edge weights are offered as ranges for you to set; they are not part of the default screen.</div>
+        <div className="text-[10.5px] text-[var(--dim)] leading-relaxed">A composition with no value for a quantity that has a range set is counted as not assessable ({S.counts[5].toLocaleString()} here), not as a pass. CO₂: {X.meta.sources.co2}. A composition that contains an element with only a supply-mix value has no primary-production CO₂. Density: {X.meta.formulas.rho}. Pair weights: {X.meta.formulas.edge}. The edge weights are offered as ranges for you to set; they are not part of the default screen. <span data-testid="explore-cost-note">Cost <Ev k="estimate" note={costNote} />: {costNote} {noPrice.length ? `No price in source for ${noPrice.join(', ')}: a composition that contains ${noPrice.length > 1 ? 'one of them' : 'it'} has no cost value (a lower bound is not a value) and is not ranked. ` : ''}Rupees at {C.meta.fx.mean} INR per USD. {C.meta.note}</span></div>
       </div>
 
       {/* ------------------------------------------------ list */}
@@ -208,15 +213,15 @@ export default function Explore({ els0 }) {
           <span className="text-[11px] text-[var(--dim)]">click a column to sort, a row to explain it below</span>
           <button className="pill ml-auto" onClick={exportCSV}><Download size={12} /> CSV ({rows.length.toLocaleString()})</button>
         </div>
-        <div className="overflow-auto max-h-[420px]"><table className="w-full text-[11.5px]" style={{ minWidth: 860 }}>
+        <div className="overflow-auto max-h-[420px]"><table className="w-full text-[11.5px]" style={{ minWidth: 980 }}>
           <thead className="text-[var(--dim)] sticky top-0 bg-[var(--panel)]"><tr><th className="text-left font-normal">composition (at.%)</th>
-            {TCOLS.map(k => <th key={k} className="text-right font-normal"><button title={`${Q[k].l}${Q[k].u ? ` (${Q[k].u})` : ''}`} data-sort={k} className={sort[0] === k ? 'font-semibold text-[var(--text)]' : ''} onClick={() => setSort([k, sort[0] === k ? -sort[1] : (['Omega', 'Tm', 'wIso'].includes(k) ? -1 : 1)])}>{Q[k].s}{sort[0] === k ? (sort[1] > 0 ? ' ↑' : ' ↓') : ''}</button></th>)}
+            {TCOLS.map(k => <th key={k} className="text-right font-normal"><button title={`${Q[k].l}${Q[k].u ? ` (${Q[k].u})` : ''}`} data-sort={k} className={sort[0] === k ? 'font-semibold text-[var(--text)]' : ''} onClick={() => setSort([k, sort[0] === k ? -sort[1] : (['Omega', 'Tm', 'wIso'].includes(k) ? -1 : 1)])}>{k === 'cost' ? 'cost /kg' : Q[k].s}{sort[0] === k ? (sort[1] > 0 ? ' ↑' : ' ↓') : ''}</button>{k === 'cost' && <Ev k="estimate" className="ml-1" note={`${costNote} ${C.meta.note}`} />}</th>)}
             <th className="text-left font-normal pl-2">nearest measured</th><th /></tr></thead>
           <tbody>{rows.slice(0, 200).map(q => {
             const c = fracOf(q), m = ctx.meas[res.cols.near[q]], g = m && phaseGroup(m.ph), vc = vecClass(guo, res.cols.VEC[q])
             return <tr key={q} data-row={compTxt(c)} data-status={S.st[q]} onClick={() => setSel(q)} className={`border-t border-[var(--border)] cursor-pointer ${q === cur ? 'bg-[color-mix(in_srgb,var(--accent)_14%,transparent)]' : 'hover:bg-[var(--panel2)]'}`}>
               <td className="py-1 mono pr-2 whitespace-nowrap">{compTxt(c)}{S.st[q] !== 0 && <span className="text-[10px] text-[var(--dim)]"> · {['', 'dilute: not screened', 'rule not computable', 'fails the rule', 'outside the VEC band', 'not assessable', 'outside a range'][S.st[q]]}</span>}</td>
-              {TCOLS.map(k => { const v = res.cols[k][q]; return <td key={k} className="py-1 mono text-right">{nf(v, Q[k].d)}{k === 'VEC' && vc ? <span className="text-[10px] text-[var(--dim)]"> {vc === 'mixed' ? 'F+B' : vc.toUpperCase()}</span> : null}
+              {TCOLS.map(k => { const v = res.cols[k][q]; return <td key={k} className="py-1 mono text-right whitespace-nowrap pl-2" data-col={k}>{k === 'cost' ? (Number.isNaN(v) ? <span className="text-[var(--dim)]" data-cost="none" title={`No price in source for ${noPrice.filter(e => c[ctx.E.indexOf(e)] > 0).join(', ')}: no cost value`}>no price</span> : `${fmtUSD(v)} · ${fmtINR(v * ctx.fx)}`) : nf(v, Q[k].d)}{k === 'VEC' && vc ? <span className="text-[10px] text-[var(--dim)]"> {vc === 'mixed' ? 'F+B' : vc.toUpperCase()}</span> : null}
                 {k === 'co2all' && res.cols.mixw[q] > 0 ? <span title={`${pc(res.cols.mixw[q])} of the mass rests on supply-mix values`} style={{ color: '#f97316' }}> mix</span> : null}
                 {k === 'wInter' && v > q90 + 1e-9 ? <span title={`Above the intermetallic edge weight of ${LV} % of the measured solid-solution-only compositions (${nf(q90)})`} style={{ color: CLASS_COLOR.intermetallic }}> ▲</span> : null}</td> })}
               <td className="py-1 pl-2 whitespace-nowrap">{m ? <><span style={{ color: grpColor(g) }}>●</span> {GRP[g][1]} <span className="text-[var(--dim)] mono text-[10.5px]">{compTxt(m.c)}</span></> : <span className="text-[var(--dim)]">none in this element set</span>}</td>
@@ -262,7 +267,7 @@ function EdgeCard({ ctx, c, txt, X, UN, w }) {
 
 // ---------------------------------------------------------------- parallel coordinates
 function ParCoords({ ctx, res, S, cur, ct, co2k }) {
-  const keys = ['Omega', 'delta', 'VEC', 'dH', 'rho', 'Tm', co2k, 'wInter', 'dist'].filter(k => { const c = res.cols[k]; for (let i = 0; i < res.N; i++) if (!Number.isNaN(c[i])) return true; return false })
+  const keys = ['Omega', 'delta', 'VEC', 'dH', 'rho', 'Tm', co2k, 'cost', 'wInter', 'dist'].filter(k => { const c = res.cols[k]; for (let i = 0; i < res.N; i++) if (!Number.isNaN(c[i])) return true; return false })
   const [ref, w0] = useWidth(1100), w = Math.max(w0, 560), h = 250, pad = [34, 26, 30, 26]
   const ext = useMemo(() => Object.fromEntries(keys.map(k => { let a = Infinity, b = -Infinity; const c = res.cols[k]; for (let i = 0; i < res.N; i++) { const v = c[i]; if (!Number.isNaN(v)) { if (v < a) a = v; if (v > b) b = v } } return [k, b > a ? [a, b] : [a - 0.5, a + 0.5]] })), [res, keys.join()])   // eslint-disable-line
   const draw = g => {

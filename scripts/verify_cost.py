@@ -21,12 +21,21 @@ Does not import or reuse build_cost.py.  Differences of method:
    element, the carbon rule, the lower bounds, the base-metal eligibility and the reason for "no estimate" are re-derived;
  * src/lib/cost.js (what the browser runs) is called through scripts/cost_harness.mjs and compared with this script's
    own arithmetic: element prices, compositions in atomic and mass fractions, lower bounds, part cost, the cost axis
-   laid over engmat.json, the cost objective of the designer.
+   laid over engmat.json, the cost objective of the designer;
+ * steel product prices (U.S. Census Bureau FT-900A): the builder reads the exhibit spreadsheets, this script reads the
+   PRINTED report (pdftotext -layout of the pinned PDF), takes the annual 2025 pair by position among the twelve numbers of
+   a row, restates which exhibit stands for which steel class and which rows are semifinished, recomputes the unit value in
+   grams and dollars, and checks the cells the builder names by reading the sheet XML of the zip directly (no spreadsheet
+   library); the three steel types must add up to Exhibit 1 and the prices must lie between scrap and stainless;
+ * the placement of a steel record in handbook section 2.2 or 2.3 is decided again: by table number, and for a fracture
+   record by the SPECIFICATION index of Appendix B (the builder uses the alloy index, another table on other pages);
+ * the iron balance of a steel (name and text tiers) is priced here at the carbon steel product price, the element iron
+   and every other composition at the scrap price.
 --mutate: every listed perturbation of cost.json (in memory) must be caught.
 
 Writes public/data/cost_verify.json; exit 1 on any mismatch.  Run with python -I.
 """
-import csv, json, sys, re, hashlib, copy, datetime, subprocess, tempfile, shutil, math, collections
+import csv, json, sys, re, hashlib, copy, datetime, subprocess, tempfile, shutil, math, collections, zipfile, io
 from decimal import Decimal, ROUND_HALF_EVEN
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
@@ -34,6 +43,8 @@ DATA = ROOT / 'public/data'
 SHA = {'raw/cost/usgs_mcs2026/MCS2026_Commodities_Data.csv': '582a0aa231aea53d8a97dc8d1cd3dfa5f885cf3760353e3d029d7f0ae4fbaaf5',
        'raw/cost/usgs_mcs2026/MCS2026_Commodities_Data.xml': '0588a74c5257484630cd41dbb60cbd9ef4862bd24b6660a762d1aecf3c73e15a',
        'raw/cost/fred/DEXINUS_2025-01-01_2026-12-24.csv': 'fbcb9e7008537141215440e7d92e18ec4d45dab9c8f8adf3fc13bdd4f958490c',
+       'raw/cost/census_ft900a/steelf-excel_2512.zip': 'ceb038fb4dc9173e610665b498db3796759811783235a7f92898a3fe129d55ce',
+       'raw/cost/census_ft900a/steelf_2512.pdf': '8184c28cad27dd02c84f807733aee0506966f27c046359abe485ddfcc07d6832',
        'raw/design/milhdbk5j/MIL_HDBK_5J.pdf': 'a288e744c9362f05ac35837c4d7bb04cf99efd4c546d2c5bf56b147e77206f5c'}
 LABEL = 'raw-material estimate: element prices only, excludes melting, alloying, processing, scrap and margin'
 G_LB, G_TROY, G_T, G_MTU = 453.59237, 31.1034768, 1.0e6, 1.0e4          # grams
@@ -107,6 +118,59 @@ def number(v):
     return float(v.replace(',', '')) if re.fullmatch(r'[0-9][0-9,]*(\.[0-9]+)?', v) else None
 
 
+# ---- steel product prices: the printed FT-900A report, read here by position
+C_ZIP, C_PDF = 'raw/cost/census_ft900a/steelf-excel_2512.zip', 'raw/cost/census_ft900a/steelf_2512.pdf'
+V_YEAR = 2025
+# which exhibit stands for which steel class (stated again here), and the handbook section that takes it
+V_PRODUCT = {'carbon_steel': ('1c', 'Carbon (Non-Alloy) Steel Products', '2.2'), 'alloy_steel': ('1a', 'Alloy Steel Products', '2.3')}
+V_STEEL_BASE = 'carbon_steel'
+V_SEMI = ('ingots', 'blooms')                                # a row whose label starts with one of these is semifinished
+V_XLSX = {'1': 'steel1f.xlsx', '1a': 'steel1af.xlsx', '1b': 'steel1bf.xlsx', '1c': 'steel1cf.xlsx'}
+
+
+def census_pdf():
+    """{exhibit: (title, {label: [12 numbers]})} for Exhibits 1, 1a, 1b, 1c of the printed report; the twelve numbers of a row are
+    quantity, value for: the month, the month before, the two same months a year earlier, the annual total, the annual total a year earlier"""
+    txt = subprocess.run(['pdftotext', '-layout', str(ROOT / C_PDF), '-'], check=True, capture_output=True).stdout.decode('utf8', 'replace')
+    out = {}
+    for pg in txt.split('\f'):
+        L = [ln.strip() for ln in pg.split('\n') if ln.strip()]
+        k = next((i for i, ln in enumerate(L) if ln.startswith('Exhibit 1') and 'Imports For Consumption' in ln), None)
+        if k is None: continue
+        ex = L[k].split()[1].rstrip('.')
+        assert ex in V_XLSX and ex not in out, ex
+        assert L[k + 1].startswith('Quantity in metric tons/value in thousands of dollars'), L[k + 1]
+        hd = next(ln for ln in L[k:k + 8] if 'Final' in ln and 'December' in ln)
+        cols = [c for c in re.split(r'\s{2,}', hd)]
+        assert cols[-2:] == [f'{V_YEAR} Final', f'{V_YEAR - 1} Final'] and len(cols) == 6, cols           # the last two pairs of a row are the annual totals, newest first
+        assert any(ln.split()[-1] == 'Annual' for ln in L[k:k + 6])
+        qv = next(ln.split() for ln in L[k:k + 12] if ln.split().count('Quantity') == 6)
+        assert qv[-12:] == ['Quantity', 'Value'] * 6, qv
+        rows = {}
+        for ln in L[k + 2:]:
+            t = ln.split(); m_ = 0
+            while m_ < len(t) and (t[-1 - m_] == '(-)' or re.fullmatch(r'[0-9][0-9,]*', t[-1 - m_])): m_ += 1
+            if m_ < 12 or m_ == len(t): continue
+            assert m_ == 12, ln
+            lab = ' '.join(t[:-12]); assert lab not in rows, lab
+            rows[lab] = [0 if x == '(-)' else int(x.replace(',', '')) for x in t[-12:]]
+        out[ex] = (L[k], rows)
+    assert set(out) == set(V_XLSX), sorted(out)
+    return out
+
+
+def xlsx_cell(ex, ref):
+    """value of one cell of the exhibit spreadsheet, read from the sheet XML (numbers only)"""
+    with zipfile.ZipFile(ROOT / C_ZIP) as z:
+        x = zipfile.ZipFile(io.BytesIO(z.read(V_XLSX[ex]))).read('xl/worksheets/sheet1.xml').decode('utf8')
+    i = x.find(f'<c r="{ref}"')
+    if i < 0: return None
+    c = x[i:x.find('</c>', i)]
+    if ' t="' in c.split('>')[0] or '<v>' not in c: return None
+    return float(c.split('<v>')[1].split('<')[0])
+
+
+
 # ---- raw files
 RAWBAD = []
 for f, h in SHA.items():
@@ -115,6 +179,17 @@ for f, h in SHA.items():
     elif hashlib.sha256(p.read_bytes()).hexdigest() != h: RAWBAD.append(f'sha256 mismatch: {f}')
 if RAWBAD:
     print('FAIL'); [print('  ', b) for b in RAWBAD]; sys.exit(1)
+CEN = census_pdf()
+
+
+def census_price(ex, cols=(8, 9), semis=True):
+    """(quantity in metric tons, value in thousand dollars, USD per kg) of an exhibit: total row less the semifinished rows; cols = positions of the quantity and value among the twelve numbers"""
+    R = CEN[ex][1]; tot = [k for k in R if k.lower().startswith('total')]
+    assert len(tot) == 1, tot
+    semi = [k for k in R if k.lower().startswith(V_SEMI)]; assert len(semi) == 2, semi
+    q = R[tot[0]][cols[0]] - (sum(R[k][cols[0]] for k in semi) if semis else 0)
+    v = R[tot[0]][cols[1]] - (sum(R[k][cols[1]] for k in semi) if semis else 0)
+    return q, v, (v * 1000.0) / (q * G_T / 1000.0), tot[0], semi
 with open(ROOT / 'raw/cost/usgs_mcs2026/MCS2026_Commodities_Data.csv', encoding='cp1252', newline='') as fh:
     REC = list(csv.reader(fh))
 H = {n: i for i, n in enumerate(REC[0])}
@@ -140,7 +215,7 @@ BASE_OK = {'al': 'Al', 'mg': 'Mg', 'be': 'Be'}                                  
 WORD2EL = {US_NAME.get(e['name'], e['name']).lower(): k for k, e in EL.items()}
 WORD2EL['columbium'] = 'Nb'
 V_DEAR = 10.0
-TIER_KEYS = ('comp', 'name', 'text', 'base')
+TIER_KEYS = ('comp', 'name', 'text', 'base', 'product')
 
 
 def lead_number(t):
@@ -278,6 +353,36 @@ def find_named():
     return out
 
 
+def spec_index():
+    """{alloy name: set of sections} from the specification-ordered index of Appendix B (columns: Specification, Alloy Name, Form/Application, Section)"""
+    lay = subprocess.run(['pdftotext', '-layout', str(ROOT / 'raw/design/milhdbk5j/MIL_HDBK_5J.pdf'), '-'], check=True, capture_output=True).stdout.decode('utf8', 'replace')
+    out = collections.defaultdict(set)
+    for pg in lay.split('\f'):
+        L = pg.split('\n')
+        if not any(re.split(r'\s{2,}', ln.strip()) == ['Specification', 'Alloy Name', 'Form/Application', 'Section'] for ln in L): continue
+        for ln in L:
+            c = re.split(r'\s{2,}', ln.strip())
+            if len(c) == 4 and c[3].count('.') == 2 and c[3].replace('.', '').isdigit(): out[c[1]].add(c[3])
+    return out
+
+
+V_SPEC = spec_index()
+V_HEAD = {}                                                   # '2.2' -> words of the section heading, from the reading-order text
+for T_ in VPAGES:
+    for i_, t_ in enumerate(T_[:-3]):
+        if t_ in ('2.2', '2.3') and T_[i_ + 1].isupper() and T_[i_ + 2] == 'STEELS' and t_ not in V_HEAD: V_HEAD[t_] = T_[i_ + 1]
+
+
+def steel_place(m):
+    """two-level handbook section of a steel record: from its table number, or (fracture records) from the specification index"""
+    i = m['id']
+    if i.startswith('mil:'): return '.'.join(i[4:].split('.')[:2])
+    hit = [a for a in V_SPEC if (m['name'] + ' ').startswith(a + ' ')]
+    if not hit: return None
+    two = {'.'.join(x.split('.')[:2]) for x in V_SPEC[max(hit, key=len)]}
+    return two.pop() if len(two) == 1 else None
+
+
 V_STATE, V_DUP = find_statements()
 V_NAMED = find_named()
 
@@ -304,10 +409,15 @@ def run_all(J, js=True):
     chk(meta['fx']['mean'] == round(mean, 2), f"fx mean {meta['fx']['mean']} vs {round(mean, 2)}")
     chk([meta['fx']['latest_date'], meta['fx']['latest']] == list(FX[-1]), f"fx latest {meta['fx']['latest_date']} {meta['fx']['latest']} vs {FX[-1]}")
     rate = round(mean, 2)
-    chk(f"INR at {rate:.2f} per USD" in meta['note'] and 'USGS MCS 2026' in meta['note'] and '2025' in meta['note'] and 'current prices vary' in meta['note'] and '—' not in meta['note'], 'note text')
+    chk(f"INR at {rate:.2f} per USD" in meta['note'] and 'USGS MCS 2026' in meta['note'] and '2025' in meta['note'] and 'current prices vary' in meta['note'] and '—' not in meta['note']
+        and f'unit values of U.S. imports {V_YEAR} (Census FT-900A)' in meta['note'], 'note text')
     chk(meta['label'] == LABEL, 'label text')
-    for k, f in (('usgs', 'raw/cost/usgs_mcs2026/MCS2026_Commodities_Data.csv'), ('fred', 'raw/cost/fred/DEXINUS_2025-01-01_2026-12-24.csv')):
-        chk(meta['sources'][k]['file'] == f and meta['sources'][k]['sha256'] == SHA[f], f'source pin {k}')
+    lp = meta.get('label_product', '')
+    chk(lp.startswith('product-price estimate') and 'Customs value' in lp and 'includes steelmaking and rolling' in lp and 'excludes U.S. import duties' in lp and '—' not in lp, 'label_product text')
+    for k, f in (('usgs', 'raw/cost/usgs_mcs2026/MCS2026_Commodities_Data.csv'), ('fred', 'raw/cost/fred/DEXINUS_2025-01-01_2026-12-24.csv'), ('census', C_ZIP)):
+        chk(meta['sources'].get(k, {}).get('file') == f and meta['sources'][k]['sha256'] == SHA[f], f'source pin {k}')
+    chk(meta['sources'].get('census', {}).get('pdf_file') == C_PDF and meta['sources']['census'].get('pdf_sha256') == SHA[C_PDF] and 'FT-900A' in meta['sources']['census'].get('cite', '')
+        and 'December 2025' in meta['sources']['census']['cite'], 'census source')
     chk(meta['sources']['usgs']['doi'] == '10.5066/P1WKQ63T', 'usgs doi')
     # ---- B. element prices
     price = {}
@@ -384,6 +494,42 @@ def run_all(J, js=True):
     hd = [s for s, e in EL.items() if e.get('has_data')]
     chk(meta['n_has_data'] == len(hd) and meta['n_has_data_priced'] == sum(1 for s in hd if s in E) and meta['has_data_unpriced'] == sorted(s for s in hd if s not in E), 'has_data coverage')
     chk(meta['n_usgs_estimated'] == sum(1 for e in E.values() if e['usgs_estimated']), 'n_usgs_estimated')
+    # ---- C2. steel product prices from the printed FT-900A report
+    PR = meta.get('products', {})
+    chk(set(PR) == set(V_PRODUCT), f'products {sorted(PR)}')
+    pprice = {}
+    for ex in ('1', '1a', '1b', '1c'): chk(len(CEN[ex][1]) >= 20, f'Exhibit {ex}: {len(CEN[ex][1])} rows read')
+    for c in range(12):
+        # exact in the annual pair that is used; the report warns that details may not equal totals due to rounding (seen: 1 or 2 units in monthly numbers)
+        chk(abs(sum(census_price(ex, (c, c), semis=False)[0] for ex in ('1a', '1b', '1c')) - census_price('1', (c, c), semis=False)[0]) <= (0 if c in (8, 9) else 3), f'Exhibits 1a + 1b + 1c do not add up to Exhibit 1 (number {c + 1} of the total row)')
+    scrap = price.get('Fe'); stainless = census_price('1b')[2]
+    for k, (ex, title, _sec) in V_PRODUCT.items():
+        P = PR.get(k)
+        if not isinstance(P, dict): bad.append(f'product {k} missing'); continue
+        n['products'] += 1
+        q, v, p, tot, semi = census_price(ex)
+        chk(CEN[ex][0] == f'Exhibit {ex}. U.S. Imports For Consumption of {title}' == P.get('title') and P.get('exhibit') == ex and P.get('member') == V_XLSX[ex], f'{k}: exhibit {P.get("exhibit")} {P.get("title")!r}')
+        chk(P.get('year') == V_YEAR and P.get('column') == f'Annual, {V_YEAR} Final' and P.get('quantity_unit') == 'metric tons' and str(P.get('value_unit', '')).startswith('thousands of dollars'), f'{k}: year / column / units')
+        chk(P.get('quantity') == q and P.get('value') == v, f"{k}: quantity {P.get('quantity')} value {P.get('value')} vs {q} {v} of the printed report")
+        T0 = P.get('total', {}); X0 = P.get('excluded', [])
+        chk(T0.get('label') == tot and T0.get('quantity') == CEN[ex][1][tot][8] and T0.get('value') == CEN[ex][1][tot][9], f'{k}: total row')
+        chk([x.get('label') for x in X0] == semi and all(x.get('quantity') == CEN[ex][1][x['label']][8] and x.get('value') == CEN[ex][1][x['label']][9] for x in X0 if x.get('label') in CEN[ex][1]), f'{k}: semifinished rows {[x.get("label") for x in X0]} vs {semi}')
+        for blk in [T0] + X0:                                    # the named cells of the spreadsheet hold the printed numbers
+            cells = blk.get('cells', [None, None])
+            chk(len(cells) == 2 and xlsx_cell(ex, cells[0]) == blk.get('quantity') and xlsx_cell(ex, cells[1]) == blk.get('value') and re.fullmatch(r'[A-Z]+%d' % blk.get('row', -1), str(cells[0])) is not None, f"{k}: cells {cells} of {V_XLSX[ex]} do not hold {blk.get('quantity')} / {blk.get('value')}")
+        chk(near(P.get('usd_kg_raw'), p, 2e-6) and near2(P.get('usd_kg'), p) and near2(P.get('inr_kg'), p * rate), f"{k}: usd_kg_raw {P.get('usd_kg_raw')} vs {p}")
+        pa = census_price(ex, semis=False)[2]; A = P.get('alt', {}).get('all_products', {})
+        chk(near(A.get('usd_kg_raw'), pa, 2e-6) and near2(A.get('usd_kg'), pa), f"{k}: alt all_products {A.get('usd_kg_raw')} vs {pa}")
+        f_ = str(P.get('form', ''))
+        chk('unit value of U.S. imports' in f_ and str(V_YEAR) in f_ and 'not a mill quote' in f_ and str(P.get('trade_class')) in f_ and '—' not in f_, f'{k}: form text')
+        chk(scrap is not None and scrap < p < stainless, f'{k}: {p} USD/kg is not between scrap iron ({scrap}) and the stainless unit value ({stainless})')
+        pprice[k] = p
+    chk(len(pprice) == 2 and pprice.get('carbon_steel', 9) < pprice.get('alloy_steel', 0), 'carbon steel is not cheaper than alloy steel')
+    chk(meta.get('steel_base') == V_STEEL_BASE, 'steel_base')
+    chk(meta.get('steel_sections') == {sec: dict(product=k, heading=meta.get('steel_sections', {}).get(sec, {}).get('heading')) for k, (_, _, sec) in V_PRODUCT.items()}
+        and all(V_HEAD.get(sec) and str(meta['steel_sections'][sec]['heading']).startswith(V_HEAD[sec] + ' STEELS') for sec in ('2.2', '2.3')) and V_HEAD.get('2.2') == 'CARBON' and V_HEAD.get('2.3') == 'LOW-ALLOY', f'steel_sections / handbook headings {V_HEAD}')
+    if len(pprice) != 2: return bad, n
+    sec2prod = {sec: k for k, (_, _, sec) in V_PRODUCT.items()}
     # ---- D. materials
     want = {}                                                        # id -> dict(raw, cov, lower, est, tier, comp)
     for m in ENG['materials']:
@@ -414,16 +560,21 @@ def run_all(J, js=True):
             comp[base] = 1.0 - sum(comp.values())
             pr = {s_: w for s_, w in comp.items() if s_ in price}
             un = sorted(s_ for s_ in comp if s_ not in price)
-            chk(all(s_ in price and price[s_] > price[base] for s_ in bare), f'{i}: an element named without an amount is not dearer than {base}: not a lower bound')
-            want[i] = dict(raw=sum(w * price[s_] for s_, w in pr.items()), cov=sum(pr.values()), un=un, lower=bool(un or bare), est=sorted(s_ for s_ in pr if E[s_]['kind'] != 'metal'),
-                           tier='name' if nm else 'text', comp=comp, base=base, bare=bare, folded=folded, st=None if nm else st[0], name=name, key=key)
+            bp = V_STEEL_BASE if (fam == 'steel' and base == 'Fe') else None          # the base of a steel is steel
+            pb = pprice[bp] if bp else price[base]
+            chk(all(s_ in price and price[s_] > pb for s_ in bare), f'{i}: an element named without an amount is not dearer than {base}: not a lower bound')
+            want[i] = dict(raw=sum(w * (pb if s_ == base else price[s_]) for s_, w in pr.items()), cov=sum(pr.values()), un=un, lower=bool(un or bare), est=sorted(s_ for s_ in pr if E[s_]['kind'] != 'metal'),
+                           tier='name' if nm else 'text', comp=comp, base=base, bare=bare, folded=folded, st=None if nm else st[0], name=name, key=key, bp=bp)
         elif fam in BASE_OK and m.get('base') == BASE_OK[fam] and BASE_OK[fam] in price:
             b = BASE_OK[fam]; nd = V_NAMED.get(sec)
             adds = [x for x in nd[0] if x != b] if nd else None
             dear = [x for x in (adds or []) if x in price and price[x] > V_DEAR * price[b]]
             want[i] = dict(raw=price[b], cov=1.0, un=[], lower=bool(dear), est=[b] if E[b]['kind'] != 'metal' else [], tier='base', base=b, adds=adds, dear=dear, page=nd[1] if nd else None, key=key)
+        elif fam == 'steel' and steel_place(m) in sec2prod:
+            sec2 = steel_place(m); pk = sec2prod[sec2]
+            want[i] = dict(raw=pprice[pk], cov=1.0, un=[], lower=False, est=[], tier='product', base='Fe', product=pk, key=key, sec=sec2, name=name)
         else:
-            none_want[i] = 'steel_price' if (fam == 'steel' and m.get('base') == 'Fe') else 'alloyed'
+            none_want[i] = 'alloyed'
     chk(set(MAT) == set(want), f'materials: {sorted(set(MAT) ^ set(want))[:6]} differ (estimate served without a basis, or missing)')
     for i, w in want.items():
         d = MAT.get(i)
@@ -439,6 +590,17 @@ def run_all(J, js=True):
         src = d.get('src', {})
         chk(d.get('base') == w['base'] and src.get('kind') == w['tier'], f"{i}: base {d.get('base')} / src kind {src.get('kind')}")
         tab = f"Table {w['key']}," if w['key'] else 'Table '
+        chk(d.get('base_product') == w.get('bp'), f"{i}: base_product {d.get('base_product')} vs {w.get('bp')}")
+        chk(d.get('product') == w.get('product'), f"{i}: product {d.get('product')} vs {w.get('product')}")
+        if w['tier'] == 'product':
+            chk(src.get('section') == w['sec'] and src.get('heading') == meta['steel_sections'][w['sec']]['heading'] and bool(src.get('placed')), f'{i}: section {src.get("section")} vs {w["sec"]}')
+            chk(not any(k in d for k in ('comp', 'unquantified', 'folded', 'additions', 'dear', 'unpriced', 'est_els')), f'{i}: product tier carries fields of another tier')
+            if w['key']: chk(str(src.get('loc', '')).startswith(tab) and 'page' not in src, f'{i}: locator {src.get("loc")}')
+            else:
+                des = max((a for a in V_SPEC if (w['name'] + ' ').startswith(a + ' ')), key=len)
+                pg = src.get('page')
+                chk(isinstance(pg, int) and 0 < pg <= len(VSQ) and squeeze(des) in VSQ[pg - 1] and 'AlloyName' in VSQ[pg - 1] and des in str(src.get('placed')) and w['sec'] + '.' in str(src.get('placed')), f'{i}: placement {src.get("placed")!r} p. {pg}')
+            continue
         if w['tier'] in ('name', 'text'):
             dc = d.get('comp', {})
             chk(set(dc) == set(w['comp']) and all(abs(dc[s_] - w['comp'][s_]) < 2e-6 for s_ in dc) and abs(sum(dc.values()) - 1) < 2e-6, f"{i}: comp {dc} vs {w['comp']}")
@@ -463,13 +625,14 @@ def run_all(J, js=True):
             else: chk('page' not in src and 'quote' not in src, f'{i}: a sentence is quoted but the verifier finds no named additions')
     # no estimate: the stated reason
     chk(meta.get('none_why') == none_want, f"none_why differs: {sorted(set(meta.get('none_why', {}).items()) ^ set(none_want.items()))[:4]}")
-    chk(set(meta.get('none_why_text', {})) == {'steel_price', 'alloyed'} and 'no steel product price' in meta['none_why_text']['steel_price'] and 'index' in meta['none_why_text']['steel_price'], 'none_why_text')
-    # no steel product price in the source: the only Price statistic of the chapter is an index
+    chk(set(meta.get('none_why_text', {})) == {'alloyed'}, 'none_why_text')
+    # no steel product price in the USGS release (the only Price statistic of the chapter is an index): the steel price is the Census unit value
     steel = [k for k in SER if k[0] == 'IRON AND STEEL']
-    chk(len(steel) == 1 and steel[0][3].strip() == 'index' and meta.get('steel_price', {}).get('found') is False and 'index' in meta['steel_price'].get('checked', ''), f'steel price: {steel}')
+    chk(len(steel) == 1 and steel[0][3].strip() == 'index' and meta.get('steel_price', {}).get('found') is True and meta['steel_price'].get('source') == 'census' and 'index' in meta['steel_price'].get('usgs_checked', ''), f'steel price: {steel}')
     chk(not any(MAT.get(i) for i in none_want), 'an estimate is served for a record the verifier leaves without one')
     chk(meta.get('dear_factor') == V_DEAR, 'dear_factor')
-    chk(set(meta.get('tiers', {})) == set(TIER_KEYS) and all(meta['tiers'][k].startswith('base-metal estimate: alloying additions not priced' if k == 'base' else 'composition estimate') for k in TIER_KEYS) and '—' not in json.dumps(meta['tiers'], ensure_ascii=False) + json.dumps(meta.get('tier_note', {}), ensure_ascii=False), 'tier labels')
+    chk(set(meta.get('tiers', {})) == set(TIER_KEYS) and all(meta['tiers'][k].startswith('base-metal estimate: alloying additions not priced' if k == 'base' else 'product price: unit value of U.S. steel imports' if k == 'product' else 'composition estimate') for k in TIER_KEYS)
+        and 'not a mill quote' in meta['tiers']['product'] and 'excludes U.S. import duties' in meta.get('tier_note', {}).get('product', '') and 'not as scrap' in meta.get('tier_note', {}).get('steel_base', '') and '—' not in json.dumps(meta['tiers'], ensure_ascii=False) + json.dumps(meta.get('tier_note', {}), ensure_ascii=False), 'tier labels')
     chk(meta.get('n_by_tier') == dict(collections.Counter(d.get('tier') for d in MAT.values())) and meta.get('n_value_by_tier') == dict(collections.Counter(d.get('tier') for d in MAT.values() if not d['lower_bound'])), 'n_by_tier')
     ft = collections.defaultdict(collections.Counter)
     for m in ENG['materials']:
@@ -491,8 +654,9 @@ def run_all(J, js=True):
                      ({'Ti': 0.5, un_s[0]: 0.5}, 'at'), ({un_s[0]: 1}, 'at'), ({'Nb': 1, 'Mo': 1, 'Ta': 1, 'W': 1}, 'at'), ({'Mg': 97, 'Zn': 1, 'Y': 2}, 'at')]
             comps += [({a: 1, b: 2}, 'at') for a, b in zip(syms[::3], syms[1::3])]
             ids = sorted(want)[::7] + [i for i in ('mil:2.6.9.0(b)', 'mil:2.5.2.0(b)', 'mil:2.6.6.0(b)', 'mil:3.2.5.0(b)', 'mil:3.7.6.0(b1)', 'mil:3.8.1.0(b)', 'mil:7.3.2.0(c)', 'mil:4.2.1.0(b)') if i in want]
+            ids += [i for i in sorted(want) if want[i]['tier'] == 'product' and i not in ids]
             nids = sorted(none_want)[::5] + ['wood:1', 'el:Ca']
-            calls = ([dict(fn='elPrice', args=[s]) for s in syms + un_s] + [dict(fn='mixCost', args=[c, b]) for c, b in comps] + [dict(fn='matCost', args=[i]) for i in ids + ['mil:2.2.1.0(b)']]
+            calls = ([dict(fn='elPrice', args=[s]) for s in syms + un_s] + [dict(fn='mixCost', args=[c, b]) for c, b in comps] + [dict(fn='matCost', args=[i]) for i in ids + ['mil:2.6.1.0(c)']]
                      + [dict(fn='partCost', args=[i, 3.7]) for i in ids] + [dict(fn='tierText', args=[i]) for i in ids] + [dict(fn='noneWhy', args=[i]) for i in nids] + [dict(fn='withoutBase', args=[]), dict(fn='withCost', args=[]), dict(fn='indexOf', args=['beam', 'stiffness', 'cost']), dict(fn='indexOf', args=['vessel', 'fracture', 'cost']),
                         dict(fn='rank', args=['tie', 'strength', 'cost']), dict(fn='size', args=['tie', 'strength', 'el:Ti', dict(F=1e4, L=1.0)]), dict(fn='fmt', args=[1234.5, 123456.0])])
             res = harness(calls, tmp); it = iter(res)
@@ -511,18 +675,22 @@ def run_all(J, js=True):
                 raw = sum(w * price[s] for s, w in pr.items())
                 chk(r and near(r['raw'], raw, 1e-6) and near2(r['usd'], raw) and near2(r['inr'], raw * rate) and near(r['covered'], sum(pr.values()), 1e-9) and r['lower'] == (len(pr) < len(c))
                     and r['unpriced'] == sorted(s for s in c if s not in price) and r['est'] == sorted(s for s in pr if E[s]['kind'] != 'metal'), f'js mixCost {c} {b}: {r} vs {raw}')
-            for i in ids + ['mil:2.2.1.0(b)']:
+            for i in ids + ['mil:2.6.1.0(c)']:
                 r = nxt()
                 w = want.get(i)
                 chk((r is None) == (w is None) and (r is None or (near(r['raw'], w['raw'], 2e-6) and r['lower'] == w['lower'] and r['tier'] == w['tier'] and r['base'] == w.get('base') and r['unquantified'] == w.get('bare', [])
-                                                                  and r['dear'] == w.get('dear', []) and r['additions'] == w.get('adds') and (r['comp'] is None) == (w['tier'] in ('comp', 'base')))), f'js matCost {i}: {r}')
+                                                                  and r['dear'] == w.get('dear', []) and r['additions'] == w.get('adds') and (r['comp'] is None) == (w['tier'] in ('comp', 'base', 'product')) and r['product'] == w.get('product') and r['baseProduct'] == w.get('bp'))), f'js matCost {i}: {r}')
             for i in ids:
                 r = nxt()
                 chk(r and near2(r['usd'], 3.7 * want[i]['raw']) and near2(r['inr'], 3.7 * want[i]['raw'] * rate) and r['lower'] == want[i]['lower'], f'js partCost {i}: {r}')
             for i in ids:                                            # the tier in words: label of the tier, the base metal, what is left out
                 r = nxt(); w = want[i]; t = (r or '').lower()
                 okt = bool(r) and t.startswith(meta['tiers'][w['tier']].lower()) and '—' not in r
-                if w['tier'] != 'comp': okt = okt and w['base'] in r
+                if w['tier'] not in ('comp', 'product'): okt = okt and w['base'] in r
+                if w['tier'] == 'product':
+                    P = PR[w['product']]
+                    okt = okt and f"Exhibit {P['exhibit']}" in r and str(V_YEAR) in r and P['trade_class'] in r and f"section {w['sec']}" in r and all(c_ in r for c_ in P['total']['cells']) and 'excludes U.S. import duties' in r and 'not a mill quote' in r
+                okt = okt and (('priced as carbon steel' in r and 'not as scrap' in r) == bool(w.get('bp')))
                 if w['tier'] in ('name', 'text'): okt = okt and all(f"{float(f'{100 * x:.2f}'):g} {s_}" in r for s_, x in w['comp'].items() if s_ != w['base']) and ('lower bound' in t) == w['lower'] and all(s_ in r for s_ in w['bare'])
                 if w['tier'] == 'text': okt = okt and f"p. {w['st'][2]}" in r
                 if w['tier'] == 'base': okt = okt and 'not priced' in t and ('lower bound:' in t) == w['lower'] and all(s_ in r for s_ in (w['adds'] or []))
@@ -534,7 +702,9 @@ def run_all(J, js=True):
             r = nxt(); chk(r and r['n'] == len(nb) and r['baseOut'] == len(full) - len(nb) and r['same'] and sorted(r['ids']) == nb and r['left'] == len(full) - len(nb), 'js withoutBase: base-metal estimates taken out, the others kept')
             r = nxt()
             chk(r and r['n'] == len(full) and r['same'] and r['untouched'] and set(r['props']) == set(full) and all(near2(r['props'][i], want[i]['raw']) for i in full) and all(r['tiers'][i] == want[i]['tier'] for i in full)
-                and r['byTier'] == dict(collections.Counter(want[i]['tier'] for i in full)), 'js withCost: cost axis laid over engmat.json')
+                and r['byTier'] == dict(collections.Counter(want[i]['tier'] for i in full)) and all(r['srcs'][i] == ('census' if want[i]['tier'] == 'product' else 'usgs') for i in full)
+                and all(('Exhibit ' + PR[want[i]['product']]['exhibit'] in r['locs'][i]) if want[i]['tier'] == 'product' else (('Exhibit 1c' in r['locs'][i]) == bool(want[i].get('bp'))) for i in full)
+                and r['census'], 'js withCost: cost axis laid over engmat.json')
             r = nxt(); chk(r and r['e'] == dict(E=0.5, rho=-1, cost=-1), f'js indexOf cost: {r}')
             r = nxt(); chk(r and 'cost' not in r['e'] and r['noMass'], f'js indexOf cost on a no-mass index: {r}')
             r = nxt(); byid = {m['id']: m for m in ENG['materials']}
@@ -614,13 +784,69 @@ if __name__ == '__main__':
             ('base-metal estimate given to a carbon steel at the scrap price', lambda M: give_base(M, 'mil:2.2.1.0(b)', 'Fe')),
             ('base-metal estimate given to a nickel alloy (Inconel 718 at the nickel price)', lambda M: give_base(M, 'mil:6.3.5.0(b)', 'Ni')),
             ('base-metal estimate given to a manganese bronze at the copper price', lambda M: give_base(M, 'mil:7.3.1.0(c)', 'Cu')),
-            ('steel priced from the producer price index read as dollars per metric ton', lambda M: (M['materials'].__setitem__('mil:2.2.1.0(b)', dict(usd_kg=0.29, usd_kg_raw=0.29, inr_kg=sig2(0.29 * M['meta']['fx']['mean']), covered=1.0, lower_bound=False, tier='product', base='Fe', src=dict(kind='product', loc='Producer price index, steel mill products'))), M['meta']['none_why'].pop('mil:2.2.1.0(b)'), fixcounts(M))),
+            ('steel priced from the producer price index read as dollars per metric ton', lambda M: (M['materials']['mil:2.2.1.0(b)'].update(usd_kg=0.29, usd_kg_raw=0.29, inr_kg=sig2(0.29 * M['meta']['fx']['mean'])), M['materials']['mil:2.2.1.0(b)']['src'].__setitem__('loc', 'Producer price index, steel mill products'))),
             ('7075 base-metal estimate at the magnesium price', lambda M: (M['materials']['mil:3.7.6.0(b1)'].update(usd_kg_raw=M['elements']['Mg']['usd_kg_raw'], usd_kg=M['elements']['Mg']['usd_kg'], inr_kg=M['elements']['Mg']['inr_kg'], base='Mg'))),
             ('A201.0 (silver named): lower bound dropped, served as a value', lambda M: (M['materials']['mil:3.8.1.0(b)'].pop('dear'), M['materials']['mil:3.8.1.0(b)'].__setitem__('lower_bound', False), fixcounts(M))),
             ('2090 named additions altered (Li removed)', lambda M: (M['materials']['mil:3.2.6.0(b)'].update(additions=['Cu'], lower_bound=False), M['materials']['mil:3.2.6.0(b)'].pop('dear'), fixcounts(M))),
             ('dear factor changed', lambda M: M['meta'].__setitem__('dear_factor', 100)),
             ('reason for no estimate swapped (Inconel 718 as steel price)', lambda M: M['meta']['none_why'].__setitem__('mil:6.3.5.0(b)', 'steel_price')),
-            ('steel product price claimed as found', lambda M: M['meta']['steel_price'].__setitem__('found', True)),
+            ('steel product price said to come from USGS', lambda M: M['meta']['steel_price'].__setitem__('source', 'usgs')),
+            # steel product prices (Census FT-900A): every wrong reading below is CONSISTENT (products, the product-tier records and the iron balance of every steel recomputed)
+            ('carbon steel from Exhibit 1 (all steel, stainless included)', lambda M: set_product(M, 'carbon_steel', ex='1')),
+            ('carbon steel from Exhibit 1b (stainless)', lambda M: set_product(M, 'carbon_steel', ex='1b')),
+            ('carbon steel from Exhibit 1a and alloy steel from Exhibit 1c (swapped)', lambda M: (set_product(M, 'carbon_steel', ex='1a'), set_product(M, 'alloy_steel', ex='1c'))),
+            ('alloy steel from Exhibit 1c (the carbon exhibit)', lambda M: set_product(M, 'alloy_steel', ex='1c')),
+            ('carbon steel from the 2024 annual column', lambda M: set_product(M, 'carbon_steel', cols=(10, 11))),
+            ('alloy steel from the December 2025 month column', lambda M: set_product(M, 'alloy_steel', cols=(0, 1))),
+            ('alloy steel from the December 2024 month column', lambda M: set_product(M, 'alloy_steel', cols=(4, 5))),
+            ('carbon steel: quantity and value columns swapped', lambda M: set_product(M, 'carbon_steel', cols=(9, 8))),
+            ('carbon steel: semifinished products not left out', lambda M: set_product(M, 'carbon_steel', semis=False)),
+            ('alloy steel: semifinished products not left out', lambda M: set_product(M, 'alloy_steel', semis=False)),
+            ('carbon steel: only the blooms row left out', lambda M: set_product(M, 'carbon_steel', drop=1)),
+            ('carbon steel: quantity read as short tons', lambda M: set_product(M, 'carbon_steel', kg_per_t=907.18474)),
+            ('alloy steel: quantity read as long tons', lambda M: set_product(M, 'alloy_steel', kg_per_t=1016.0469088)),
+            ('carbon steel: quantity read as pounds', lambda M: set_product(M, 'carbon_steel', kg_per_t=0.45359237)),
+            ('alloy steel: quantity read as kilograms', lambda M: set_product(M, 'alloy_steel', kg_per_t=1.0)),
+            ('carbon steel: value read as dollars, not thousand dollars', lambda M: set_product(M, 'carbon_steel', usd_per=1.0)),
+            ('alloy steel: value read as million dollars', lambda M: set_product(M, 'alloy_steel', usd_per=1e6)),
+            ('carbon steel: named total cells moved to the 2024 columns', lambda M: M['meta']['products']['carbon_steel']['total'].__setitem__('cells', ['L15', 'M15'])),
+            ('alloy steel: named cell of the blooms row shifted by one row', lambda M: M['meta']['products']['alloy_steel']['excluded'][1].update(cells=['J19', 'K19'], row=19)),
+            ('carbon steel: year labelled 2024', lambda M: M['meta']['products']['carbon_steel'].__setitem__('year', 2024)),
+            ('carbon steel: total quantity changed', lambda M: M['meta']['products']['carbon_steel']['total'].__setitem__('quantity', M['meta']['products']['carbon_steel']['total']['quantity'] + 1000)),
+            ('alloy steel: usd_kg rounded up', lambda M: M['meta']['products']['alloy_steel'].__setitem__('usd_kg', 1.7)),
+            ('carbon steel: inr_kg changed', lambda M: M['meta']['products']['carbon_steel'].__setitem__('inr_kg', sig2(M['meta']['products']['carbon_steel']['inr_kg'] * 1.2))),
+            ('alloy steel: alt (all products) changed', lambda M: M['meta']['products']['alloy_steel']['alt']['all_products'].__setitem__('usd_kg_raw', 1.5)),
+            ('census sha256 pin changed', lambda M: M['meta']['sources']['census'].__setitem__('sha256', '0' * 64)),
+            ('census pdf pin changed', lambda M: M['meta']['sources']['census'].__setitem__('pdf_sha256', '0' * 64)),
+            ('note without the steel source', lambda M: M['meta'].__setitem__('note', M['meta']['note'].replace('Census FT-900A', 'USGS'))),
+            ('product label claims a mill price', lambda M: M['meta'].__setitem__('label_product', 'mill price of the steel')),
+            ('a third product added (stainless)', lambda M: M['meta']['products'].__setitem__('stainless_steel', copy.deepcopy(M['meta']['products']['alloy_steel']))),
+            # which record gets a product price
+            ('product price given to a stainless (AM-350)', lambda M: give_product(M, 'mil:2.6.1.0(c)', 'alloy_steel', '2.6')),
+            ('product price given to a 17-4PH stainless in place of its composition estimate', lambda M: give_product(M, 'mil:2.6.9.0(b)', 'alloy_steel', '2.6')),
+            ('product price given to AerMet 100 (high-alloy, section 2.5)', lambda M: give_product(M, 'milk:aermet100-annealhtto280ksi-bar', 'alloy_steel', '2.3')),
+            ('product price given to Custom 465 (stainless, section 2.6)', lambda M: give_product(M, 'milk:custom465-h950-bar', 'alloy_steel', '2.3')),
+            ('product price given to a nickel alloy (Inconel 718)', lambda M: give_product(M, 'mil:6.3.5.0(b)', 'alloy_steel', '2.3')),
+            ('product price given to an aluminium alloy (7075) in place of the base-metal estimate', lambda M: give_product(M, 'mil:3.7.6.0(b1)', 'carbon_steel', '2.2')),
+            ('product price given to 5Cr-Mo-V (intermediate alloy, section 2.4) in place of its lower bound', lambda M: give_product(M, 'mil:2.4.1.0(c)', 'alloy_steel', '2.3')),
+            ('AISI 1025 served at the alloy steel price', lambda M: give_product(M, 'mil:2.2.1.0(b)', 'alloy_steel', '2.2')),
+            ('a low-alloy table served at the carbon steel price', lambda M: give_product(M, 'mil:2.3.1.0(f1)', 'carbon_steel', '2.3')),
+            ('D6AC served as a carbon steel of section 2.2', lambda M: give_product(M, 'milk:d6ac-1650fausbay-plate', 'carbon_steel', '2.2')),
+            ('D6AC left without an estimate', lambda M: (M['materials'].pop('milk:d6ac-1700fausbay-forging'), M['meta']['none_why'].__setitem__('milk:d6ac-1700fausbay-forging', 'alloyed'), fixcounts(M))),
+            ('AISI 1025 left without an estimate', lambda M: (M['materials'].pop('mil:2.2.1.0(b)'), M['meta']['none_why'].__setitem__('mil:2.2.1.0(b)', 'alloyed'), fixcounts(M))),
+            ('D6AC placement page moved', lambda M: M['materials']['milk:d6ac-1650fausbay-plate']['src'].__setitem__('page', 70)),
+            ('low-alloy table: section recorded as 2.2', lambda M: M['materials']['mil:2.3.1.0(c1)']['src'].__setitem__('section', '2.2')),
+            ('product record marked as a lower bound', lambda M: (M['materials']['mil:2.3.1.0(g1)'].__setitem__('lower_bound', True), fixcounts(M))),
+            ('product record: usd_kg changed', lambda M: M['materials']['mil:2.3.1.0(g2)'].__setitem__('usd_kg', 1.2)),
+            # the iron balance of a steel
+            ('17-4PH: iron balance at the scrap price (values recomputed)', lambda M: rebase(M, 'mil:2.6.9.0(b)', None)),
+            ('every steel: iron balance at the scrap price (values recomputed)', lambda M: [rebase(M, i, None) for i, d in M['materials'].items() if d.get('base_product')]),
+            ('AF1410: iron balance at the alloy steel price (values recomputed)', lambda M: rebase(M, 'mil:2.5.2.0(b)', 'alloy_steel')),
+            ('every steel: iron balance at the alloy steel price, steel_base changed with it', lambda M: ([rebase(M, i, 'alloy_steel') for i, d in M['materials'].items() if d.get('base_product')], M['meta'].__setitem__('steel_base', 'alloy_steel'))),
+            ('17-7PH: base_product flag dropped, value kept', lambda M: M['materials']['mil:2.6.10.0(b)'].pop('base_product')),
+            ('the element iron given the carbon steel product price', lambda M: M['elements']['Fe'].update(usd_kg_raw=M['meta']['products']['carbon_steel']['usd_kg_raw'], usd_kg=M['meta']['products']['carbon_steel']['usd_kg'], inr_kg=M['meta']['products']['carbon_steel']['inr_kg'])),
+            ('pure iron record priced as carbon steel', lambda M: M['materials']['el:Fe'].update(usd_kg_raw=M['meta']['products']['carbon_steel']['usd_kg_raw'], usd_kg=M['meta']['products']['carbon_steel']['usd_kg'], inr_kg=M['meta']['products']['carbon_steel']['inr_kg'])),
+            ('copper-beryllium C17200 given a carbon steel base flag', lambda M: M['materials']['mil:7.3.2.0(d)'].__setitem__('base_product', 'carbon_steel')),
             ('n_by_tier changed', lambda M: M['meta']['n_by_tier'].__setitem__('base', M['meta']['n_by_tier']['base'] + 1)),
             ('tier label changed', lambda M: M['meta']['tiers'].__setitem__('base', 'cost of the alloy')),
             ('name locator moved to another table', lambda M: M['materials']['mil:2.6.9.0(b)']['src'].__setitem__('loc', 'Table 2.6.7.0(b), PDF p. 230')),
@@ -633,10 +859,40 @@ if __name__ == '__main__':
             for m in ENG['materials']:
                 d = MT.get(m['id']); ft[m['family']][(d['tier'] + ('_lower' if d['lower_bound'] else '')) if d else 'none'] += 1
             M['meta']['n_by_family_tier'] = {f: dict(c) for f, c in ft.items()}
+        def px(M, d, x):
+            # price of element x in the estimate d: the iron balance of a steel is priced as its base product
+            return M['meta']['products'][d['base_product']]['usd_kg_raw'] if d.get('base_product') and x == d.get('base') else M['elements'][x]['usd_kg_raw']
+        def set_product(M, key, ex=None, cols=(8, 9), semis=True, drop=2, kg_per_t=1000.0, usd_per=1000.0):
+            # a consistent wrong reading of the FT-900A report: the product block rewritten from it, then every record that uses the product
+            P = M['meta']['products'][key]; ex = ex or P['exhibit']; R = CEN[ex][1]; rate = M['meta']['fx']['mean']
+            tot = next(k for k in R if k.lower().startswith('total')); semi = [k for k in R if k.lower().startswith(V_SEMI)][2 - drop:] if semis else []
+            q = R[tot][cols[0]] - sum(R[k][cols[0]] for k in semi); v = R[tot][cols[1]] - sum(R[k][cols[1]] for k in semi)
+            raw = v * usd_per / (q * kg_per_t)
+            P.update(exhibit=ex, member=V_XLSX[ex], title=CEN[ex][0], quantity=q, value=v, usd_kg_raw=round(raw, 6), usd_kg=sig2(raw), inr_kg=sig2(raw * rate))
+            P['total'].update(quantity=R[tot][cols[0]], value=R[tot][cols[1]])
+            P['excluded'] = [x for x in P['excluded'] if x['label'] in semi]
+            for x in P['excluded']: x.update(quantity=R[x['label']][cols[0]], value=R[x['label']][cols[1]])
+            for d in M['materials'].values():
+                if d.get('product') == key: d.update(usd_kg_raw=P['usd_kg_raw'], usd_kg=P['usd_kg'], inr_kg=P['inr_kg'])
+                elif d.get('base_product') == key:
+                    r_ = sum(w * px(M, d, x) for x, w in d['comp'].items() if x in M['elements'])
+                    d.update(usd_kg_raw=round(r_, 6), usd_kg=sig2(r_), inr_kg=sig2(r_ * rate))
+        def give_product(M, i, key, sec):
+            P = M['meta']['products'][key]
+            M['materials'][i] = dict(usd_kg=P['usd_kg'], usd_kg_raw=P['usd_kg_raw'], inr_kg=P['inr_kg'], covered=1.0, lower_bound=False, tier='product', base='Fe', product=key,
+                                     src=dict(kind='product', loc='Table ' + i.split(':')[1] + ', PDF p. 1', section=sec, heading=M['meta']['steel_sections'].get(sec, {}).get('heading', 'STEELS'), placed=f'table of section {sec}'))
+            M['meta']['none_why'].pop(i, None); fixcounts(M)
+        def rebase(M, i, key):
+            # the iron balance of one steel priced differently (None: scrap), values recomputed
+            d = M['materials'][i]; rate = M['meta']['fx']['mean']
+            if key: d['base_product'] = key
+            else: d.pop('base_product', None)
+            r_ = sum(w * px(M, d, x) for x, w in d['comp'].items() if x in M['elements'])
+            d.update(usd_kg_raw=round(r_, 6), usd_kg=sig2(r_), inr_kg=sig2(r_ * rate))
         def recomp(M, i, comp):
             # a consistent wrong composition: every value recomputed from it
             d = M['materials'][i]; rate = M['meta']['fx']['mean']
-            raw = sum(w * M['elements'][x]['usd_kg_raw'] for x, w in comp.items() if x in M['elements'])
+            raw = sum(w * px(M, d, x) for x, w in comp.items() if x in M['elements'])
             un = sorted(x for x in comp if x not in M['elements'])
             d.update(comp=comp, usd_kg_raw=round(raw, 6), usd_kg=sig2(raw), inr_kg=sig2(raw * rate), covered=round(sum(w for x, w in comp.items() if x in M['elements']), 6))
             if un: d.update(unpriced=un, lower_bound=True)
@@ -661,8 +917,8 @@ if __name__ == '__main__':
                 for m in ENG['materials']:
                     d = M['materials'].get(m['id'])
                     c = d and (m.get('comp') or d.get('comp') or {d['base']: 1.0})
-                    if d and s in c:
-                        raw = sum(w * M['elements'][x]['usd_kg_raw'] for x, w in c.items() if x in M['elements'])
+                    if d and s in c and d.get('tier') != 'product':
+                        raw = sum(w * px(M, d, x) for x, w in c.items() if x in M['elements'])
                         d.update(usd_kg_raw=round(raw, 6), usd_kg=sig2(raw), inr_kg=sig2(raw * rate))
             return f
         MUT += [('Ti consistently built from the TiO2 pigment row', wrong_row('Ti', 'TiO2 pigment')), ('Zr consistently built from the imported zircon row', wrong_row('Zr', 'Imported')),
@@ -685,9 +941,9 @@ if __name__ == '__main__':
         ok = near(b, 2 * a, 1e-9); res.append(ok); print(f'  mutation js follows the served price: {"caught" if ok else "NOT CAUGHT"}')
         if miss or not all(res): print('FAIL: mutation test'); sys.exit(1)
         print(f'PASS: {len(res)} of {len(res)} mutations caught; unmutated file has zero mismatches'); sys.exit(0)
-    out = dict(status='PASS' if not bad else 'FAIL', mismatches=len(bad), checks=n['checks'], elements=n['elements'], alt_series=n['alts'], materials=n['materials'], tier_name=n['tier_name'], tier_text=n['tier_text'], tier_base=n['tier_base'], no_estimate_with_reason=len(SERVED['meta']['none_why']), js_calls=n['js'],
+    out = dict(status='PASS' if not bad else 'FAIL', mismatches=len(bad), checks=n['checks'], elements=n['elements'], alt_series=n['alts'], materials=n['materials'], tier_name=n['tier_name'], tier_text=n['tier_text'], tier_base=n['tier_base'], tier_product=n['tier_product'], steel_products=n['products'], no_estimate_with_reason=len(SERVED['meta']['none_why']), js_calls=n['js'],
                fx_observations=SERVED['meta']['fx']['n_obs'], date=datetime.date.today().isoformat())
     (DATA / 'cost_verify.json').write_text(json.dumps(out, indent=1))
     if bad:
         print(f'FAIL: {len(bad)} mismatches'); [print('  ', b) for b in bad[:40]]; sys.exit(1)
-    print(f"PASS: {n['elements']} element prices, {n['alts']} alternative series, {n['materials']} material estimates ({n['tier_name']} from alloy names, {n['tier_text']} from handbook sentences, {n['tier_base']} base-metal), {n['js']} browser-function calls, {n['checks']} checks, 0 mismatches")
+    print(f"PASS: {n['elements']} element prices, {n['alts']} alternative series, {n['materials']} material estimates ({n['tier_name']} from alloy names, {n['tier_text']} from handbook sentences, {n['tier_base']} base-metal, {n['tier_product']} steel product price), {n['products']} steel product prices from the printed FT-900A report, {n['js']} browser-function calls, {n['checks']} checks, 0 mismatches")

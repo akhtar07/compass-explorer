@@ -1,5 +1,6 @@
 // Approximate price layer. Every number comes from public/data/cost.json (scripts/build_cost.py: USGS Mineral Commodity
-// Summaries 2026 and the Federal Reserve H.10 rupee rate); nothing about a price is typed in here.
+// Summaries 2026, the steel import unit values of the U.S. Census Bureau FT-900A report and the Federal Reserve H.10 rupee
+// rate); nothing about a price is typed in here.
 // Pure functions only (no React), so that scripts/cost_harness.mjs can run them for scripts/verify_cost.py.
 
 export const sig2 = x => Number(Number(x).toPrecision(2))
@@ -57,12 +58,22 @@ export function mixCost(cost, comp, elements, basis = 'at') {
 //   name  nominal composition read from the alloy name (MIL-HDBK-5J), balance base metal
 //   text  nominal composition stated in a sentence of MIL-HDBK-5J, balance base metal
 //   base  base-metal price only, alloying additions not priced (approximate)
+//   product  carbon and low-alloy steels: a steel product price (unit value of U.S. imports), no composition priced
+// baseProduct: the iron balance of a steel of the name and text tiers is priced as that product (carbon steel), not as scrap.
 // lower = true: not a value (an element without a price, an addition named without an amount, or a base-metal figure with a
 // far dearer addition named by the handbook).
 export function matCost(cost, id) {
   const d = cost?.materials?.[id]
   return d ? { usd: d.usd_kg, inr: d.inr_kg, raw: d.usd_kg_raw, lower: d.lower_bound, unpriced: d.unpriced || [], est: d.est_els || [], covered: d.covered,
-    tier: d.tier, base: d.base || null, comp: d.comp || null, src: d.src || null, unquantified: d.unquantified || [], additions: d.additions || null, dear: d.dear || [], folded: d.folded || null } : null
+    tier: d.tier, base: d.base || null, comp: d.comp || null, src: d.src || null, unquantified: d.unquantified || [], additions: d.additions || null, dear: d.dear || [], folded: d.folded || null,
+    product: d.product || null, baseProduct: d.base_product || null } : null
+}
+// what the number of one material estimate is, in one phrase (the label that goes with the Estimate badge)
+export const labelOf = (cost, c) => (c?.tier === 'product' ? cost.meta.label_product : cost.meta.label)
+// where a steel product price comes from: "U.S. Census Bureau FT-900A, Exhibit 1c, annual 2025 (cells J13, K13 less semifinished rows 15, 16)"
+export function productLoc(cost, key) {
+  const P = cost?.meta?.products?.[key]
+  return P ? `U.S. Census Bureau FT-900A, Exhibit ${P.exhibit}, annual ${P.year} (cells ${P.total.cells.join(', ')} less the semifinished rows ${P.excluded.map(x => x.row).join(', ')})` : ''
 }
 // why a record has no estimate (text), or '' when the builder gives no reason (non-metals, elements without a price)
 export const noneWhy = (cost, id) => cost?.meta?.none_why_text?.[cost?.meta?.none_why?.[id]] || ''
@@ -80,6 +91,12 @@ export function tierText(cost, c) {
   if (c.tier === 'name') out.push(`${compText(c)} from the name "${c.src.name}" (${c.src.loc}). ${N.name}`)
   if (c.tier === 'text') out.push(`${compText(c)} from MIL-HDBK-5J, PDF p. ${c.src.page}: "${c.src.quote}". ${N.text}`)
   if (c.tier === 'base') out.push(`${N.base.replace('the base metal alone', `the base metal alone (${c.base})`)}${c.additions?.length ? ` The handbook names ${c.additions.join(', ')} as additions, without amounts (PDF p. ${c.src.page})` : ''}`)
+  if (c.tier === 'product') {
+    const P = cost.meta.products[c.product]
+    out.push(`Customs value divided by quantity of U.S. imports for consumption of ${P.trade_class} mill products, ${P.year}, semifinished products left out (${productLoc(cost, c.product)}). ${N.product}`)
+    out.push(`This record: MIL-HDBK-5J section ${c.src.section}, ${c.src.heading.split(' (')[0].toLowerCase()} (${c.src.placed}${c.src.page ? `, PDF p. ${c.src.page}` : ''})`)
+  }
+  if (c.baseProduct) out.push(N.steel_base)
   if (c.folded) out.push(`Carbon (${Object.values(c.folded).map(pct).join(', ')} wt.%) is left in the iron balance`)
   if (c.unquantified.length) out.push(`Lower bound: the name gives no amount for ${c.unquantified.join(', ')}, dearer than ${c.base}`)
   if (c.dear.length) out.push(`Lower bound: ${c.dear.join(', ')}, named by the handbook as an addition, is more than ${cost.meta.dear_factor} times dearer than ${c.base}, so the base-metal price is not used as a value`)
@@ -111,11 +128,13 @@ export function withCost(engmat, cost) {
     n++; byTier[d.tier] = (byTier[d.tier] || 0) + 1
     const els = Object.keys(comp).filter(s => cost.elements[s]).sort((a, b) => comp[b] - comp[a])
     const c = matCost(cost, m.id)
-    const rows = `price row${els.length > 1 ? 's' : ''} of ${els.map(s => `${s} (${cost.elements[s].form})`).join(', ')}`
-    return { ...m, props: { ...m.props, cost: { v: d.usd_kg, basis: 'estimate', src: 'usgs', tier: d.tier, loc: rows,
-      how: `${d.tier === 'comp' ? cost.meta.label : `${tierText(cost, c).replace(/\.$/, '')}. ${cost.meta.label[0].toUpperCase()}${cost.meta.label.slice(1)}`}; about ${fmtINR(d.inr_kg)} per kg at ${fx} INR per USD`, note: cost.meta.note.replace(/\.$/, ''), fmt: both(d.usd_kg, d.inr_kg) } } }
+    const form = s => (s === d.base && d.base_product ? `as ${cost.meta.products[d.base_product].trade_class}: ${productLoc(cost, d.base_product)}` : cost.elements[s].form)
+    const rows = d.tier === 'product' ? `FT-900A final report for December ${cost.meta.products[d.product].year}, Exhibit ${cost.meta.products[d.product].exhibit}` : `price row${els.length > 1 ? 's' : ''} of ${els.map(s => `${s} (${form(s)})`).join(', ')}`
+    const lab = labelOf(cost, c)
+    return { ...m, props: { ...m.props, cost: { v: d.usd_kg, basis: 'estimate', src: d.tier === 'product' ? 'census' : 'usgs', tier: d.tier, loc: rows,
+      how: `${d.tier === 'comp' ? lab : `${tierText(cost, c).replace(/\.$/, '')}. ${lab[0].toUpperCase()}${lab.slice(1)}`}; about ${fmtINR(d.inr_kg)} per kg at ${fx} INR per USD`, note: cost.meta.note.replace(/\.$/, ''), fmt: both(d.usd_kg, d.inr_kg) } } }
   })
-  hit = { ...engmat, materials, meta: { ...engmat.meta, axes: { ...engmat.meta.axes, cost: { label: 'Raw-material cost (element prices only)', unit: 'USD/kg', n, byTier } }, sources: { ...engmat.meta.sources, usgs: cost.meta.sources.usgs } } }
+  hit = { ...engmat, materials, meta: { ...engmat.meta, axes: { ...engmat.meta.axes, cost: { label: 'Raw-material cost (element prices; steels at a trade unit value)', unit: 'USD/kg', n, byTier } }, sources: { ...engmat.meta.sources, usgs: cost.meta.sources.usgs, census: cost.meta.sources.census } } }
   merged.set(engmat, hit)
   return hit
 }
