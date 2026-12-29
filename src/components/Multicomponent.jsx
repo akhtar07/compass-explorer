@@ -3,6 +3,7 @@ import { Atom, BookOpen } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { useExpt } from './ExptPanel'
 import { Ev } from './Evidence'
+import { params } from '../lib/explore'
 
 // Empirical multicomponent screen (multi.json from build_multi_data.py, checked by verify_multi_data.py against
 // matminer's YangSolidSolution). The formulas mirror build_multi_data.params(); the builder's reference alloys are
@@ -19,26 +20,9 @@ export function parseFormula(f) {
   return used === f.replace(/\s+/g, '') && Object.keys(out).length ? out : null
 }
 
-export function params(M, comp) {
-  const E = Object.keys(comp).filter(e => comp[e] > 0).sort()
-  const tot = E.reduce((s, e) => s + comp[e], 0)
-  const c = Object.fromEntries(E.map(e => [e, comp[e] / tot]))
-  const el = M.el, R = M.meta.R
-  const out = { n: E.length, dS: -R * E.reduce((s, e) => s + c[e] * Math.log(c[e]), 0) }
-  const miss = []; let dH = 0
-  for (let i = 0; i < E.length; i++) for (let j = i + 1; j < E.length; j++) {
-    const k = `${E[i]}-${E[j]}`; const v = M.dH[k]
-    if (v == null) miss.push(k); else dH += 4 * v * c[E[i]] * c[E[j]]
-  }
-  out.dH = miss.length ? null : dH; out.missing = miss
-  const has = f => E.every(e => el[e] && el[e][f] != null)
-  if (has('r')) { const rb = E.reduce((s, e) => s + c[e] * el[e].r, 0); out.delta = 100 * Math.sqrt(E.reduce((s, e) => s + c[e] * (1 - el[e].r / rb) ** 2, 0)) } else out.delta = null
-  out.Tm = has('Tm') ? E.reduce((s, e) => s + c[e] * el[e].Tm, 0) : null
-  out.Omega = out.dH == null || out.Tm == null || out.dH === 0 ? null : out.Tm * out.dS / Math.abs(out.dH * 1000)
-  out.VEC = has('VEC') ? E.reduce((s, e) => s + c[e] * el[e].VEC, 0) : null
-  if (has('X')) { const xb = E.reduce((s, e) => s + c[e] * el[e].X, 0); out.dX = Math.sqrt(E.reduce((s, e) => s + c[e] * (el[e].X - xb) ** 2, 0)) } else out.dX = null
-  return out
-}
+// params(): the designer's parameters for one composition. It lives in lib/explore.js so that the composition explorer,
+// its Web Worker and the Node harness of scripts/verify_explore.py run the same code.
+export { params }
 
 const PB = new Set(['Ga', 'Ge', 'As', 'Se', 'In', 'Sn', 'Sb', 'Te', 'Tl', 'Pb', 'Bi'])
 const FB = new Set(['La', 'Ce', 'Pr', 'Nd', 'Pm', 'Sm', 'Eu', 'Gd', 'Tb', 'Dy', 'Ho', 'Er', 'Tm', 'Yb', 'Lu', 'Th', 'Pa', 'U', 'Np', 'Pu', 'Am'])
