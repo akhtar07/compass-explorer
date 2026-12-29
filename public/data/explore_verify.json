@@ -1,0 +1,261 @@
+{
+ "status": "PASS",
+ "mismatches": 0,
+ "date": "2026-12-29",
+ "grids": {
+  "0:Co-Cr-Fe-Mn-Ni@5": {
+   "N": 10626,
+   "n_pass": 7045,
+   "n_measured": 35,
+   "counts": [
+    7045,
+    3575,
+    6,
+    0,
+    0,
+    0,
+    0
+   ],
+   "n_pareto": 11,
+   "equiatomic": {
+    "status": "pass",
+    "dist": 0.0,
+    "Omega": 5.7937,
+    "VEC": 8.0
+   }
+  },
+  "1:Mo-Nb-Ta-W@5": {
+   "N": 1771,
+   "n_pass": 889,
+   "n_measured": 5,
+   "counts": [
+    889,
+    880,
+    2,
+    0,
+    0,
+    0,
+    0
+   ],
+   "n_pareto": 13,
+   "equiatomic": {
+    "status": "pass",
+    "dist": 0.0,
+    "Omega": 5.5993,
+    "VEC": 5.5
+   }
+  },
+  "2:Al-Co-Cr-Fe-Ni@5": {
+   "N": 10626,
+   "n_pass": 5716,
+   "n_measured": 84,
+   "counts": [
+    5716,
+    3575,
+    1,
+    1334,
+    0,
+    0,
+    0
+   ],
+   "n_pareto": 53
+  },
+  "3:Co-Cr-Fe-Mn-Ni@5": {
+   "N": 1451,
+   "n_pass": 50,
+   "n_measured": 35,
+   "counts": [
+    50,
+    0,
+    0,
+    0,
+    698,
+    0,
+    703
+   ],
+   "n_pareto": 1
+  },
+  "4:Al-Co-Cr-Fe-Ni@4": {
+   "N": 6725,
+   "n_pass": 0,
+   "n_measured": 84,
+   "counts": [
+    0,
+    0,
+    0,
+    0,
+    4406,
+    2319,
+    0
+   ],
+   "n_pareto": 0
+  },
+  "5:Mo-Nb-Ta-W@5": {
+   "N": 633,
+   "n_pass": 633,
+   "n_measured": 5,
+   "counts": [
+    633,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "n_pareto": 3
+  },
+  "6:Eu-Pd-Sm-Y@10": {
+   "N": 286,
+   "n_pass": 0,
+   "n_measured": 0,
+   "counts": [
+    0,
+    140,
+    1,
+    139,
+    0,
+    0,
+    6
+   ],
+   "n_pareto": 0
+  },
+  "7:As-K-Pt-Sc@10": {
+   "N": 286,
+   "n_pass": 0,
+   "n_measured": 0,
+   "counts": [
+    0,
+    140,
+    0,
+    146,
+    0,
+    0,
+    0
+   ],
+   "n_pareto": 0
+  },
+  "8:Ag-Ba-Cs-Fe@10": {
+   "N": 286,
+   "n_pass": 0,
+   "n_measured": 0,
+   "counts": [
+    0,
+    140,
+    0,
+    146,
+    0,
+    0,
+    0
+   ],
+   "n_pareto": 0
+  },
+  "9:Am-Cu-Ti@10": {
+   "N": 66,
+   "n_pass": 0,
+   "n_measured": 0,
+   "counts": [
+    0,
+    45,
+    20,
+    1,
+    0,
+    0,
+    0
+   ],
+   "n_pareto": 0
+  },
+  "10:Cu-Hg-Ti@10": {
+   "N": 66,
+   "n_pass": 0,
+   "n_measured": 0,
+   "counts": [
+    0,
+    45,
+    0,
+    19,
+    0,
+    2,
+    0
+   ],
+   "n_pareto": 0
+  }
+ },
+ "al_rich": {
+  "wInter_at_Al40": 0.88,
+  "q90_ss_only": 0.8,
+  "al_edge_share": 0.7273,
+  "top": [
+   "Al-Co",
+   "Al-Cr"
+  ],
+  "yz_first_fail_al": 45,
+  "edge_weight_above_q90_from_al": 25
+ },
+ "al_grid": {
+  "5": {
+   "n": 592,
+   "fails_rule": 0.0,
+   "edge_mark": 0.3328,
+   "either": 0.3328
+  },
+  "10": {
+   "n": 540,
+   "fails_rule": 0.0,
+   "edge_mark": 0.4185,
+   "either": 0.4185
+  },
+  "15": {
+   "n": 480,
+   "fails_rule": 0.0,
+   "edge_mark": 0.5,
+   "either": 0.5
+  },
+  "20": {
+   "n": 415,
+   "fails_rule": 0.0,
+   "edge_mark": 0.5807,
+   "either": 0.5807
+  },
+  "25": {
+   "n": 348,
+   "fails_rule": 0.0201,
+   "edge_mark": 0.6667,
+   "either": 0.6724
+  },
+  "30": {
+   "n": 282,
+   "fails_rule": 0.1135,
+   "edge_mark": 0.766,
+   "either": 0.8121
+  },
+  "35": {
+   "n": 220,
+   "fails_rule": 0.2909,
+   "edge_mark": 0.85,
+   "either": 0.9364
+  },
+  "40": {
+   "n": 165,
+   "fails_rule": 0.4909,
+   "edge_mark": 0.9273,
+   "either": 1.0
+  },
+  "45": {
+   "n": 120,
+   "fails_rule": 0.7417,
+   "edge_mark": 1.0,
+   "either": 1.0
+  },
+  "50": {
+   "n": 84,
+   "fails_rule": 0.9048,
+   "edge_mark": 1.0,
+   "either": 1.0
+  }
+ },
+ "js_mutations": 26,
+ "js_caught": 26,
+ "data_mutations": 22,
+ "data_caught": 22
+}

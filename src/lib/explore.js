@@ -166,13 +166,16 @@ export function runExplore(ctx, { step, lo, hi }, now = () => 0, budget = BUDGET
   const coarser = s => STEP_CHOICES.find(x => x > s)
   let N = countGrid(step, lo, hi)
   while (N > maxPoints && coarser(step)) { step = coarser(step); N = countGrid(step, lo, hi); why = 'size' }
-  let perPoint = null
-  if (N > 4000) {   // calibration: time the first 2000 points of the grid on this device
-    const f = new Float64Array(2000 * ctx.n).fill(1 / ctx.n)   // every element present: the costliest kind of point
-    const a = now(); evalFrac(ctx, f, 2000); perPoint = (now() - a) / 2000
-    while (perPoint * N > budget && coarser(step)) { step = coarser(step); N = countGrid(step, lo, hi); why = 'time' }
+  // calibration: time an evenly spaced sample of the grid itself on this device; if the whole grid would take longer
+  // than the budget, move to the next coarser step and try again
+  let perPoint = null, g = enumerate(step, lo, hi)
+  while (g.N > 4000) {
+    const m = 2000, st = Math.floor(g.N / m), f = new Float64Array(m * ctx.n)
+    for (let q = 0; q < m; q++) for (let i = 0; i < ctx.n; i++) f[q * ctx.n + i] = g.units[q * st * ctx.n + i] / g.tot
+    const a = now(); evalFrac(ctx, f, m); perPoint = (now() - a) / m
+    if (perPoint * g.N <= budget || !coarser(step)) break
+    step = coarser(step); why = 'time'; g = enumerate(step, lo, hi)
   }
-  const g = enumerate(step, lo, hi)
   const cols = evalFrac(ctx, unitsToFrac(g.units, g.tot), g.N)
   return { step, asked, why, N: g.N, tot: g.tot, units: g.units, cols, ms: now() - t0, perPoint }
 }

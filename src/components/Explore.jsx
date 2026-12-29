@@ -330,9 +330,9 @@ function ParetoCard({ ctx, res, passIdx, meas, ct, co2k, setSel, compTxt, fracOf
   return (
     <div className="card p-4 flex flex-col gap-2" data-testid="explore-pareto">
       <div className="flex flex-wrap items-center gap-2"><div className="text-sm font-semibold">Pareto view</div>
-        {[0, 1].map(i => <span key={i} className="inline-flex items-center gap-1 text-[11.5px]">
+        {[0, 1].map(i => <span key={i} className="inline-flex flex-wrap items-center gap-1 text-[11.5px]">
           <select className="sel !py-0.5 text-[11.5px]" aria-label={`objective ${i + 1} direction`} value={dir[i]} onChange={e => setDir(d => d.map((v, j) => (j === i ? +e.target.value : v)))}><option value={-1}>minimum</option><option value={1}>maximum</option></select>
-          <select className="sel !py-0.5 text-[11.5px]" aria-label={`objective ${i + 1}`} data-testid={`pareto-${i}`} value={i ? yk : xk} onChange={e => setAx(a => a.map((v, j) => (j === i ? e.target.value : v)))}>{opts.map(q => <option key={q.k} value={q.k}>{q.l}</option>)}</select>{i === 0 && <span className="text-[var(--dim)]">against</span>}</span>)}
+          <select className="sel !py-0.5 text-[11.5px] max-w-[46vw] sm:max-w-none" aria-label={`objective ${i + 1}`} data-testid={`pareto-${i}`} value={i ? yk : xk} onChange={e => setAx(a => a.map((v, j) => (j === i ? e.target.value : v)))}>{opts.map(q => <option key={q.k} value={q.k}>{q.l}</option>)}</select>{i === 0 && <span className="text-[var(--dim)]">against</span>}</span>)}
         <span className="text-[12px]"><b data-testid="pareto-n">{front.length}</b> non-dominated of {passIdx.length.toLocaleString()} passes</span></div>
       {!has ? <div className="text-[12px] text-[var(--dim)]">No passing composition has both quantities.</div> : <div className="grid gap-4 lg:grid-cols-[minmax(0,640px)_1fr]">
         <div ref={ref}><Canvas w={w} h={h} draw={draw} deps={[res, passIdx, front, meas, ct, cur, xk, yk]} onMove={(x, y) => setHov(nearest(x, y))} onLeave={() => setHov(null)} onClick={(x, y) => { const n = nearest(x, y); if (n?.q != null) setSel(n.q) }} label={`Scatter of ${Q[yk].l} against ${Q[xk].l} for the passing compositions, with the non-dominated set`} />
@@ -349,6 +349,7 @@ function ParetoCard({ ctx, res, passIdx, meas, ct, co2k, setSel, compTxt, fracOf
 
 // ---------------------------------------------------------------- ternary heat map
 const TN = 40
+const CLIP = 0.96   // share of the section's values spanned by the colour scale
 const decodeRle = rle => { const out = new Int16Array((TN + 1) * (TN + 2) / 2); let o = 0; for (let k = 0; k < rle.length; k += 2) for (let r = 0; r < rle[k + 1]; r++) out[o++] = rle[k]; return out }
 const nodeIdx = (() => { const m = []; let o = 0; for (let i = 0; i <= TN; i++) { m[i] = []; for (let j = 0; i + j <= TN; j++) m[i][j] = o++ } return m })()
 const shortSet = s => s.split('+').map(p => p.replace(/\*\d+$/, '').replace('#ORD', '′').replace('LIQUID', 'L')).join(' + ')
@@ -371,8 +372,10 @@ function TernaryCard({ ctx, ct, dark, cur, co2k, compTxt }) {
   const [ref, w] = useWidth(560), h = Math.round(w * 0.9), Sd = w - 80, x0 = 40, y0 = h - 34, hh = Sd * Math.sqrt(3) / 2
   const P = (b, c) => [x0 + (b + c / 2) * Sd, y0 - c * hh]
   const vals = sec?.cols[qk]
-  const ext = useMemo(() => { if (!vals) return [0, 1]; let a = Infinity, b = -Infinity; for (const v of vals) if (!Number.isNaN(v) && Number.isFinite(v)) { if (v < a) a = v; if (v > b) b = v } return [a, b] }, [vals])
-  const tnorm = v => (ext[1] > ext[0] ? (v - ext[0]) / (ext[1] - ext[0]) : 0.5)
+  // colour range: the central CLIP share of the values, so a few extreme nodes (Ω grows without bound where ΔH_mix passes zero) do not flatten the map
+  const ext = useMemo(() => { if (!vals) return [0, 1, 0, 1]; const f = Array.from(vals).filter(v => Number.isFinite(v)).sort((a, b) => a - b); if (!f.length) return [0, 1, 0, 1]
+    const at = q => f[Math.min(f.length - 1, Math.max(0, Math.round(q * (f.length - 1))))]; return [at((1 - CLIP) / 2), at(1 - (1 - CLIP) / 2), f[0], f[f.length - 1]] }, [vals])
+  const tnorm = v => (ext[1] > ext[0] ? Math.max(0, Math.min(1, (v - ext[0]) / (ext[1] - ext[0]))) : 0.5)
   // measured alloys in the section: held elements within half a mesh step of the held values
   const pts = useMemo(() => { if (!valid) return []; const tol = 0.5 / TN, free = 1 - sum
     return ctx.meas.map(m => ({ m, g: phaseGroup(m.ph) })).filter(({ m }) => others.every(i => Math.abs(m.c[i] - fixed[i]) <= tol + 1e-9)).map(p => ({ ...p, b: p.m.c[tri[1]] / free, c: p.m.c[tri[2]] / free })) }, [ctx, tri.join(), fixed.join()])   // eslint-disable-line
@@ -406,7 +409,7 @@ function TernaryCard({ ctx, ct, dark, cur, co2k, compTxt }) {
   return (
     <div className="card p-4 flex flex-col gap-2" data-testid="explore-ternary">
       <div className="flex flex-wrap items-center gap-2"><div className="text-sm font-semibold">Ternary heat map</div>
-        <select className="sel !py-0.5 text-[11.5px]" aria-label="quantity" data-testid="tern-q" value={qk} onChange={e => setQk(e.target.value)}>{QTY.filter(q => q.k !== (co2k === 'co2' ? 'co2all' : 'co2')).map(q => <option key={q.k} value={q.k}>{q.l}</option>)}</select>
+        <select className="sel !py-0.5 text-[11.5px] max-w-[62vw] sm:max-w-none" aria-label="quantity" data-testid="tern-q" value={qk} onChange={e => setQk(e.target.value)}>{QTY.filter(q => q.k !== (co2k === 'co2' ? 'co2all' : 'co2')).map(q => <option key={q.k} value={q.k}>{q.l}</option>)}</select>
         {Q[qk].ev === 'estimate' && <Ev k="estimate" />}{Q[qk].ev === 'rule' && <Ev k="rule" />}
         {n > 3 && <span className="inline-flex flex-wrap items-center gap-1 text-[11.5px]">corners {[0, 1, 2].map(k => <select key={k} className="sel !py-0.5 text-[11.5px]" aria-label={`corner ${k + 1}`} value={tri[k]} onChange={e => pick(k, +e.target.value)}>{ctx.E.map((e, i) => <option key={e} value={i}>{e}</option>)}</select>)}</span>}
       </div>
@@ -418,7 +421,8 @@ function TernaryCard({ ctx, ct, dark, cur, co2k, compTxt }) {
           <div className="text-[11px] mono min-h-[18px]" aria-live="polite" data-testid="tern-hover">{hv || <span className="text-[var(--dim)]">hover the triangle for the value at a composition</span>}</div></div>
         <div className="flex flex-col gap-2 text-[11.5px]">
           <div><div className="h-3 rounded-sm" style={{ background: `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map(viridis).join(',')})`, maxWidth: 260 }} />
-            <div className="flex justify-between mono text-[10.5px]" style={{ maxWidth: 260 }}><span data-testid="tern-min">{nf(ext[0], Q[qk].d)}</span><span>{Q[qk].s}{Q[qk].u ? ` (${Q[qk].u})` : ''}</span><span data-testid="tern-max">{nf(ext[1], Q[qk].d)}</span></div></div>
+            <div className="flex justify-between mono text-[10.5px]" style={{ maxWidth: 260 }}><span data-testid="tern-min">{ext[2] < ext[0] ? '≤ ' : ''}{nf(ext[0], Q[qk].d)}</span><span>{Q[qk].s}{Q[qk].u ? ` (${Q[qk].u})` : ''}</span><span data-testid="tern-max">{ext[3] > ext[1] ? '≥ ' : ''}{nf(ext[1], Q[qk].d)}</span></div>
+            <div className="text-[10.5px] text-[var(--dim)]">values in this section: {nf(ext[2], Q[qk].d)} to {nf(ext[3], Q[qk].d)}</div></div>
           <div><PhaseLegend /></div>
           <div className="text-[var(--dim)]"><span data-testid="tern-meas">{pts.length}</span> distinct measured compositions lie in this section{n > 3 ? ` (held elements within ${50 / TN} at.% of the values above)` : ''}.{cur ? ' The ring marks the selected composition when it lies in the section.' : ''}</div>
           {n === 3 ? <div className="flex flex-col gap-1"><label className="inline-flex items-center gap-1.5"><input type="checkbox" data-testid="tern-under" checked={under} onChange={e => setUnder(e.target.checked)} /> <Ev k="sketch" /> overlay the phase-field boundaries of the binary-only section</label>
@@ -428,7 +432,7 @@ function TernaryCard({ ctx, ct, dark, cur, co2k, compTxt }) {
             : <div className="text-[var(--dim)]"><Ev k="sketch" /> A binary-only phase-map underlay exists only for three-element systems; no section is served for a slice through {n} elements. The equiatomic temperature scans of 4 to 6 elements are on <a className="link" href="#/maps">Phase Maps</a>.</div>}
         </div>
       </div>}
-      <div className="text-[10.5px] text-[var(--dim)] leading-relaxed">A {100 / TN} at.% mesh, each small triangle coloured by the mean of its three corners, from the smallest to the largest value in this section. Grey: not computable there. This is the same arithmetic as the list above on a finer mesh; it shows where a quantity changes quickly, and it is not a phase diagram.</div>
+      <div className="text-[10.5px] text-[var(--dim)] leading-relaxed">A {100 / TN} at.% mesh, each small triangle coloured by the mean of its three corners. The colour scale spans the central {pc(CLIP)} of the values in this section, so that a few extreme points do not flatten it; values beyond take the end colours. Grey: not computable there. This is the same arithmetic as the list above on a finer mesh; it shows where a quantity changes quickly, and it is not a phase diagram.</div>
     </div>
   )
 }

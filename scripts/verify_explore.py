@@ -499,7 +499,7 @@ JS_MUT = [
     ('range maximum ignored', '(b != null && v > b)', '(b != null && v > b + 1e9)'),
     ('Pareto keeps dominated ties', 'if (top > best) {', 'if (top >= best) {'),
     ('Pareto direction of y ignored', 'top = dy * ys[P[i]]', 'top = ys[P[i]]'),
-    ('fallback never coarsens', 'while (perPoint * N > budget && coarser(step))', 'while (false && coarser(step))'),
+    ('fallback never coarsens', 'if (perPoint * g.N <= budget || !coarser(step)) break', 'if (true) break'),
     ('size cap removed', 'while (N > maxPoints && coarser(step))', 'while (false && coarser(step))'),
     ('ternary section: fixed share not subtracted', 'const free = 1 - fixed.reduce(', 'const free = 1 - 0 * fixed.reduce('),
     ('edge list sorted the wrong way', 'q.contrib[k] - p.contrib[k]', 'p.contrib[k] - q.contrib[k]'),

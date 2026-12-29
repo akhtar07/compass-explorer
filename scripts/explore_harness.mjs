@@ -25,7 +25,7 @@ const F = {
   // the fallback: a clock that makes every evaluation look `msPer` ms per point
   slow: (els, opts, msPer, budget, maxPoints) => {
     const ctx = X.makeCtx(D, els); let t = 0, calls = 0
-    const r = X.runExplore(ctx, opts, () => { calls++; if (calls === 3) t += 2000 * msPer; return t }, budget ?? undefined, maxPoints ?? undefined)
+    const r = X.runExplore(ctx, opts, () => { calls++; if (calls > 1 && calls % 2 === 1) t += 2000 * msPer; return t }, budget ?? undefined, maxPoints ?? undefined)
     return { step: r.step, asked: r.asked, why: r.why, N: r.N }
   },
   explain: (els, c) => { const ctx = X.makeCtx(D, els), e = X.edgeExplain(ctx, c); return { tot: e.tot, pred: e.pred, none: e.none, edges: e.edges.map(x => ({ k: x.k, kind: x.kind, w: x.w, contrib: x.contrib })), order: X.CLASSES.map((_, k) => e.by(k).map(x => x.k)) } },
