@@ -79,9 +79,9 @@ export function withCost(engmat, cost) {
     n++
     const els = Object.keys(m.comp).sort((a, b) => m.comp[b] - m.comp[a])
     return { ...m, props: { ...m.props, cost: { v: d.usd_kg, basis: 'estimate', src: 'usgs', loc: `price rows of ${els.map(s => `${s} (${cost.elements[s].form})`).join(', ')}`,
-      how: `${cost.meta.label}; about ${fmtINR(d.inr_kg)} per kg at ${fx} INR per USD`, note: cost.meta.note.replace(/\.$/, '') } } }
+      how: `${cost.meta.label}; about ${fmtINR(d.inr_kg)} per kg at ${fx} INR per USD`, note: cost.meta.note.replace(/\.$/, ''), fmt: both(d.usd_kg, d.inr_kg) } } }
   })
-  hit = { ...engmat, materials, meta: { ...engmat.meta, axes: { ...engmat.meta.axes, cost: { label: 'Raw-material cost (element prices only)', unit: 'USD/kg', n } }, sources: { ...engmat.meta.sources, usgs: cost.meta.sources.usgs } } }
+  hit = { ...engmat, materials, meta: { ...engmat.meta, axes: { ...engmat.meta.axes, cost: { label: 'Raw-material cost (element prices only)', unit: 'USD · INR per kg', n } }, sources: { ...engmat.meta.sources, usgs: cost.meta.sources.usgs } } }
   merged.set(engmat, hit)
   return hit
 }

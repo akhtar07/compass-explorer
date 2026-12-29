@@ -40,7 +40,8 @@ export function fmtNum(v) {
   if (a >= 1) return v.toFixed(2)
   return v.toPrecision(2)
 }
-export const fmtProp = p => (p == null ? '–' : lo(p) === hi(p) ? fmtNum(lo(p)) : `${fmtNum(lo(p))}–${fmtNum(hi(p))}`)
+// a property may carry its own rough display string (the price layer: two significant figures, USD and INR)
+export const fmtProp = p => (p == null ? '–' : p.fmt ? p.fmt : lo(p) === hi(p) ? fmtNum(lo(p)) : `${fmtNum(lo(p))}–${fmtNum(hi(p))}`)
 
 export const PROP_SYMBOL = { rho: 'ρ', E: 'E', G: 'G', sy: 'σ', uts: 'σ_u', kic: 'K_Ic', kappa: 'λ', co2: 'CO₂', ced: 'CED', mor: 'σ_fl', sc: 'σ_c', cost: 'C_m' }
 export const AXIS_ORDER = ['rho', 'E', 'sy', 'uts', 'mor', 'sc', 'kic', 'G', 'kappa', 'co2', 'ced', 'cost']
