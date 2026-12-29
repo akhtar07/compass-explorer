@@ -1,0 +1,173 @@
+{
+  "id": "alcu",
+  "title": "Why Al-Cu age-hardens, and what the diagram alone cannot tell you",
+  "summary": "The window card on the classic age-hardening system, the freezing range on the same card, and Al-Mg as the counter-example.",
+  "steps": [
+    {
+      "label": "A solvus that falls",
+      "nav": [
+        "pair",
+        {
+          "pair": "Al-Cu",
+          "base": "Al"
+        }
+      ],
+      "target": "[data-testid=\"win-conds\"]",
+      "values": {
+        "hi": {
+          "sel": "[data-testid=\"win-conds\"]",
+          "re": "from ([\\d.]+ at\\.% at \\d+ K) to [\\d.]+ at\\.% at \\d+ K"
+        },
+        "lo": {
+          "sel": "[data-testid=\"win-conds\"]",
+          "re": "from [\\d.]+ at\\.% at \\d+ K to ([\\d.]+ at\\.% at \\d+ K)"
+        },
+        "phase": {
+          "sel": "[data-testid=\"win-conds\"]",
+          "re": "\\(a solvus\\): against (\\S+)",
+          "kind": "word"
+        }
+      },
+      "expect": [
+        {
+          "sel": "[data-testid=\"win-conds\"]",
+          "re": "^[^○]*●[^○]*$"
+        }
+      ],
+      "text": [
+        "Age hardening needs a solid solution that holds much more solute hot than cold: in aluminium the solubility of copper falls from {hi} to {lo}.",
+        "The three filled marks are all an equilibrium diagram can show for precipitation; the solid that bounds the solution is the compound the database calls {phase}."
+      ]
+    },
+    {
+      "label": "Solution treatment",
+      "nav": [
+        "pair",
+        {
+          "pair": "Al-Cu",
+          "base": "Al"
+        }
+      ],
+      "target": "[data-testid=\"win-interval\"]",
+      "values": {
+        "c": {
+          "sel": "[data-testid=\"win-c0\"]",
+          "re": "^([\\d.]+ at\\.% Cu)"
+        },
+        "lo": {
+          "sel": "[data-testid=\"win-interval\"]",
+          "re": "(\\d+ K \\(\\d+ °C\\)) to \\d+ K \\(\\d+ °C\\): \\d+ K wide"
+        },
+        "hi": {
+          "sel": "[data-testid=\"win-interval\"]",
+          "re": "to (\\d+ K \\(\\d+ °C\\)): \\d+ K wide"
+        },
+        "width": {
+          "sel": "[data-testid=\"win-interval\"]",
+          "re": ": (\\d+ K) wide"
+        }
+      },
+      "expect": [
+        {
+          "sel": "[data-testid=\"win-interval\"]",
+          "re": "solution-treatment window"
+        }
+      ],
+      "text": [
+        "At {c} the alloy is a single phase between {lo} and {hi}: a solution-treatment window {width} wide.",
+        "Hold inside it to dissolve the copper, then quench to keep it in solution."
+      ]
+    },
+    {
+      "label": "Ageing",
+      "nav": [
+        "pair",
+        {
+          "pair": "Al-Cu",
+          "base": "Al"
+        }
+      ],
+      "target": "[data-testid=\"win-state\"]",
+      "values": {
+        "T": {
+          "sel": "[data-testid=\"win-state\"]",
+          "re": "^At (\\d+ K \\(\\d+ °C\\))"
+        },
+        "ss": {
+          "sel": "[data-testid=\"win-state\"]",
+          "re": "Supersaturation of the alloy over the solvus: ([\\d.]+ at\\.%)"
+        },
+        "f": {
+          "sel": "[data-testid=\"win-state\"]",
+          "re": "equilibrium fraction of \\S+: ([\\d.]+ %)"
+        }
+      },
+      "text": [
+        "After the quench, at {T} the solution holds {ss} more copper than equilibrium allows, and at equilibrium {f} of the atoms would sit in the compound.",
+        "What the diagram cannot tell you is how the copper comes out: hardening comes from fine metastable precipitates, and no equilibrium diagram contains them or their kinetics."
+      ]
+    },
+    {
+      "label": "Freezing range",
+      "nav": [
+        "pair",
+        {
+          "pair": "Al-Cu",
+          "base": "Al"
+        }
+      ],
+      "target": "[data-testid=\"freeze\"][data-status=\"ok\"]",
+      "values": {
+        "eq": {
+          "sel": "[data-testid=\"freeze-eq\"]"
+        },
+        "sch": {
+          "sel": "[data-testid=\"freeze-scheil\"]"
+        },
+        "rank": {
+          "sel": "[data-testid=\"freeze-rank\"]",
+          "re": "number (\\d+) of"
+        },
+        "n": {
+          "sel": "[data-testid=\"freeze-rank\"]",
+          "re": "of the (\\d+) partners"
+        }
+      },
+      "text": [
+        "The same card reads the freezing range: {eq} at equilibrium and {sch} as a Scheil estimate, an upper bound.",
+        "That is number {rank} of the {n} partners of aluminium read at this fraction, counted from the widest; a wide range goes with hot tearing, so it is a prompt for a trial."
+      ]
+    },
+    {
+      "label": "The counter-example",
+      "nav": [
+        "pair",
+        {
+          "pair": "Al-Mg",
+          "base": "Al"
+        }
+      ],
+      "target": "[data-testid=\"win-conds\"]",
+      "values": {
+        "hi": {
+          "sel": "[data-testid=\"win-conds\"]",
+          "re": "from ([\\d.]+ at\\.% at \\d+ K) to [\\d.]+ at\\.% at \\d+ K"
+        },
+        "lo": {
+          "sel": "[data-testid=\"win-conds\"]",
+          "re": "from [\\d.]+ at\\.% at \\d+ K to ([\\d.]+ at\\.% at \\d+ K)"
+        }
+      },
+      "expect": [
+        {
+          "sel": "[data-testid=\"win-conds\"]",
+          "re": "^[^○]*●[^○]*$"
+        }
+      ],
+      "text": [
+        "Now the counter-example: magnesium in aluminium shows the same three filled marks, with a solubility that falls from {hi} to {lo}.",
+        "Yet binary Al-Mg alloys harden very little on ageing and are used work-hardened instead: the marks are necessary, not sufficient."
+      ]
+    }
+  ]
+}

@@ -11,7 +11,7 @@ export const useApp = () => useContext(AppCtx)
 //          #/pair/Ag-Al   #/compare/Ag-Al,Al-Ti   #/space?e=Co,Cr   #/design?f=CoCrFeNi (designer preloaded)   #/design?s=Ti (solubility map of a base metal)
 //          #/machine?el=shaft&m=<material id>   (Machine elements)
 //          #/thread?step=window (design thread, six steps)   #/report (printable report of the brief)   #/alloys?c=Ti90Al6V4,Ti86Al10V4 (alloy compare)
-//          #/table?a=Ti&b=Al&m=classify   #/map?x=D2&y=D7&c=class&hl=Ti   #/maps?s=Co-Cr-Ni   #/maps?v=rel
+//          #/table?a=Ti&p=Al&m=classify   #/map?x=D2&y=D7&c=class&hl=Ti   #/maps?s=Co-Cr-Ni   #/maps?v=rel
 export function parseHash(h) {
   const s = (h || '').replace(/^#\/?/, '')
   const [pathPart, query = ''] = s.split('?')
@@ -43,7 +43,7 @@ export function toHash(tab, extra, b) {
   if (tab === 'compare') return withBrief(`#/compare/${extra.map(encodeURIComponent).join(',')}`, b)
   if (tab === 'search') return extra ? withBrief(`#/search?q=${encodeURIComponent(extra)}`, b) : b ? `#/search?b=${b}` : '#/'
   if (tab === 'design' && typeof extra === 'string' && extra) return withBrief(`#/design?f=${encodeURIComponent(extra)}`, b)
-  // any other page: a plain object becomes the query string (#/table?a=Ti&b=Al, #/map?x=D2&y=D7, #/maps?s=Co-Cr-Ni)
+  // any other page: a plain object becomes the query string (#/table?a=Ti&p=Al, #/map?x=D2&y=D7, #/maps?s=Co-Cr-Ni)
   if (extra && typeof extra === 'object' && !Array.isArray(extra)) {
     const q = Object.entries(extra).filter(([k, v]) => k !== 'b' && v != null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
     return withBrief(q ? `#/${tab}?${q}` : `#/${tab}`, b)

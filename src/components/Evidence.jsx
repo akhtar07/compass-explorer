@@ -57,7 +57,7 @@ export function PredSet({ set, alpha = 0.1, note, oof = false, compact = false }
   const tip = oof ? 'Out-of-fold: made with this system held out of training.' : 'Trained on every labelled system; this pair has no assessment to check it against.'
   if (!w) return <span className="inline-flex flex-wrap items-center gap-1"><Ev k="predicted" note={tip} /><span className="text-[10.5px] text-[var(--dim)]">no conformal set served</span></span>
   return (
-    <span className="inline-flex flex-wrap items-center gap-1" data-predset="1" title={`${setText(set, alpha)}. "?" = the set holds both yes and no for that class. ${note || ''}`}>
+    <span className="inline-flex flex-wrap items-center gap-1" data-predset="1" data-set={w.none ? 'no class' : [...w.yes.map(c => CLASS_LABEL[c]), ...w.und.map(c => `${CLASS_LABEL[c]}?`)].join(', ')} title={`${setText(set, alpha)}. "?" = the set holds both yes and no for that class. ${note || ''}`}>
       <Ev k="predicted" note={tip} />
       {w.none && <span className="text-[10.5px] text-[var(--dim)]">no class in the set</span>}
       {!w.yes.length && w.und.length > 0 && <span className="text-[10.5px] font-semibold text-amber-500">undecided</span>}

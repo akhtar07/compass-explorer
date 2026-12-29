@@ -326,7 +326,7 @@ function Unassessed() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv' })); a.download = 'unassessed_predictions.csv'; a.click()
   }
   return (
-    <div className="card p-4 flex flex-col gap-3">
+    <div className="card p-4 flex flex-col gap-3" data-testid="unassessed-list">
       <div className="flex flex-wrap items-center gap-2">
         <input className="inp !py-1 text-[12px] w-44" value={q} onChange={e => setQ(e.target.value)} placeholder="element or system, e.g. Ti" />
         <span className="text-[11px] text-[var(--dim)]">sort by p(</span>
@@ -335,7 +335,7 @@ function Unassessed() {
         <select className="sel !py-1 text-[12px]" value={only} onChange={e => setOnly(e.target.value)}>
           <option value="all">all</option><option value="confident">conformal set decided for every class</option><option value="uncertain">at least one class undecided</option>
         </select>
-        <span className="text-[11.5px] text-[var(--dim)]"><span className="mono">{vis.length}</span> of {rows.length}</span>
+        <span className="text-[11.5px] text-[var(--dim)]"><span className="mono">{vis.length}</span> of <span data-testid="un-count">{rows.length}</span></span>
         <button className="pill ml-auto" onClick={exportCSV}><Download size={12} /> CSV</button>
       </div>
       <div className="overflow-auto max-h-[620px]">

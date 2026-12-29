@@ -105,7 +105,7 @@ Component designer, Case studies), **Model** (Descriptors,
 Benchmark) and **Data**. Every page keeps its own route:
 `#/`, `#/search?q=Ti`, `#/table`, `#/map`, `#/ashby`, `#/designer`, `#/cases`, `#/descriptors`, `#/benchmark`,
 `#/upload`, `#/pair/Ag-Rh`, `#/compare/Ag-Al,Cu-Ni`, `#/maps?s=Co-Cr-Ni`. View state lives in the address, so any
-view can be shared: `#/table?a=Ti&b=Al` (element, partner; `m=accuracy|heatmap`), `#/map?x=D13&y=D7&c=stable&hl=Ti`,
+view can be shared: `#/table?a=Ti&p=Al` (element, partner; `m=accuracy|heatmap`), `#/map?x=D13&y=D7&c=stable&hl=Ti`,
 `#/maps?v=rel`, `#/maps?v=multi&s=Al-Co-Cr-Fe`, `#/space?e=Co,Cr,Ni`, `#/design?f=CoCrFeNi`.
 
 The landing page (`src/components/Overview.jsx`, shown on Search while no query or filter is set) has guided entry

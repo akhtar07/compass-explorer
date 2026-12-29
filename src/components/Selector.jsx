@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Search, X, Atom, FlaskConical, Boxes, Gem, Sparkles, SlidersHorizontal, Pin, Check, Download, Link2, ArrowUpRight, PieChart, Cog, ArrowRight } from 'lucide-react'
+import { Search, X, Atom, FlaskConical, Boxes, Gem, Sparkles, SlidersHorizontal, Pin, Check, Download, Link2, ArrowUpRight, PieChart, Cog, ArrowRight, Route } from 'lucide-react'
 import { CLASSES, CLASS_COLOR, CLASS_LABEL, dominantClass } from '../lib/util'
 import { useApp, shareUrl } from '../lib/app'
 import Overview from './Overview'
 import { PredSet, setText } from './Evidence'
+import { StoryList } from './Story'
 
 // ONE-STOP EXPLORER. A single instant-search box understands an element
 // ("La" / "lanthanum"), a pair ("Al-La"), a phase behaviour ("immiscible",
@@ -201,6 +202,7 @@ function csvEscape(v) {
 export default function Selector({ pairs, elements, axes, dft, initialQuery = '' }) {
   const { navigate, openPair, pinned, togglePin } = useApp()
   const [text, setText] = useState(initialQuery)
+  const [tours, setTours] = useState(false)
   const [facets, setFacets] = useState(() => new Set()) // class facet toggles
   const [formsOnly, setFormsOnly] = useState(false)
   const [sort, setSort] = useState('relevance')
@@ -318,6 +320,10 @@ export default function Selector({ pairs, elements, axes, dft, initialQuery = ''
           <button className="door" data-testid="door-binary" onClick={() => { const i = document.getElementById('home-search'); i?.focus(); i?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }}>
             <span className="flex items-center gap-2 font-semibold text-[14px]"><Search size={16} className="text-[var(--accent)]" /> Start from a binary system <ArrowRight size={13} className="ml-auto text-[var(--dim)]" /></span>
             <span className="text-[11.5px] text-[var(--dim)] leading-snug">Search below: phase diagram, composition window, descriptors, prediction and DFT of one pair.</span></button>
+        </div>
+        <div className="flex flex-col gap-2 -mt-1">
+          <div className="text-[12px] text-[var(--dim)]">New here? <button className="link font-medium inline-flex items-center gap-1" data-testid="tour-open" aria-expanded={tours} onClick={() => setTours(v => !v)}><Route size={13} /> Take a guided tour</button> <span>of the real pages, step by step.</span></div>
+          {tours && <StoryList compact />}
         </div>
         <div className="relative">
           <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--dim)]" />

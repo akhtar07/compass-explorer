@@ -3,6 +3,8 @@ import { FlaskConical, Boxes, Triangle, Database, Grid3x3, BookOpen, ScatterChar
 import { AppProvider, useApp, shareUrl } from './lib/app'
 import Selector from './components/Selector'
 import CommandPalette from './components/CommandPalette'
+import StoryPanel from './components/Story'
+import { STORIES, startStory } from './lib/story'
 import { STEPS } from './lib/thread'
 // the landing page (Search) ships in the first chunk; every other page is fetched when first opened
 const PeriodicTable = lazy(() => import('./components/PeriodicTable'))
@@ -72,6 +74,7 @@ function Shell() {
     { id: 'help', label: 'Keyboard shortcuts', hint: '?', icon: Keyboard, run: () => setHelp(true) },
     { id: 'thread', label: 'Design thread: from a part to an alloy', icon: ListChecks, run: () => navigate('thread') },
     { id: 'alloys', label: 'Alloy compare', icon: GitCompare, run: () => navigate('alloys') },
+    ...STORIES.map(s => ({ id: `story-${s.id}`, label: `Guided tour: ${s.title}`, icon: BookOpen, run: () => startStory(s.id) })),
   ], [randomPair, toggleTheme, copyLink, theme, navigate])
 
   // keyboard: Ctrl/⌘-K or / quick jump · ? help · g then a letter = go to a page · [ ] sub-tabs · j k systems · r t y
@@ -200,6 +203,7 @@ function Shell() {
       </main>
 
       {ready && <span className="no-print"><PinTray /></span>}
+      {ready && <StoryPanel />}
       <CommandPalette tabs={TABS} actions={actions} open={palette} onClose={() => setPalette(false)} />
       {help && <Shortcuts onClose={() => setHelp(false)} />}
       <ToTop />
@@ -316,7 +320,7 @@ function PinTray() {
   const list = [...pinned].map(k => pairIndex[k]).filter(Boolean)
   if (!list.length || route.tab === 'compare') return null
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 card glow glass px-3 py-2 flex items-center gap-2 fade-up max-w-[94vw]">
+    <div className="pin-tray fixed bottom-4 left-1/2 -translate-x-1/2 z-30 card glow glass px-3 py-2 flex items-center gap-2 fade-up max-w-[94vw]">
       <Pin size={14} className="text-[var(--accent)] shrink-0" />
       <div className="flex flex-wrap gap-1 max-w-[52vw]">
         {list.map(p => (

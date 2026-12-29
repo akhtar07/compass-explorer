@@ -239,11 +239,19 @@ eleven-slot palette in legend order passes the adjacent-pair checks in both them
 10.3 CVD / 18.7 normal, dark 10.1 / 18.8); contrast warnings as before, plus brown 2.96:1 and navy 2.62:1 on the
 dark surface.
 
-Two things the run also shows, unchanged from the nine-slot palette on main and not caused by this change: with
-the current validator version the yellow slot is just outside the lightness band in both themes (light `#f2a600`
-L 0.779 against 0.77; dark `#d28e05` 0.698 against 0.67) and so is dark violet `#9887ef` (0.683); and the whole
-palette fails `--pairs all` (worst pairs orange/green and orange/red), as stated above for nine. They are left as
-they are; fixing them means re-stepping live colours.
+Two things the run also shows, unchanged from the nine-slot palette on main and not caused by this change: the whole
+palette fails `--pairs all` (worst pairs orange/green and orange/red), as stated above for nine; and with an earlier
+validator version (lightness bands 0.43 to 0.77 light, 0.48 to 0.67 dark) the yellow slot (light `#f2a600` L 0.779, dark
+`#d28e05` L 0.698) and dark violet `#9887ef` (L 0.683) sat just outside the band. The validator shipped since
+(bands 0.43 to 0.78 and 0.48 to 0.70) passes all eleven slots on lightness in both themes, and those three are the
+validator's own documented steps, so the family colours are left as they are.
+
+The four phase-class colours (`CLASS_COLOR` in `src/lib/util.js`, one set for both themes) did fail: on the dark
+surface green `#22c55e` (L 0.723) and amber `#f59e0b` (L 0.769) were above the band, and the pair was 5.7 apart under
+protanopia (floor 6). They are now `#11bb75` and `#cf9107` (L 0.70 each, hue moved 8 degrees); red `#ef4444` and blue
+`#3b82f6` are unchanged. The four pass every gate on all pairs in both themes (worst pair red/amber: 6.9 colour-vision
+deficient, in the warning band that needs a second encoding, which the written class name is; 17.8 normal vision).
+Green and amber stay under 3:1 on white, as before, for the same reason.
 
 A search for a twelfth hue found none that clears the floors against all eleven. Glasses were therefore grouped with
 ceramics rather than given a hue, and any further class must be grouped the same way.

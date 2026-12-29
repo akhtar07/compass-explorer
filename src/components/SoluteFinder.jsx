@@ -120,7 +120,7 @@ export default function SoluteFinder({ ctl }) {
                 {ctl && <td className="py-1 pr-1" onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={`Use ${r.s}`} checked={ctl.picked.includes(r.s)} onChange={() => ctl.toggle(r.s)} /></td>}
                 <td className="py-1 mono font-semibold whitespace-nowrap">{open === r.s ? <ChevronDown size={11} className="inline" /> : <ChevronRight size={11} className="inline" />} {r.s}<ElPriceCell s={r.s} /></td>
                 <td className="py-1"><span className="inline-flex flex-wrap gap-x-1.5">{r.p.truth.map(c => <span key={c} style={{ color: CLASS_COLOR[c] }}>{CLASS_LABEL[c].split(' ')[0]}</span>)}</span></td>
-                <td className="py-1 pl-2 mono text-right whitespace-nowrap">{refTxt(r)}</td>
+                <td className="py-1 pl-2 mono text-right whitespace-nowrap" data-testid="sf-limit">{refTxt(r)}</td>
                 <td className="py-1 pl-2">{r.ref && r.ref.kind !== 'c' ? <>{KIND[r.ref.kind]?.label}{r.ref.partner && !'lg'.includes(r.ref.kind) ? <span className="text-[var(--dim)]"> · {r.ref.partner}{PTYPE[r.ref.ptype] ? ` (${PTYPE[r.ref.ptype]})` : ''}</span> : ''}</> : <span className="text-[var(--dim)]">{r.ref ? 'nothing: one phase' : '–'}</span>}</td>
                 <td className="py-1 pl-2 mono text-right">{extTxt(r)}{r.h?.best && !r.h.cont && r.h.best.k !== 'v' ? <span className="font-sans text-[var(--dim)]"> ({KIND[r.h.best.k].label})</span> : ''}</td>
                 <td className="py-1 pl-2 mono text-right whitespace-nowrap">{r.ref?.drop != null ? <>{pct(r.ref.drop)}{r.allo && <span className="text-amber-500 font-sans" data-allo="1" title={`Caveat: ${alloTxt(r)}.`}> <AlertTriangle size={10} className="inline -mt-0.5" /> allotrope</span>}</> : '–'}</td>

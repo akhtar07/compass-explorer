@@ -161,9 +161,11 @@ export default function PairDetail({ pair, allPairs, dft }) {
         {/* phase behaviour */}
         <div className="card glow p-4">
           <h3 className="text-[11px] uppercase tracking-wider text-[var(--dim)] font-semibold mb-3">Phase behaviour</h3>
+          <div data-testid="pair-classes" data-classes={pair.truth.map(c => CLASS_LABEL[c]).join(' + ')}>
           <Block title={algo ? 'CALPHAD label(s) · v2.1 (2 at.% solubility threshold, immiscible read at 298 K, or at the highest fully solid isotherm below it)' : `CALPHAD label(s) · ${pair.label_source}`}>
             {pair.truth.length ? pair.truth.map(c => <Chip key={c} c={c} solid />) : <Dash />}
           </Block>
+          </div>
           {learn && pair.prob ? (
             <>
               <Block title="Out-of-fold prediction · XGBoost on MAGPIE + hull (leave-one-element-out, p ≥ 0.5)">

@@ -1,0 +1,199 @@
+{
+  "id": "shaft",
+  "title": "A light shaft, from loads to Ti-Al-V",
+  "summary": "The whole design thread on one part: what the shaft needs, why titanium is a candidate, what aluminium and vanadium do in it, and what must be verified.",
+  "brief": {
+    "v": 1,
+    "el": "shaft",
+    "part": "Shaft",
+    "mode": "static",
+    "base": "Ti",
+    "sol": [
+      "Al",
+      "V"
+    ]
+  },
+  "steps": [
+    {
+      "label": "The part",
+      "nav": [
+        "machine",
+        {
+          "el": "shaft",
+          "mode": "static",
+          "base": "Ti"
+        }
+      ],
+      "brief": true,
+      "target": "tr[data-fam=\"ti\"]",
+      "values": {
+        "req": {
+          "sel": "[data-testid=\"brief-text\"]",
+          "re": "σ_y ≥ ([\\d.,]+ MPa)"
+        },
+        "pass": {
+          "sel": "tr[data-fam=\"ti\"]",
+          "attr": "data-pass"
+        },
+        "n": {
+          "sel": "tr[data-fam=\"ti\"]",
+          "attr": "data-n"
+        }
+      },
+      "text": [
+        "The loads and the factor of safety of this shaft set what the material must supply: a yield strength of at least {req}.",
+        "{pass} of the {n} titanium records in the handbook data carry that, so titanium is a candidate base where mass matters."
+      ]
+    },
+    {
+      "label": "Need",
+      "nav": [
+        "thread",
+        {
+          "step": "need"
+        }
+      ],
+      "brief": true,
+      "target": "[data-testid=\"need-detail\"]",
+      "values": {
+        "pass": {
+          "sel": "[data-testid=\"need-detail\"]",
+          "re": "(\\d+) of \\d+ material records pass"
+        },
+        "all": {
+          "sel": "[data-testid=\"need-detail\"]",
+          "re": "\\d+ of (\\d+) material records pass"
+        }
+      },
+      "text": [
+        "The first step of the thread records the need as sized, with a link back to edit it.",
+        "{pass} of the {all} material records pass this check: a screen on handbook values, not a design allowable."
+      ]
+    },
+    {
+      "label": "Base",
+      "nav": [
+        "thread",
+        {
+          "step": "base"
+        }
+      ],
+      "brief": true,
+      "target": "[data-testid=\"base-cands\"]",
+      "values": {
+        "tiPass": {
+          "sel": "[data-testid=\"base-cands\"] tr[data-base=\"Ti\"]",
+          "attr": "data-pass"
+        },
+        "melt": {
+          "sel": "[data-testid=\"base-summary\"]",
+          "re": "melts at (\\d+ K)"
+        },
+        "partners": {
+          "sel": "[data-testid=\"base-summary\"]",
+          "re": "(\\d+) partners with a CALPHAD assessment"
+        }
+      },
+      "text": [
+        "The base metal is the solvent of everything that follows; {tiPass} titanium records pass the need.",
+        "Titanium melts at {melt}, and {partners} of its binary partners have an assessed phase diagram here."
+      ]
+    },
+    {
+      "label": "Elements",
+      "nav": [
+        "thread",
+        {
+          "step": "elements"
+        }
+      ],
+      "brief": true,
+      "target": "tr[data-solute=\"Al\"]",
+      "values": {
+        "limAl": {
+          "sel": "tr[data-solute=\"Al\"] [data-testid=\"sf-limit\"]",
+          "re": "([\\d.]+)$"
+        },
+        "assessed": {
+          "sel": "[data-testid=\"sf-counts\"]",
+          "re": "Of the (\\d+) assessed"
+        }
+      },
+      "text": [
+        "Each row is one element in titanium, read from its assessed binary diagram: at the reference temperature titanium holds up to {limAl} at.% of aluminium.",
+        "Aluminium and vanadium are ticked as the classic additions; the site recommends no element among the {assessed} assessed partners."
+      ]
+    },
+    {
+      "label": "Window",
+      "nav": [
+        "thread",
+        {
+          "step": "window"
+        }
+      ],
+      "brief": true,
+      "target": "[data-testid=\"window-card\"][data-solute=\"Al\"]",
+      "values": {
+        "c": {
+          "sel": "[data-testid=\"window-card\"][data-solute=\"Al\"] [data-testid=\"win-c0\"]",
+          "re": "^([\\d.]+ at\\.% Al)"
+        },
+        "comp": {
+          "sel": "[data-testid=\"thread-comp\"] b"
+        }
+      },
+      "text": [
+        "One window card per element, each read in its own binary with titanium; the aluminium card starts at {c}.",
+        "Together the starting points give {comp}: an equilibrium reading of two binaries, not of the real ternary alloy."
+      ]
+    },
+    {
+      "label": "Evidence",
+      "nav": [
+        "thread",
+        {
+          "step": "evidence"
+        }
+      ],
+      "brief": true,
+      "target": "[data-testid=\"evidence-table\"]",
+      "values": {
+        "set": {
+          "sel": "[data-edge=\"Ti-V\"] [data-predset]",
+          "attr": "data-set",
+          "kind": "word"
+        },
+        "hit": {
+          "sel": "[data-testid=\"thread\"]",
+          "re": "exact phase group of (\\d+ %) of"
+        }
+      },
+      "text": [
+        "Every binary edge is listed with its evidence grade, and beside it the conformal set of the classifier with that system held out ({set} for Ti-V).",
+        "Beyond two elements the site only extrapolates from the binaries, and that sketch names the measured phase group in {hit} of the alloys it was tested on."
+      ]
+    },
+    {
+      "label": "Verify",
+      "nav": [
+        "thread",
+        {
+          "step": "verify"
+        }
+      ],
+      "brief": true,
+      "target": "[data-testid=\"verify-list\"]",
+      "values": {
+        "count": {
+          "sel": "[data-testid=\"verify-count\"]",
+          "re": "(\\d+)"
+        }
+      },
+      "text": [
+        "The thread ends on a list, not on a verdict: {count} items the site can see in its own data, each with what would settle it.",
+        "Nothing here predicts the strength of the alloy, and a short list does not mean the design is safe."
+      ]
+    }
+  ]
+}

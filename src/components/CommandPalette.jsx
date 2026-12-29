@@ -84,7 +84,7 @@ function Palette({ tabs, onClose, actions = [] }) {
     if (syms.length === 2 && !hits.length) {
       const [a, b] = syms
       const u = UN?.pairs?.[`${a}-${b}`] || UN?.pairs?.[`${b}-${a}`]
-      if (u) out.push({ kind: 'un', id: `${a}-${b}`, label: `${a}-${b}`, sub: 'no CALPHAD assessment · open the model prediction (unchecked)', to: ['table', { a, b }] })
+      if (u) out.push({ kind: 'un', id: `${a}-${b}`, label: `${a}-${b}`, sub: 'no CALPHAD assessment · open the model prediction (unchecked)', to: ['table', { a, p: b }] })
       else if (UN) out.push({ kind: 'un', id: `${a}-${b}`, label: `${a}-${b}`, sub: 'no assessment and no prediction for this pair', disabled: true })
     }
     if (syms.length >= 3) {

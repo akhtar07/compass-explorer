@@ -13,8 +13,12 @@ export function viridis(t) {
 }
 
 export const CLASSES = ['isomorphous', 'partial', 'immiscible', 'intermetallic']
+// One set for both themes, so each colour sits in both lightness bands of the dataviz validator (OKLCH L 0.48 to 0.70).
+// Green and amber were re-stepped for that (from #22c55e, L 0.72, and #f59e0b, L 0.77: lightness down, hue 8° towards
+// blue-green and yellow so that the pair stays apart for red-green colour blindness); red and blue are unchanged.
+// The four pass every gate on all pairs in light (#ffffff) and dark (#121a30); the class is always written beside the colour.
 export const CLASS_COLOR = {
-  isomorphous: '#22c55e', partial: '#f59e0b', immiscible: '#ef4444', intermetallic: '#3b82f6',
+  isomorphous: '#11bb75', partial: '#cf9107', immiscible: '#ef4444', intermetallic: '#3b82f6',
 }
 export const CLASS_LABEL = {
   isomorphous: 'Isomorphous', partial: 'Partial solubility',

@@ -10,8 +10,10 @@ import { ElPriceLine, useElPriceText } from './Cost'
 export default function PeriodicTable({ elements, pairs, groups, labels, dft }) {
   const { openPair, route, navigate } = useApp()
   const priceText = useElPriceText()   // approximate price for the cell tooltip (cost.json)
-  // the view is its own address: #/table?a=Ti&b=Al (element, partner) and #/table?m=accuracy | heatmap
+  // the view is its own address: #/table?a=Ti&p=Al (element, partner) and #/table?m=accuracy | heatmap.
+  // The partner was `b` before the design brief took that name (toHash drops it); an old link ?a=Ti&b=Al still opens.
   const P = route.params
+  const Pp = P.p ?? P.b
   const okMode = m => (['classify', 'heatmap', 'accuracy'].includes(m) ? m : 'classify')
   const okEl = x => (x && elements[x] ? x : null)
   const [mode, setMode] = useState(() => okMode(P.m))   // 'classify' | 'heatmap' | 'accuracy'
@@ -23,14 +25,14 @@ export default function PeriodicTable({ elements, pairs, groups, labels, dft }) 
   const getUn = (a, b) => un?.pairs?.[`${a}-${b}`] || un?.pairs?.[`${b}-${a}`] || null
   const unKey = (a, b) => un?.pairs?.[`${a}-${b}`] ? `${a}-${b}` : `${b}-${a}`
   const [selA, setSelA] = useState(() => okEl(P.a))
-  const [selB, setSelB] = useState(() => (okEl(P.a) ? okEl(P.b) : null))
-  useEffect(() => { navigate('table', { m: mode === 'classify' ? '' : mode, a: selA, b: mode === 'classify' ? selB : '' }, true) }, [mode, selA, selB, navigate])
+  const [selB, setSelB] = useState(() => (okEl(P.a) ? okEl(Pp) : null))
+  useEffect(() => { navigate('table', { m: mode === 'classify' ? '' : mode, a: selA, p: mode === 'classify' ? selB : '' }, true) }, [mode, selA, selB, navigate])
   useEffect(() => {      // a link followed while the table is open
     if (okMode(P.m) !== mode) setMode(okMode(P.m))
     if (okEl(P.a) !== selA) setSelA(okEl(P.a))
-    const b = okEl(P.a) ? okEl(P.b) : null
+    const b = okEl(P.a) ? okEl(Pp) : null
     if (b !== selB && okMode(P.m) === 'classify') setSelB(b)
-  }, [P.m, P.a, P.b])
+  }, [P.m, P.a, Pp])
   const [hover, setHover] = useState(null)
 
   const cells = useMemo(() => Object.values(elements), [elements])
@@ -329,16 +331,16 @@ function ElementCard({ e, labels, acc, n }) {
 function UnassessedCard({ pairKey, u, meta }) {
   const TXT = { 0: 'no', 1: 'yes', 2: 'yes or no', 3: 'empty' }
   return (
-    <div className="card glow p-4 fade-up">
+    <div className="card glow p-4 fade-up" data-testid="unassessed-card" data-pair={pairKey}>
       <div className="flex items-center gap-2 flex-wrap mb-2">
         <h3 className="text-lg font-extrabold tracking-tight">{pairKey}</h3>
         <span className="badge" style={{ background: 'var(--panel3)', color: 'var(--dim)' }}>no CALPHAD assessment</span>
         <PredSet set={u.MAGh.set} alpha={meta.alpha} />
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4" data-testid="un-models">
         {[['MAGh', 'MAGPIE + hull'], ['C9h', 'COMPASS-9 + hull']].map(([m, name]) => (
           <div key={m}>
-            <div className="text-[11px] text-[var(--dim)] mb-1.5">{name} · out-of-fold macro-F1 {meta.oof_macro[m]?.toFixed(3)}</div>
+            <div className="text-[11px] text-[var(--dim)] mb-1.5">{name} · out-of-fold macro-F1 <span data-testid={`un-f1-${m}`}>{meta.oof_macro[m]?.toFixed(3)}</span></div>
             {CLASSES.map((c, j) => (
               <div key={c} className="flex items-center gap-2 mb-1.5">
                 <span className="w-28 text-[11px] font-medium" style={{ color: CLASS_COLOR[c] }}>{CLASS_LABEL[c]}</span>
@@ -346,7 +348,7 @@ function UnassessedCard({ pairKey, u, meta }) {
                   <div className="h-full rounded-full" style={{ width: `${(u[m].p[j] * 100).toFixed(0)}%`, background: CLASS_COLOR[c] }} />
                   <div className="absolute top-0 bottom-0 w-px bg-[var(--faint)]" style={{ left: '50%' }} />
                 </div>
-                <span className="w-9 text-right text-xs font-mono">{u[m].p[j].toFixed(2)}</span>
+                <span className="w-9 text-right text-xs font-mono" data-p={`${m}-${c}`}>{u[m].p[j].toFixed(2)}</span>
                 <span className={`w-16 text-right text-[10.5px] mono ${u[m].set[j] === 2 ? 'text-amber-500' : 'text-[var(--dim)]'}`}>{TXT[u[m].set[j]]}</span>
               </div>
             ))}
