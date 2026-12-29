@@ -2,9 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, ClipboardList, Cog, Download, FileText, FlaskConical, GitCompare, Link2, ListChecks, Plus, Printer, Upload as UploadIcon, Wrench, X } from 'lucide-react'
 import { useApp, useUnassessed, shareUrl, briefNow, lastBrief } from '../lib/app'
 import { CLASS_COLOR, CLASS_LABEL } from '../lib/util'
-import { fmtProp } from '../lib/design'
+import { fmtProp, fmtNum, FAMILIES, COMP, compId, CONSTRAINT_LABEL, OBJECTIVES, indexOf, indexText, rankAll, isMix } from '../lib/design'
 import { KIND, EDGE, PTYPE, SK } from '../lib/windows'
-import { STEPS, MAX_SOL, BASE_OF, ALT, pk, makeData, condCounts, alloFlag, winAt, compOf, formulaOf, edgesOf, verifyItems, candInfo, precedent } from '../lib/thread'
+import { STEPS, MAX_SOL, BASE_OF, ALT, pk, makeData, condCounts, alloFlag, winAt, compOf, formulaOf, edgesOf, verifyItems, candInfo, precedent, homOf } from '../lib/thread'
+import { FreezeBlock } from './Freezing'
 import { useSolubility, useWindows, pct } from './SolubilityPanel'
 import { Ev, EvidenceLegend, PredSet } from './Evidence'
 import { BasisBadge } from './EngChart'
@@ -25,9 +26,9 @@ const PROCESSES = ['cast', 'wrought', 'powder', 'additive']
 export function useThreadData() {
   const app = useApp()
   const sol = useSolubility(), win = useWindows(), un = useUnassessed()
-  const recs = app.useLazy('alloyrecs'), mpea = app.useLazy('mpea'), engmat = app.useLazy('engmat'), machine = app.useLazy('machine'), mcvalid = app.useLazy('mcvalid'), multi = app.useLazy('multi')
-  const ready = !!(sol && win && un && recs && mpea && engmat && machine && mcvalid && multi)
-  return useMemo(() => (ready ? makeData({ pairs: app.pairs, unassessed: un, solubility: sol, windows: win, elements: app.elements, alloyrecs: recs, mpea, engmat, machine, mcvalid, multi }) : null), [ready])   // eslint-disable-line
+  const recs = app.useLazy('alloyrecs'), mpea = app.useLazy('mpea'), engmat = app.useLazy('engmat'), machine = app.useLazy('machine'), mcvalid = app.useLazy('mcvalid'), multi = app.useLazy('multi'), freezing = app.useLazy('freezing')
+  const ready = !!(sol && win && un && recs && mpea && engmat && machine && mcvalid && multi && freezing)
+  return useMemo(() => (ready ? makeData({ pairs: app.pairs, unassessed: un, solubility: sol, windows: win, elements: app.elements, alloyrecs: recs, mpea, engmat, machine, mcvalid, multi, freezing }) : null), [ready])   // eslint-disable-line
 }
 const clean = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length) && !(typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length)))
 // which steps hold a decision
@@ -68,19 +69,103 @@ export function NeedSummary({ brief: b, D }) {
   )
 }
 
+// ---------------------------------------------------------------- the need, evaluated again from the brief (steps 1 and 2)
+// A Machine elements need is evaluated by that page's own function (needOf: defaults merged with the inputs of the
+// brief); a Component designer need by the ranking of src/lib/design.js with the index and the limits of the brief.
+function useNeed(b, D) {
+  const { useLazy } = useApp()
+  const engmat = useLazy('engmat')
+  const [fn, setFn] = useState(null)
+  useEffect(() => { let live = true; if (b.el) import('./MachineElements').then(m => { if (live) setFn(() => m.needOf) }); return () => { live = false } }, [b.el])
+  return useMemo(() => {
+    if (!D || !engmat) return null
+    if (b.el) return fn ? { kind: 'machine', ...(fn(b, engmat, D.machine) || {}) } : null
+    const comp = b.cd ? compId(b.cd[0]) : null
+    if (!comp || !COMP[comp].cons[b.cd[1]]) return null
+    const obj = b.cd[2] === 'co2' ? 'co2' : 'mass', idx = indexOf(comp, b.cd[1], obj), lim = b.lim && typeof b.lim === 'object' ? b.lim : {}
+    const mats = engmat.materials.filter(m => !(obj === 'co2' && isMix(m.props.co2)))
+    const { ranked, na, failed } = rankAll(mats, idx.e, lim)
+    const byFam = FAMILIES.map(f => { const rs = ranked.filter(r => r.m.family === f.id); return { f, n: mats.filter(m => m.family === f.id).length, ranked: rs.length, best: rs.length ? Math.min(...rs.map(r => r.rank)) : null } }).filter(x => x.n)
+    return { kind: 'designer', comp, cons: b.cd[1], obj, idx, lim, ranked, nNA: na.length, nFail: failed.length, n: mats.length, byFam, sel: ranked.find(r => r.m.id === b.m) || null }
+  }, [D, engmat, fn, JSON.stringify([b.el, b.mode, b.in, b.m, b.cd, b.lim])])   // eslint-disable-line
+}
+const LIM_TXT = { sy: ['σ', 'MPa'], E: ['E', 'GPa'], kic: ['K_Ic', 'MPa·m^0.5'], rho: ['ρ', 'g/cm³'], co2: ['CO₂', 'kg/kg'] }
+
+// step 1: what the brief's need is, as the page that wrote it computes it, with links to change it
+function NeedDetail({ N, b, toMachine, toDesigner }) {
+  if (!N) return null
+  if (N.kind === 'machine' && N.inputs) {
+    const groups = [...new Set(N.inputs.map(i => i.group))], r = N.sel
+    return (
+      <div className="rounded-lg border border-[var(--border)] px-3 py-2 flex flex-col gap-1.5 text-[12px] leading-relaxed" data-testid="need-detail" data-kind="machine">
+        <div className="flex flex-wrap items-center gap-2"><b>{N.label}: {N.modeLabel}</b><span className="text-[var(--dim)]">as sized in Machine elements</span><button className="link ml-auto" onClick={toMachine} data-testid="need-edit">edit the loads and geometry <ArrowRight size={10} className="inline" /></button></div>
+        {groups.map(g => <div key={g}><span className="text-[var(--dim)]">{g}: </span>{N.inputs.filter(i => i.group === g).map((i, q) => <span key={i.k}>{q ? ' · ' : ''}{i.label} <span className={`mono ${i.changed ? 'font-semibold' : ''}`}>{typeof i.v === 'number' ? fmtNum(i.v) : String(i.v)}</span>{i.unit ? ` ${i.unit}` : ''}</span>)}</div>)}
+        <div className="text-[11px] text-[var(--dim)]">Values in bold differ from the defaults of the page.</div>
+        {r && <div data-testid="need-result">With <b>{r.m.name}</b>: {r.nS != null && <>static factor of safety <span className="mono">{fmtNum(r.nS)}</span></>}{N.fatigueMode && r.nF != null && <>, fatigue <span className="mono">{fmtNum(r.nF)}</span></>}{r.nS != null ? ', ' : ''}required <span className="mono">{fmtNum(N.FS)}</span>: <b>{r.status === 'pass' ? 'pass' : r.status === 'fail' ? 'fail' : r.status === 'static' ? 'static check only' : r.status === 'partial' ? 'elastic check only' : 'not assessable'}</b>{r.why ? ` (${r.why})` : ''}. <button className="link" onClick={toMachine}>change the material</button></div>}
+        {N.rows?.length > 0 && <div><span className="mono">{N.nPass}</span> of <span className="mono">{N.rows.length}</span> material records pass this check <Ev k="estimate" note="Closed-form sizing with the handbook or published property values of each record; the formulas and their sources are on the Machine elements page." /></div>}
+      </div>)
+  }
+  if (N.kind === 'designer') {
+    const C = COMP[N.comp], lims = Object.entries(N.lim).filter(([k, l]) => LIM_TXT[k] && (l?.min != null || l?.max != null))
+    return (
+      <div className="rounded-lg border border-[var(--border)] px-3 py-2 flex flex-col gap-1.5 text-[12px] leading-relaxed" data-testid="need-detail" data-kind="designer">
+        <div className="flex flex-wrap items-center gap-2"><b>{C.label}: {CONSTRAINT_LABEL[N.cons]}{C.cons[N.cons].name ? `, ${C.cons[N.cons].name}` : ''}</b><span className="text-[var(--dim)]">as ranked in the Component designer</span><button className="link ml-auto" onClick={toDesigner} data-testid="need-edit">edit the component, constraint and limits <ArrowRight size={10} className="inline" /></button></div>
+        <div>{C.what}. Objective: {OBJECTIVES.find(o => o.id === N.obj)?.label.toLowerCase()}. Index to maximise: <span className="mono">M = {indexText(N.idx.e)}</span> (Ashby, Table {N.idx.table}).</div>
+        <div>Hard limits: {lims.length ? lims.map(([k, l], q) => <span key={k}>{q ? ' · ' : ''}<span className="mono">{LIM_TXT[k][0]} {l.min != null ? `≥ ${l.min}` : `≤ ${l.max}`} {LIM_TXT[k][1]}</span></span>) : <span className="text-[var(--dim)]">none carried in this brief</span>}.</div>
+        {N.sel ? <div data-testid="need-result">Selected: <b>{N.sel.m.name}</b>, rank <span className="mono">{N.sel.rank}</span>{N.sel.tie ? ' (shared: its range overlaps the leader of its group)' : ''} of <span className="mono">{N.ranked.length}</span> ranked records. <button className="link" onClick={toDesigner}>change the material</button></div> : b.mn ? <div>Selected: <b>{b.mn}</b> (not among the ranked records with these limits).</div> : null}
+        <div><span className="mono">{N.ranked.length}</span> of <span className="mono">{N.n}</span> records are ranked, <span className="mono">{N.nFail}</span> fail a limit, <span className="mono">{N.nNA}</span> lack a property the index or a limit needs <Ev k="estimate" note="A performance index computed from the handbook or published property values of each record." /></div>
+      </div>)
+  }
+  return null
+}
+
+// step 2: the base metals of the alloy families, in the order of what the need of step 1 says about each family
+function BaseCandidates({ N, b, setBase, toMachine, toDesigner }) {
+  if (!N || !N.byFam) return null
+  const rows = N.byFam.filter(x => BASE_OF[x.f.id])
+  const others = N.byFam.filter(x => !BASE_OF[x.f.id] && (N.kind === 'machine' ? x.pass > 0 : x.ranked > 0))
+  const mach = N.kind === 'machine'
+  rows.sort((x, y) => (mach ? y.pass - x.pass || y.stat - x.stat : (x.best ?? 1e9) - (y.best ?? 1e9)) || FAMILIES.indexOf(x.f) - FAMILIES.indexOf(y.f))
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="base-cands" data-kind={N.kind}>
+      <div className="text-[12px] font-semibold">Base candidates for this need</div>
+      <div className="overflow-x-auto" role="region" aria-label="Base candidates" tabIndex={0}>
+        <table className="w-full text-[12px]" style={{ minWidth: 420 }}>
+          <thead className="text-[var(--dim)]"><tr className="align-bottom"><th className="text-left font-normal py-1">base</th><th className="text-left font-normal">family</th>
+            {mach ? <><th className="text-right font-normal">records that pass</th>{N.fatigueMode && <th className="text-right font-normal pl-2">static only</th>}</> : <><th className="text-right font-normal">best rank</th><th className="text-right font-normal pl-2">ranked</th></>}
+            <th className="text-right font-normal pl-2">records</th><th /></tr></thead>
+          <tbody>{rows.map(x => { const base = BASE_OF[x.f.id]; return (
+            <tr key={x.f.id} className="border-t border-[var(--border)]" data-base={base} data-pass={mach ? x.pass : x.ranked} data-best={mach ? undefined : x.best ?? ''}>
+              <td className="py-1 mono font-semibold">{base}</td><td className="py-1">{x.f.label}</td>
+              {mach ? <><td className="py-1 mono text-right">{x.pass}</td>{N.fatigueMode && <td className="py-1 mono text-right pl-2">{x.stat}</td>}</> : <><td className="py-1 mono text-right">{x.best ?? '–'}</td><td className="py-1 mono text-right pl-2">{x.ranked}</td></>}
+              <td className="py-1 mono text-right pl-2">{x.n}</td>
+              <td className="py-1 pl-2 text-right">{b.base === base ? <span className="text-[var(--dim)]">chosen</span> : <button className="link" onClick={() => setBase(base)}>use {base}</button>}</td>
+            </tr>) })}</tbody>
+        </table>
+      </div>
+      <div className="text-[11.5px] text-[var(--dim)] leading-relaxed">{mach
+        ? <>Ordered by the number of records of each family that pass the check of step 1 (the same counts as section 7 of <button className="link" onClick={toMachine}>Machine elements</button>). A count of existing alloys with open data, not a ranking of merit: the families do not hold the same number of records.</>
+        : <>Ordered by the best rank a record of each family reaches on the index of step 1 (the ranking of the <button className="link" onClick={toDesigner}>Component designer</button>, with the limits carried in the brief). The rank is that of an existing alloy, not of a new composition.</>}
+        {others.length > 0 && <> Families without a base metal in the binary data that also {mach ? 'pass' : 'are ranked'}: {others.map(x => `${x.f.label} (${mach ? x.pass : x.ranked})`).join(', ')}.</>}</div>
+    </div>
+  )
+}
+
 export function BaseSummary({ brief: b, D }) {
   const { elements } = useApp()
   const e = elements[b.base]
   if (!b.base || !e) return <div className="text-[12px] text-[var(--dim)]">No base metal chosen.</div>
   const cc = D ? condCounts(D.win, b.base) : null
   const nUn = D ? Object.keys(D.un.pairs).filter(k => k.split('-').includes(b.base)).length : null
-  const hom = b.ts != null && isFinite(+b.ts) && e.MAGPIE_MeltingT ? (+b.ts + K0) / e.MAGPIE_MeltingT : null
+  const H = D ? homOf(D, b) : null
   return (
     <div className="flex flex-col gap-1" data-testid="base-summary">
       <Row k="Base metal"><b>{b.base}</b> ({e.name}){e.MAGPIE_MeltingT ? ` · melts at ${e.MAGPIE_MeltingT.toFixed(0)} K` : ''}{e.density != null ? ` · ${e.density.toFixed(2)} g/cm³` : ''}</Row>
       <Row k="Approx. price"><ElPrice s={b.base} label={false} /> <CostNote inline /></Row>
       {cc && <Row k="Binary data"><span className="mono">{cc.n}</span> partners with a CALPHAD assessment <Ev k="assessed" />, <span className="mono">{nUn}</span> with a model prediction only <Ev k="predicted" /></Row>}
-      {hom != null && <Row k="Service temperature">{b.ts} °C is <span className="mono">{hom.toFixed(2)}</span> of the melting point of pure {b.base} <Ev k="estimate" note="Service temperature in kelvin divided by the melting point of the pure base metal (elements.json). An alloy melts below its base; creep and softening are not assessed here." /> <span className="text-[var(--dim)]">(recorded, not assessed)</span></Row>}
+      {H && H.ref === 'solidus' && <Row k="Service temperature"><span data-testid="hom" data-ref="solidus">{b.ts} °C is <span className="mono">{H.hom.toFixed(2)}</span> of the solidus read for the alloy (<span className="mono">{H.T.toFixed(0)} K</span>: {H.so.by} at {pct(H.so.c)} at.% in its binary with {b.base}{H.so.read.length > 1 ? ', the lowest of the solutes read' : ''}) <Ev k={(b.sol || []).filter(x => x !== b.base).length > 1 ? 'sketch' : 'assessed'} note="Service temperature in kelvin divided by the lowest binary solidus among the window compositions of step 4 (freezing.json). Each solute is read alone in its binary with the base." />
+        {H.flag ? <b className="text-amber-500"> above {H.line}: creep flag</b> : <span className="text-[var(--dim)]"> not above {H.line}</span>} <span className="text-[var(--dim)]">({H.line} is a screening convention of this site, not a material property; creep is not computed)</span></span></Row>}
+      {H && H.ref === 'base' && <Row k="Service temperature"><span data-testid="hom" data-ref="base">{b.ts} °C is <span className="mono">{H.hom.toFixed(2)}</span> of the melting point of pure {b.base} <Ev k="na" note="Service temperature in kelvin divided by the melting point of the pure base metal (elements.json). An alloy melts below its base: set a window composition in step 4 and the ratio is taken against the solidus read there." /> <span className="text-[var(--dim)]">(recorded, not assessed: {H.so.unread.length ? `no solidus was read for ${H.so.unread.join(', ')} at the window composition` : 'no solidus of the alloy is read until a window composition is set in step 4'})</span></span></Row>}
     </div>
   )
 }
@@ -113,7 +198,7 @@ export function ElementsTable({ brief: b, D }) {
 }
 
 // the window of one base-solute binary at the brief's composition and temperature, as text (the report prints this)
-export function WindowSummary({ base, s, w }) {
+export function WindowSummary({ base, s, w, fz }) {
   const st = w.st, X = s
   const state = st.state === 'two phase' ? <>two phases in equilibrium: {st.phase} with {pct(st.s)} at.% {X} and {st.partner}{PTYPE[st.ptype] ? ` (${PTYPE[st.ptype]})` : ''} at {pct(st.xp)} at.% {X}; supersaturation over the {KIND[st.kind].label} <span className="mono">{pct(w.c0 - st.s)} at.%</span>, equilibrium fraction of {st.partner} <span className="mono">{(st.f * 100).toFixed(1)} %</span> (lever rule)</>
     : st.state === 'single phase' ? (st.kind === 'c' ? <>single phase: {st.phase} is a continuous solid solution at this temperature</> : <>single phase {st.phase}: below the limit of {pct(st.s)} at.% ({KIND[st.kind].label}{st.partner && st.kind !== 'l' ? ` against ${st.partner}` : ''})</>)
@@ -123,6 +208,7 @@ export function WindowSummary({ base, s, w }) {
   return (
     <div className="text-[12px] leading-relaxed" data-testid="window-summary" data-solute={s}>
       <div><b>{s} in {base}</b> <Ev k="assessed" /> at <span className="mono">{pct(w.c0)} at.% {s}</span>, <span className="mono">{tK(w.Ta)}</span>{!w.set && <span className="text-[var(--dim)]"> (the card's starting point: not chosen in this thread)</span>}: {state}.</div>
+      {fz && <FreezeBlock fz={fz} pair={pk(base, s)} base={base} solute={s} c0={w.c0} compact />}
       <div>Single-phase {w.run ? w.run[2] : base} at that composition: {!w.run ? `no solid ${base}-rich phase at this temperature` : !w.iv.length ? 'never, within the range of that phase' : w.iv.map((a, i) => <span key={i}>{i ? '; ' : ''}<span className="mono">{a[0].toFixed(0)}–{a[1].toFixed(0)} K</span> ({(a[1] - a[0]).toFixed(0)} K wide, from the {EDGE[a[2]] || a[2]} to the {EDGE[a[3]] || a[3]}{SK.includes(a[2]) && a[2] !== 'l' && a[3] === 'l' ? ': a solution-treatment window' : ''})</span>)}.</div>
     </div>
   )
@@ -204,6 +290,7 @@ export default function Thread() {
   const openLink = l => navigate(l[0], l[1])
   const toMachine = () => navigate('machine', b.el ? { el: b.el, mode: b.mode, m: b.m, base: b.base } : undefined, false, clean({ v: 1, ...b }))
   const toDesigner = () => navigate('designer', b.cd ? { c: b.cd[0], k: b.cd[1], o: b.cd[2], m: b.m } : undefined, false, clean({ v: 1, ...b }))
+  const N = useNeed(b, D)
 
   return (
     <div className="flex flex-col gap-3" data-testid="thread" data-step={step}>
@@ -224,6 +311,7 @@ export default function Thread() {
         <div className="card p-3 sm:p-4 flex flex-col gap-3">
           <Head n="1 · Need" title="What must the part do?" />
           <NeedSummary brief={b} D={D} />
+          <NeedDetail N={N} b={b} toMachine={toMachine} toDesigner={toDesigner} />
           <div className="flex flex-wrap gap-1.5">
             <button className="pill hover:border-[var(--border-strong)]" onClick={toMachine} data-testid="need-machine"><Cog size={12} /> {b.el ? 'Change the part in Machine elements' : 'Size a part: Machine elements'} <ArrowRight size={11} /></button>
             <button className="pill hover:border-[var(--border-strong)]" onClick={toDesigner} data-testid="need-designer"><Wrench size={12} /> {b.cd ? 'Change the component in the Component designer' : 'Rank materials for a component: Component designer'} <ArrowRight size={11} /></button>
@@ -246,6 +334,7 @@ export default function Thread() {
             <div className="seg text-[12px]" role="group" aria-label="Base metals of the handbook alloy families">{Object.values(BASE_OF).map(x => <button key={x} className={b.base === x ? 'on' : ''} aria-pressed={b.base === x} onClick={() => setBase(x)}>{x}</button>)}</div>
           </div>
           {b.base ? <BaseSummary brief={b} D={D} /> : <div className="text-[12px] text-[var(--dim)]">The six buttons are the base metals of the alloy families in the materials layer (steels, aluminium, titanium, nickel, magnesium, copper alloys); the list holds every element with binary data.</div>}
+          <BaseCandidates N={N} b={b} setBase={setBase} toMachine={toMachine} toDesigner={toDesigner} />
           {b.part && <div className="text-[12px] leading-relaxed">{b.mn ? <>The part was sized with <b>{b.mn}</b>.</> : b.m && D?.materials[b.m] ? <>The part was sized with <b>{D.materials[b.m].name}</b>{b.base && BASE_OF[D.materials[b.m].family] !== b.base ? <span className="text-amber-500">, which is not a {b.base}-base record: see the verify list</span> : ''}.</> : null} <button className="link" onClick={toMachine}>Families that pass for this part, and their base metals (Machine elements, section 7) <ArrowRight size={10} className="inline" /></button></div>}
           <div className="text-[11.5px] text-[var(--dim)] leading-relaxed">The base is the solvent of every window that follows. Property values of a family are handbook minimum or typical values of existing alloys; they say what the family reaches, not what a new composition will.</div>
         </div>)}
@@ -352,7 +441,7 @@ export function Report() {
           {comp && <div className="text-[12px]" data-testid="report-comp">Alloy of this thread (each solute at its window composition, {b.base} as balance): <b className="mono">{Object.entries(comp).map(([e, x]) => `${e} ${(x * 100).toFixed(1)}`).join(' · ')} at.%</b></div>}
           {comp && <CompCost comp={comp} />}</section>
         <section className="flex flex-col gap-2"><h2 className="rep-h">4 · Windows</h2>
-          {!sols.length ? <div className="text-[12px] text-[var(--dim)]">No element chosen.</div> : sols.map(s => { const w = pairIndex[pk(b.base, s)] ? winAt(D, b.base, s, b.win?.[s]) : null; return w ? <WindowSummary key={s} base={b.base} s={s} w={w} /> : <div key={s} className="text-[12px]"><b>{s} in {b.base}</b>: no assessed diagram, so no window.</div> })}
+          {!sols.length ? <div className="text-[12px] text-[var(--dim)]">No element chosen.</div> : sols.map(s => { const w = pairIndex[pk(b.base, s)] ? winAt(D, b.base, s, b.win?.[s]) : null; return w ? <WindowSummary key={s} base={b.base} s={s} w={w} fz={D.fz} /> : <div key={s} className="text-[12px]"><b>{s} in {b.base}</b>: no assessed diagram, so no window.</div> })}
           <div className="text-[11px] text-[var(--dim)]">Equilibrium of each binary assessment only: no kinetics, no metastable phases, no third element. Phase names are the database's.</div></section>
         <section className="flex flex-col gap-2"><h2 className="rep-h">5 · Evidence</h2><EvidenceLegend /><EvidenceTable brief={b} D={D} /></section>
         <section className="flex flex-col gap-2"><h2 className="rep-h">6 · What to verify ({items.length})</h2><VerifyList items={items} /></section>

@@ -1,15 +1,15 @@
 {
  "status": "PASS",
  "mismatches": 0,
- "briefs": 432,
- "constructed_briefs": 32,
- "items_compared": 3374,
- "trigger_kinds": 32,
+ "briefs": 436,
+ "constructed_briefs": 36,
+ "items_compared": 3650,
+ "trigger_kinds": 33,
  "sides": 1940,
  "allotrope_sides": 12,
  "window_settings": 678,
  "compositions": 85,
- "mutations": 32,
- "mutations_caught": 32,
+ "mutations": 44,
+ "mutations_caught": 44,
  "date": "2026-12-29"
 }

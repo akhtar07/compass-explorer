@@ -75,6 +75,8 @@ export const COMPONENTS = [
 ]
 export const INDEX_SOURCE = 'M. F. Ashby, Material and Process Selection Charts (Granta Design, 2010), Appendix: material indices'
 export const COMP = Object.fromEntries(COMPONENTS.map(c => [c.id, c]))
+// component of an address (#/designer?c=plate): its id, or a word of its label ("plate" and "panel" are the same component)
+export const compId = q => (!q ? null : COMP[q] ? q : COMPONENTS.find(c => c.label.toLowerCase().split(/[^a-z]+/).includes(String(q).toLowerCase()))?.id ?? null)
 export const CONSTRAINT_LABEL = { stiffness: 'Stiffness', strength: 'Strength', fracture: 'Fracture', fracture2: 'Fracture', strengthV: 'Strength' }
 export const OBJECTIVES = [
   { id: 'mass', label: 'Minimum mass' },
