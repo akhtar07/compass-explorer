@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Scatter } from 'react-chartjs-2'
 import { Chart as ChartJS, LinearScale, PointElement, Tooltip } from 'chart.js'
 import { FlaskConical, Download, X, Plus } from 'lucide-react'
@@ -11,6 +11,7 @@ import { KIND, headline, headlineValue, phaseLines } from '../lib/windows'
 import { useExpt, hbSol, hbRef } from './ExptPanel'
 import { CompositionScreen, SubsystemData, MeasuredAlloys, ConventionalAlloys, MetallicGlasses, MPCompounds, parseFormula } from './Multicomponent'
 ChartJS.register(LinearScale, PointElement, Tooltip)
+const Explore = lazy(() => import('./Explore'))   // composition explorer (F7): its own chunk
 
 // Alloy design: (1) solvent-centred solubility map + Darken-Gurry plot, (2) multi-element compatibility matrix.
 // Assessed systems use CALPHAD-derived values (labels v2.1, solubility.json); unassessed pairs show the paper's
@@ -31,8 +32,8 @@ const solT = v => (Math.log10(Math.max(v, 1e-4)) - LOGMIN) / (LOGMAX - LOGMIN)
 const solColor = v => (v == null ? null : viridis(solT(v)))
 
 export default function AlloyDesign() {
-  const { f: f0, v: v0 } = useApp().route.params
-  const start = () => (f0 ? 'matrix' : ['finder', 'unassessed', 'matrix', 'map'].includes(v0) ? v0 : 'map')
+  const { f: f0, v: v0, e: e0 } = useApp().route.params
+  const start = () => (f0 ? 'matrix' : ['finder', 'unassessed', 'matrix', 'map', 'explore'].includes(v0) ? v0 : 'map')
   const [mode, setMode] = useState(start)
   useEffect(() => { setMode(start()) }, [f0, v0])   // eslint-disable-line
   return (
@@ -43,15 +44,16 @@ export default function AlloyDesign() {
           <button className={mode === 'map' ? 'on' : ''} onClick={() => setMode('map')}>Solubility map</button>
           <button className={mode === 'finder' ? 'on' : ''} onClick={() => setMode('finder')}>Solute finder</button>
           <button className={mode === 'matrix' ? 'on' : ''} onClick={() => setMode('matrix')}>Multicomponent designer</button>
+          <button className={mode === 'explore' ? 'on' : ''} data-testid="mode-explore" onClick={() => setMode('explore')}>Explore compositions</button>
           <button className={mode === 'unassessed' ? 'on' : ''} onClick={() => setMode('unassessed')}>Unassessed systems</button>
         </div>
         <div className="text-[11.5px] text-[var(--dim)] max-w-2xl leading-relaxed">
-          {mode === 'finder' ? 'Pick a base metal: every element as a row, with the single-phase limit, what bounds it, the solvus drop, the equilibrium second phase and the solution-treatment window read from the assessed diagram. You choose the order; nothing is scored.' : mode === 'unassessed' ? 'Binaries of the same elements with no CALPHAD assessment: model probabilities and conformal sets, to rank where an assessment or experiment would be most informative.' : mode === 'map' ? 'Pick a base metal: every partner coloured by how much of it the base metal dissolves (CALPHAD), with the Darken–Gurry map beside it.'
+          {mode === 'explore' ? 'Pick 3 to 6 elements, bounds and a step: every composition on the grid is screened with the empirical rules, rule-of-mixtures estimates, the binary edges and the distance to the nearest measured alloy. It lists compositions that pass screens; it does not find optimal alloys.' : mode === 'finder' ? 'Pick a base metal: every element as a row, with the single-phase limit, what bounds it, the solvus drop, the equilibrium second phase and the solution-treatment window read from the assessed diagram. You choose the order; nothing is scored.' : mode === 'unassessed' ? 'Binaries of the same elements with no CALPHAD assessment: model probabilities and conformal sets, to rank where an assessment or experiment would be most informative.' : mode === 'map' ? 'Pick a base metal: every partner coloured by how much of it the base metal dissolves (CALPHAD), with the Darken–Gurry map beside it.'
             : 'Type or build a 2 to 10 element alloy (e.g. Al0.5CoCrCuFeNi): empirical solid-solution parameters, every binary edge with its phase behaviour, solubilities and compounds, and the measured data inside the element set.'}
         </div>
       </div>
       <EvidenceLegend className="px-1" />
-      {mode === 'map' ? <SolventMap /> : mode === 'finder' ? <SoluteFinder /> : mode === 'matrix' ? <Matrix key={f0 || ''} f0={f0} /> : <Unassessed />}
+      {mode === 'map' ? <SolventMap /> : mode === 'finder' ? <SoluteFinder /> : mode === 'matrix' ? <Matrix key={f0 || ''} f0={f0} /> : mode === 'explore' ? <Suspense fallback={<div className="card p-4"><div className="skeleton h-40" /></div>}><Explore els0={e0 ? e0.split(',') : null} /></Suspense> : <Unassessed />}
     </div>
   )
 }
@@ -187,7 +189,7 @@ function SolventMap() {
 
 // ---------------------------------------------------------------- multi-element matrix
 function Matrix({ f0 }) {
-  const { elements, pairIndex, openPair, dft } = useApp()
+  const { elements, pairIndex, openPair, dft, navigate } = useApp()
   const sol = useSolubility(), win = useWindows()
   const un = useUnassessed()
   const [amt, setAmt] = useState(() => { const c = f0 && parseFormula(f0); return c && Object.keys(c).length <= 10 ? c : { Co: 1, Cr: 1, Fe: 1, Mn: 1, Ni: 1 } })
@@ -251,6 +253,7 @@ function Matrix({ f0 }) {
               </select><Plus size={12} className="text-[var(--dim)]" />
             </span>)}
           <span className="text-[11px] text-[var(--dim)]">up to 10 elements</span>
+          {E.length >= 3 && E.length <= 6 && <button className="pill hover:border-[var(--border-strong)]" data-testid="to-explore" title="Enumerate every composition of these elements on a grid and screen it" onClick={() => navigate('design', { v: 'explore', e: E.join(',') })}>Explore compositions of these elements</button>}
           <button className="pill ml-auto" onClick={exportCSV}><Download size={12} /> CSV</button>
         </div>
         <div className="flex flex-wrap gap-3 text-[12px]">
