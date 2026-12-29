@@ -89,7 +89,7 @@ tool is available: an image scan cannot be read by a builder and re-read by a ve
   Rupees: one rate, the mean of the 250 daily H.10 observations of 2025 (87.15 INR per USD; latest observation in the
   file 92.84 on 2026-12-24). Material estimate = sum of mass fraction x element price for the 379 records of `engmat.json` that
   carry a composition (pure elements, the Ti-alloy literature records, MIL-HDBK-5J titanium grades with nominal composition from the
-  alloy name): 368 have an estimate, the rest contain only unpriced elements. It is always labelled "raw-material estimate: element prices only, excludes melting, alloying, processing, scrap and margin".
+  alloy name): 368 have an estimate, the rest contain only unpriced elements. It is labelled "raw-material estimate: element prices only, excludes melting, alloying, processing, scrap and margin" (two exceptions, both below: the product tier has its own label, `meta.label_product`, and a steel whose iron balance is priced as carbon steel has `meta.label_steel`).
   These are tier `comp`. A composition with an unpriced element shows a lower bound and is not ranked.
   Steels, aluminium and other handbook alloys (added 2026-12-29, owner request "add cost for steels and aluminium alloys too"): the
   MIL-HDBK-5J metal records without a composition get an estimate in this order of preference, each labelled with its tier

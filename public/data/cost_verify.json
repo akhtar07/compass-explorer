@@ -1,7 +1,7 @@
 {
  "status": "PASS",
  "mismatches": 0,
- "checks": 5302,
+ "checks": 5395,
  "elements": 60,
  "alt_series": 10,
  "materials": 510,
@@ -11,7 +11,7 @@
  "tier_product": 13,
  "steel_products": 2,
  "no_estimate_with_reason": 34,
- "js_calls": 385,
+ "js_calls": 477,
  "fx_observations": 250,
  "date": "2026-12-29"
 }

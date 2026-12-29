@@ -12,6 +12,7 @@ const cost = J('cost'), elements = J('elements'), engmat = J('engmat')
 const F = {
   mixCost: (comp, basis) => { const r = mod.mixCost(cost, comp, elements, basis); return r && !r.none ? { usd: r.usd, inr: r.inr, raw: r.raw, covered: r.covered, unpriced: r.unpriced, lower: r.lower, est: r.est } : r },
   matCost: id => mod.matCost(cost, id),
+  labelOf: id => mod.labelOf(cost, mod.matCost(cost, id)),
   tierText: id => mod.tierText(cost, mod.matCost(cost, id)),
   noneWhy: id => mod.noneWhy(cost, id),
   withoutBase: () => { const d = mod.withCost(engmat, cost), w = mod.withoutBase(d); return { n: w.meta.axes.cost.n, baseOut: w.meta.axes.cost.baseOut, same: mod.withoutBase(d) === w, ids: w.materials.filter(m => m.props.cost).map(m => m.id), left: d.materials.filter(m => m.props.cost?.tier === 'base').length } },

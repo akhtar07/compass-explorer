@@ -414,10 +414,12 @@ def run_all(J, js=True):
     chk(meta['label'] == LABEL, 'label text')
     lp = meta.get('label_product', '')
     chk(lp.startswith('product-price estimate') and 'Customs value' in lp and 'includes steelmaking and rolling' in lp and 'excludes U.S. import duties' in lp and '—' not in lp, 'label_product text')
+    ls = meta.get('label_steel', '')
+    chk(ls.startswith('raw-material estimate') and 'iron balance at a carbon steel product price' in ls and 'includes steelmaking and rolling' in ls and '—' not in ls, 'label_steel text')
     for k, f in (('usgs', 'raw/cost/usgs_mcs2026/MCS2026_Commodities_Data.csv'), ('fred', 'raw/cost/fred/DEXINUS_2025-01-01_2026-12-24.csv'), ('census', C_ZIP)):
         chk(meta['sources'].get(k, {}).get('file') == f and meta['sources'][k]['sha256'] == SHA[f], f'source pin {k}')
     chk(meta['sources'].get('census', {}).get('pdf_file') == C_PDF and meta['sources']['census'].get('pdf_sha256') == SHA[C_PDF] and 'FT-900A' in meta['sources']['census'].get('cite', '')
-        and 'December 2025' in meta['sources']['census']['cite'], 'census source')
+        and 'December 2025' in meta['sources']['census']['cite'] and meta['sources']['census'].get('report') == f'FT-900A final report for December {V_YEAR}', 'census source')
     chk(meta['sources']['usgs']['doi'] == '10.5066/P1WKQ63T', 'usgs doi')
     # ---- B. element prices
     price = {}
@@ -657,7 +659,7 @@ def run_all(J, js=True):
             ids += [i for i in sorted(want) if want[i]['tier'] == 'product' and i not in ids]
             nids = sorted(none_want)[::5] + ['wood:1', 'el:Ca']
             calls = ([dict(fn='elPrice', args=[s]) for s in syms + un_s] + [dict(fn='mixCost', args=[c, b]) for c, b in comps] + [dict(fn='matCost', args=[i]) for i in ids + ['mil:2.6.1.0(c)']]
-                     + [dict(fn='partCost', args=[i, 3.7]) for i in ids] + [dict(fn='tierText', args=[i]) for i in ids] + [dict(fn='noneWhy', args=[i]) for i in nids] + [dict(fn='withoutBase', args=[]), dict(fn='withCost', args=[]), dict(fn='indexOf', args=['beam', 'stiffness', 'cost']), dict(fn='indexOf', args=['vessel', 'fracture', 'cost']),
+                     + [dict(fn='partCost', args=[i, 3.7]) for i in ids] + [dict(fn='labelOf', args=[i]) for i in ids] + [dict(fn='tierText', args=[i]) for i in ids] + [dict(fn='noneWhy', args=[i]) for i in nids] + [dict(fn='withoutBase', args=[]), dict(fn='withCost', args=[]), dict(fn='indexOf', args=['beam', 'stiffness', 'cost']), dict(fn='indexOf', args=['vessel', 'fracture', 'cost']),
                         dict(fn='rank', args=['tie', 'strength', 'cost']), dict(fn='size', args=['tie', 'strength', 'el:Ti', dict(F=1e4, L=1.0)]), dict(fn='fmt', args=[1234.5, 123456.0])])
             res = harness(calls, tmp); it = iter(res)
             def nxt():
@@ -683,6 +685,9 @@ def run_all(J, js=True):
             for i in ids:
                 r = nxt()
                 chk(r and near2(r['usd'], 3.7 * want[i]['raw']) and near2(r['inr'], 3.7 * want[i]['raw'] * rate) and r['lower'] == want[i]['lower'], f'js partCost {i}: {r}')
+            for i in ids:                                            # the label that goes with the Estimate badge: product price, steel with a product-priced iron balance, or element prices
+                r = nxt(); w = want[i]
+                chk(r == (meta['label_product'] if w['tier'] == 'product' else meta['label_steel'] if w.get('bp') else meta['label']), f'js labelOf {i}: {r}')
             for i in ids:                                            # the tier in words: label of the tier, the base metal, what is left out
                 r = nxt(); w = want[i]; t = (r or '').lower()
                 okt = bool(r) and t.startswith(meta['tiers'][w['tier']].lower()) and '—' not in r
@@ -819,6 +824,8 @@ if __name__ == '__main__':
             ('census sha256 pin changed', lambda M: M['meta']['sources']['census'].__setitem__('sha256', '0' * 64)),
             ('census pdf pin changed', lambda M: M['meta']['sources']['census'].__setitem__('pdf_sha256', '0' * 64)),
             ('note without the steel source', lambda M: M['meta'].__setitem__('note', M['meta']['note'].replace('Census FT-900A', 'USGS'))),
+            ('steel label says element prices only', lambda M: M['meta'].__setitem__('label_steel', M['meta']['label'])),
+            ('census report named for another month', lambda M: M['meta']['sources']['census'].__setitem__('report', 'FT-900A final report for November 2025')),
             ('product label claims a mill price', lambda M: M['meta'].__setitem__('label_product', 'mill price of the steel')),
             ('a third product added (stainless)', lambda M: M['meta']['products'].__setitem__('stainless_steel', copy.deepcopy(M['meta']['products']['alloy_steel']))),
             # which record gets a product price

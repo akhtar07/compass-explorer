@@ -69,7 +69,7 @@ export function matCost(cost, id) {
     product: d.product || null, baseProduct: d.base_product || null } : null
 }
 // what the number of one material estimate is, in one phrase (the label that goes with the Estimate badge)
-export const labelOf = (cost, c) => (c?.tier === 'product' ? cost.meta.label_product : cost.meta.label)
+export const labelOf = (cost, c) => (c?.tier === 'product' ? cost.meta.label_product : c?.baseProduct ? cost.meta.label_steel : cost.meta.label)
 // where a steel product price comes from: "U.S. Census Bureau FT-900A, Exhibit 1c, annual 2025 (cells J13, K13 less semifinished rows 15, 16)"
 export function productLoc(cost, key) {
   const P = cost?.meta?.products?.[key]
@@ -129,7 +129,7 @@ export function withCost(engmat, cost) {
     const els = Object.keys(comp).filter(s => cost.elements[s]).sort((a, b) => comp[b] - comp[a])
     const c = matCost(cost, m.id)
     const form = s => (s === d.base && d.base_product ? `as ${cost.meta.products[d.base_product].trade_class}: ${productLoc(cost, d.base_product)}` : cost.elements[s].form)
-    const rows = d.tier === 'product' ? `FT-900A final report for December ${cost.meta.products[d.product].year}, Exhibit ${cost.meta.products[d.product].exhibit}` : `price row${els.length > 1 ? 's' : ''} of ${els.map(s => `${s} (${form(s)})`).join(', ')}`
+    const rows = d.tier === 'product' ? `${cost.meta.sources.census.report}, Exhibit ${cost.meta.products[d.product].exhibit}` : `price row${els.length > 1 ? 's' : ''} of ${els.map(s => `${s} (${form(s)})`).join(', ')}`
     const lab = labelOf(cost, c)
     return { ...m, props: { ...m.props, cost: { v: d.usd_kg, basis: 'estimate', src: d.tier === 'product' ? 'census' : 'usgs', tier: d.tier, loc: rows,
       how: `${d.tier === 'comp' ? lab : `${tierText(cost, c).replace(/\.$/, '')}. ${lab[0].toUpperCase()}${lab.slice(1)}`}; about ${fmtINR(d.inr_kg)} per kg at ${fx} INR per USD`, note: cost.meta.note.replace(/\.$/, ''), fmt: both(d.usd_kg, d.inr_kg) } } }

@@ -565,12 +565,13 @@ TIER_NOTE = dict(
     base='Price of the base metal alone. Too low where the additions are dearer than the base metal (a lower bound for high-value additions), slightly too high where they are cheaper.',
 )
 LABEL = 'raw-material estimate: element prices only, excludes melting, alloying, processing, scrap and margin'
+LABEL_STEEL = 'raw-material estimate: element prices of the additions, iron balance at a carbon steel product price (which includes steelmaking and rolling); excludes alloying, further processing and margin'
 LABEL_PRODUCT = 'product-price estimate: average Customs value of imported steel mill products; includes steelmaking and rolling, excludes U.S. import duties, freight, distribution and margin'
 NOTE = (f'Prices: USGS MCS 2026 ({FX_YEAR} averages, mostly USGS estimates); steel: unit values of U.S. imports {STEEL_YEAR} (Census FT-900A); INR at {rate:.2f} per USD (Fed H.10, {FX_YEAR} mean). '
         'Taken when this explorer was built; current prices vary.')
 out = dict(
     meta=dict(
-        built=datetime.date.today().isoformat(), retrieved=RETRIEVED, label=LABEL, label_product=LABEL_PRODUCT, note=NOTE,
+        built=datetime.date.today().isoformat(), retrieved=RETRIEVED, label=LABEL, label_product=LABEL_PRODUCT, label_steel=LABEL_STEEL, note=NOTE,
         rules=['latest year with a number (2025 unless stated)', 'first listed metal series of the chapter (U.S. market price); other series kept as alt',
                'exact unit factors only', 'compound or concentrate prices divided by the mass fraction of the element (atomic masses of elements.json): Estimate',
                'another product form printed by USGS and used unchanged: Estimate, form named', 'no row, no price: the element is absent',
@@ -601,7 +602,7 @@ out = dict(
             fred=dict(cite='Board of Governors of the Federal Reserve System (US), Indian Rupees to U.S. Dollar Spot Exchange Rate [DEXINUS], H.10 release, retrieved from FRED, Federal Reserve Bank of St. Louis',
                       url='https://fred.stlouisfed.org/series/DEXINUS', download=PIN[FRED_F][1], licence='public domain (Federal Reserve Board); cite the Board as the source',
                       file='raw/cost/' + FRED_F, sha256=PIN[FRED_F][0]),
-            census=dict(cite='U.S. Census Bureau, U.S. Imports for Consumption of Steel Products, FT-900A Supplement, final report for December 2025 (release CB 26-33, 19 February 2026), Exhibits 1, 1a, 1b and 1c',
+            census=dict(report=f'FT-900A final report for December {STEEL_YEAR}', cite='U.S. Census Bureau, U.S. Imports for Consumption of Steel Products, FT-900A Supplement, final report for December 2025 (release CB 26-33, 19 February 2026), Exhibits 1, 1a, 1b and 1c',
                         url='https://www.census.gov/foreign-trade/Press-Release/steel_index.html', download=PIN[CENSUS_F][1], pdf=PIN[CENSUS_PDF][1],
                         licence='U.S. Government work, not subject to copyright in the United States (17 U.S.C. 105); the Census Bureau asks to be cited as the source',
                         file='raw/cost/' + CENSUS_F, sha256=PIN[CENSUS_F][0], pdf_file='raw/cost/' + CENSUS_PDF, pdf_sha256=PIN[CENSUS_PDF][0])),
