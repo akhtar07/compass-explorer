@@ -1,0 +1,33 @@
+/* Story mode: the panel (right rail on wide screens, bottom sheet below) and the mark on the element of the step */
+.story-panel { position: fixed; z-index: 40; display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--panel); border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg); overflow-y: auto; }
+.story-panel .txt { font-size: 13px; line-height: 1.55; }
+.story-panel .txt p + p { margin-top: 8px; }
+.story-panel .val { font-family: 'JetBrains Mono Variable', ui-monospace, monospace; font-size: .93em; font-weight: 600; padding: 0 3px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 13%, transparent); white-space: normal; }
+.story-panel .bar { height: 4px; border-radius: 9999px; background: var(--panel3); overflow: hidden; }
+.story-panel .bar > i { display: block; height: 100%; border-radius: 9999px; background: var(--accent); transition: width .2s ease; }
+.story-panel .go { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 10px; font-size: 12.5px; font-weight: 600; border: 1px solid var(--border-strong); background: var(--panel2); }
+.story-panel .go:hover:not(:disabled) { border-color: var(--accent); }
+.story-panel .go:disabled { opacity: .45; }
+.story-panel .go.primary { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
+@media (min-width: 1280px) {
+  .story-panel { top: 78px; right: 12px; width: 340px; max-height: calc(100vh - 94px); border-radius: 16px; }
+  html.story-on body { padding-right: 364px; }
+  html.story-on body > #root > div > header { margin-right: -364px; }   /* the header keeps the full width; the panel starts below it */
+  html.story-on .pin-tray { left: calc((100vw - 364px) / 2); max-width: calc(94vw - 364px); }
+  .story-panel .fold { display: none; }
+}
+@media (max-width: 1279.98px) {
+  .story-panel { left: 0; right: 0; bottom: 0; max-height: 48vh; border-radius: 16px 16px 0 0; border-bottom: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); gap: 8px; }
+  .story-panel .txt { font-size: 12.5px; line-height: 1.5; }
+  html.story-on body { padding-bottom: var(--story-h, 240px); }
+  html.story-on .pin-tray { bottom: calc(var(--story-h, 240px) + 10px); }
+  html.story-on .toast { bottom: calc(var(--story-h, 240px) + 14px); }
+}
+html.story-on .to-top { display: none; }
+[data-story-hl] { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 8px; animation: storyPulse 1.5s ease-in-out 3; }
+tr[data-story-hl] { outline-offset: -1px; background: color-mix(in srgb, var(--accent) 9%, transparent); }
+@keyframes storyPulse { 0%, 100% { outline-color: var(--accent); } 50% { outline-color: color-mix(in srgb, var(--accent) 30%, transparent); } }
+/* tours offered on the landing page and on Case studies */
+.tour { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--panel); transition: border-color .17s ease, transform .17s ease; }
+.tour:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); transform: translateY(-1px); }
+@media print { .story-panel { display: none !important; } [data-story-hl] { outline: none !important; background: none !important; } html.story-on body { padding: 0 !important; } }

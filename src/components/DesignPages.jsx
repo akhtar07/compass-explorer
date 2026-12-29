@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { LineChart, Wrench, BookOpen, ArrowRight, AlertTriangle, Download, ExternalLink, Box, Info, X, Ruler } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { BASE_OF as THREAD_BASE } from '../lib/thread'
+import { StoryList } from './Story'
 import EngChart, { FamilyLegend, BasisBadge, LcaBadge, Marker } from './EngChart'
 import { FAMILIES, FAM, famColor, lo, hi, mid, fmtProp, fmtNum, AXIS_ORDER, PROP_SYMBOL, COMPONENTS, COMP, compId, CONSTRAINT_LABEL, OBJECTIVES, indexOf, indexText, evalIndex, rankAll, basesOf,
   guideSlope, CHART_GUIDES, axesFor, SIZING_INPUTS, INPUT_META, sizeComponent, INDEX_SOURCE, isMix, lcaText, objOf } from '../lib/design'
@@ -434,6 +435,11 @@ export function CaseStudies() {
       <div className="card p-3 sm:p-4 flex flex-col gap-1.5">
         <div className="flex items-center gap-2 text-[10.5px] uppercase tracking-[.12em] text-[var(--dim)]"><BookOpen size={13} className="text-[var(--accent)]" /> Case studies · worked selections that open in the designer</div>
         <div className="text-[12.5px] text-[var(--dim)] max-w-4xl leading-relaxed">Each case states the function, the constraint and the objective, and the performance index that follows. The method is Ashby's ({ASHBY}); each index was checked against the table of {INDEX_SOURCE}, and re-derived in docs/DESIGN_INDICES.md; the words are ours. The leaders listed under each case are computed in your browser from the current data, so they change when the data does.</div>
+      </div>
+      <div className="card p-3 sm:p-4 flex flex-col gap-2" data-testid="cases-tours">
+        <div className="flex items-center gap-2 text-[10.5px] uppercase tracking-[.12em] text-[var(--dim)]"><BookOpen size={13} className="text-[var(--accent)]" /> Guided tours · stories told on the real pages</div>
+        <div className="text-[12.5px] text-[var(--dim)] max-w-4xl leading-relaxed">A tour opens the pages of the site one after another, marks what to look at and says two sentences about it. Every number in those sentences is read from the page as you see it, so it changes when the data does. Each tour ends where you can start with a part of your own.</div>
+        <StoryList />
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         {CASES.map(cs => {

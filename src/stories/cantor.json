@@ -1,0 +1,159 @@
+{
+  "id": "cantor",
+  "title": "The Cantor alloy: rules against one measured table",
+  "summary": "What the empirical solid-solution rules say about CoCrFeMnNi, how often such rules are right on measured alloys, and what a grid of compositions adds.",
+  "steps": [
+    {
+      "label": "The parameters",
+      "nav": [
+        "design",
+        "CoCrFeMnNi"
+      ],
+      "target": "[data-testid=\"screen-params\"]",
+      "values": {
+        "delta": {
+          "sel": "[data-param=\"delta\"]"
+        },
+        "omega": {
+          "sel": "[data-param=\"Omega\"]"
+        }
+      },
+      "text": [
+        "Cobalt, chromium, iron, manganese and nickel in equal parts: the alloy that Cantor and co-workers reported as a single solid solution.",
+        "The screen computes the classical parameters from element tables: a size mismatch of {delta} and Ω of {omega}."
+      ],
+      "ref": "B. Cantor, I. T. H. Chang, P. Knight and A. J. B. Vincent, Mater. Sci. Eng. A 375-377, 213 (2004)."
+    },
+    {
+      "label": "Two verdicts",
+      "nav": [
+        "design",
+        "CoCrFeMnNi"
+      ],
+      "target": "[data-testid=\"screen-rules\"]",
+      "values": {
+        "verdict": {
+          "sel": "[data-testid=\"rule-yz-verdict\"]",
+          "re": "([A-Za-z ]+)$",
+          "kind": "word"
+        },
+        "vec": {
+          "sel": "[data-param=\"VEC\"]"
+        },
+        "struct": {
+          "sel": "[data-testid=\"rule-guo-verdict\"]",
+          "kind": "word"
+        }
+      },
+      "expect": [
+        {
+          "sel": "[data-testid=\"rule-yz\"]",
+          "re": "."
+        }
+      ],
+      "text": [
+        "The first rule reads those two numbers and says: {verdict}; the second reads the valence electron concentration, {vec}, and names a structure: {struct}.",
+        "Both verdicts carry the grade Rule, and how often such verdicts are right can be counted on measured alloys."
+      ]
+    },
+    {
+      "label": "Hit rates",
+      "nav": [
+        "design",
+        "CoCrFeMnNi"
+      ],
+      "target": "[data-testid=\"screen-hits\"]",
+      "values": {
+        "n": {
+          "sel": "[data-hit=\"n-rows\"]"
+        },
+        "recall": {
+          "sel": "[data-hit=\"yz-recall\"]"
+        },
+        "precision": {
+          "sel": "[data-hit=\"yz-precision\"]"
+        },
+        "guo": {
+          "sel": "[data-hit=\"guo-accuracy\"]"
+        }
+      },
+      "text": [
+        "On {n} published alloy rows the first rule flags {recall} of the solid solutions, and {precision} of the rows it flags are solid solutions.",
+        "The first number says how many it catches, the second how far a pass can be trusted; the structure rule is right for {guo} of the solid solutions."
+      ]
+    },
+    {
+      "label": "The measured table",
+      "nav": [
+        "design",
+        "CoCrFeMnNi"
+      ],
+      "target": "[data-testid=\"mpea-alloys\"]",
+      "values": {
+        "rows": {
+          "sel": "[data-testid=\"mpea-rows\"]"
+        },
+        "distinct": {
+          "sel": "[data-testid=\"mpea-distinct\"]"
+        },
+        "dist": {
+          "sel": "[data-testid=\"mpea-alloys\"] tbody tr:first-child [data-col=\"dist\"]"
+        },
+        "phase": {
+          "sel": "[data-testid=\"mpea-alloys\"] tbody tr:first-child [data-col=\"phase\"]",
+          "kind": "word"
+        }
+      },
+      "text": [
+        "The measured table is the test that counts: {rows} published rows in this element space, {distinct} distinct compositions, sorted by distance to the alloy above.",
+        "The nearest row lies at a distance of {dist} and its phase as published is {phase}; rows of one composition can differ, because processing decides what is seen."
+      ]
+    },
+    {
+      "label": "A grid of compositions",
+      "nav": [
+        "design",
+        {
+          "v": "explore",
+          "e": "Co,Cr,Fe,Mn,Ni"
+        }
+      ],
+      "target": "[data-testid=\"explore-screens\"]",
+      "values": {
+        "n": {
+          "sel": "[data-testid=\"explore-n\"]"
+        },
+        "pass": {
+          "sel": "[data-testid=\"explore-pass\"]"
+        }
+      },
+      "text": [
+        "Explore compositions moves from one alloy to the whole space: {n} compositions of the same elements on a grid, of which {pass} pass the screens as set.",
+        "The page lists compositions that pass screens; it does not find an optimal alloy."
+      ]
+    },
+    {
+      "label": "How far to trust a pass",
+      "nav": [
+        "design",
+        {
+          "v": "explore",
+          "e": "Co,Cr,Fe,Mn,Ni"
+        }
+      ],
+      "target": "[data-testid=\"explore-rules\"]",
+      "values": {
+        "prec": {
+          "sel": "[data-hit=\"measured row-precision\"]"
+        },
+        "precD": {
+          "sel": "[data-hit=\"distinct composition-precision\"]"
+        }
+      },
+      "text": [
+        "Of the measured rows the first rule passes, {prec} are solid solutions, and {precD} when each composition is counted once.",
+        "So a pass is a reason to read the measured rows and to make the alloy; it predicts neither the phases nor the strength."
+      ]
+    }
+  ]
+}

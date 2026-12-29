@@ -1,0 +1,118 @@
+{
+  "id": "cufe",
+  "title": "Cu-Fe: immiscible, and useful anyway",
+  "summary": "What the immiscible label means on a real pair, why it helps a conductor alloy, and why the same diagram is a problem in recycled steel.",
+  "steps": [
+    {
+      "label": "The label",
+      "nav": [
+        "pair",
+        {
+          "pair": "Cu-Fe",
+          "base": "Cu"
+        }
+      ],
+      "target": "[data-testid=\"pair-classes\"]",
+      "values": {
+        "classes": {
+          "sel": "[data-testid=\"pair-classes\"]",
+          "attr": "data-classes",
+          "kind": "word"
+        }
+      },
+      "expect": [
+        {
+          "sel": "[data-testid=\"pair-classes\"]",
+          "attr": "data-classes",
+          "re": "^(?!.*Intermetallic).*Immiscible"
+        }
+      ],
+      "text": [
+        "The assessed diagram gives copper and iron the labels {classes}; the label set holds no compound.",
+        "Immiscible is read at room temperature, where the two solids hold almost nothing of each other, and the window card below shows why that is useful."
+      ]
+    },
+    {
+      "label": "Iron leaves the copper",
+      "nav": [
+        "pair",
+        {
+          "pair": "Cu-Fe",
+          "base": "Cu"
+        }
+      ],
+      "target": "[data-testid=\"win-conds\"]",
+      "values": {
+        "hi": {
+          "sel": "[data-testid=\"win-conds\"]",
+          "re": "from ([\\d.]+ at\\.% at \\d+ K) to [\\d.]+ at\\.% at \\d+ K"
+        },
+        "lo": {
+          "sel": "[data-testid=\"win-conds\"]",
+          "re": "from [\\d.]+ at\\.% at \\d+ K to ([\\d.]+ at\\.% at \\d+ K)"
+        }
+      },
+      "text": [
+        "Seen from the copper side, the solubility of iron falls from {hi} to {lo}, so almost all the iron can be brought out of the copper by ageing.",
+        "Qualitatively, solute left in solution is what lowers the conductivity of copper most, so a matrix that has rejected its iron conducts well while iron-rich particles strengthen it; the site holds no conductivity data."
+      ]
+    },
+    {
+      "label": "Two phases that stay apart",
+      "nav": [
+        "pair",
+        {
+          "pair": "Cu-Fe",
+          "base": "Cu"
+        }
+      ],
+      "target": "[data-testid=\"win-state\"]",
+      "values": {
+        "xp": {
+          "sel": "[data-testid=\"win-state\"]",
+          "re": "and .+? at ([\\d.]+ at\\.% Fe)"
+        },
+        "f": {
+          "sel": "[data-testid=\"win-state\"]",
+          "re": "equilibrium fraction of \\S+: ([\\d.]+ %)"
+        }
+      },
+      "expect": [
+        {
+          "sel": "[data-testid=\"win-state\"]",
+          "re": "Two phases in equilibrium"
+        }
+      ],
+      "text": [
+        "At the temperature of the card the second phase holds {xp}, and at equilibrium it takes {f} of the atoms.",
+        "Because neither metal dissolves much of the other, each phase keeps its own character: the general idea behind copper conductors strengthened by a second metal, with a particle size that depends on processing."
+      ]
+    },
+    {
+      "label": "The other side: recycling",
+      "nav": [
+        "pair",
+        {
+          "pair": "Cu-Fe",
+          "base": "Fe"
+        }
+      ],
+      "target": "[data-testid=\"win-state\"]",
+      "values": {
+        "s": {
+          "sel": "[data-testid=\"win-state\"]",
+          "re": "Two phases in equilibrium: \\S+ with ([\\d.]+ at\\.% Cu)"
+        },
+        "T": {
+          "sel": "[data-testid=\"win-state\"]",
+          "re": "^At (\\d+ K \\(\\d+ °C\\))"
+        }
+      },
+      "text": [
+        "Now take iron as the base: at {T} solid iron holds only {s} at equilibrium.",
+        "Copper is not removed in ordinary steel refining, so it builds up in scrap-based steel and, above a tolerance that depends on the product, causes surface cracking in hot working; this is qualitative, and the site holds no limits for it."
+      ],
+      "ref": "On copper in recycled steel: K. E. Daehn, A. Cabrera Serrenho and J. M. Allwood, Environ. Sci. Technol. 51, 6599 (2017)."
+    }
+  ]
+}

@@ -49,13 +49,13 @@ export function CompositionScreen({ comp }) {
   const dilute = DL ? comp[top] / totC > DL.threshold : null
   const hitNote = `Scored on ${H.n_rows_used} published rows (Machaka et al. 2021): precision ${(100 * H.yz_precision).toFixed(0)} %, recall ${(100 * H.yz_recall).toFixed(0)} % for solid solutions.`
   const rows = [
-    ['ΔS_mix (ideal)', `${f(p.dS)} J/(mol K)`, `= ${f(p.dS / M.meta.R)} R`],
-    ['ΔH_mix (Miedema, liquid)', p.dH == null ? `missing pairs: ${p.missing.join(', ')}` : `${f(p.dH)} kJ/mol`, 'Σ 4 ΔH_ij c_i c_j'],
-    ['δ (size mismatch)', p.delta == null ? '–' : `${f(p.delta)} %`, 'Miracle radii'],
-    ['T_m (rule of mixtures)', p.Tm == null ? '–' : `${f(p.Tm, 0)} K`, ''],
-    ['Ω = T_m ΔS / |ΔH|', f(p.Omega), ''],
-    ['VEC', f(p.VEC), [pbEls.length ? `${pbEls.join(', ')}: filled d shell counted` : '', fEls.length ? `${fEls.join(', ')}: f electrons not counted` : ''].filter(Boolean).join('; ') || 's + p + d'],
-    ['Δχ (Pauling)', f(p.dX, 3), ''],
+    ['ΔS_mix (ideal)', `${f(p.dS)} J/(mol K)`, `= ${f(p.dS / M.meta.R)} R`, 'dS'],
+    ['ΔH_mix (Miedema, liquid)', p.dH == null ? `missing pairs: ${p.missing.join(', ')}` : `${f(p.dH)} kJ/mol`, 'Σ 4 ΔH_ij c_i c_j', 'dH'],
+    ['δ (size mismatch)', p.delta == null ? '–' : `${f(p.delta)} %`, 'Miracle radii', 'delta'],
+    ['T_m (rule of mixtures)', p.Tm == null ? '–' : `${f(p.Tm, 0)} K`, '', 'Tm'],
+    ['Ω = T_m ΔS / |ΔH|', f(p.Omega), '', 'Omega'],
+    ['VEC', f(p.VEC), [pbEls.length ? `${pbEls.join(', ')}: filled d shell counted` : '', fEls.length ? `${fEls.join(', ')}: f electrons not counted` : ''].filter(Boolean).join('; ') || 's + p + d', 'VEC'],
+    ['Δχ (Pauling)', f(p.dX, 3), '', 'dX'],
   ]
   return (
     <div className="card p-4 flex flex-col gap-3">
@@ -65,10 +65,10 @@ export function CompositionScreen({ comp }) {
         <span className="text-[11px] text-[var(--dim)]">literature rules, not the paper's (binary) classifier</span>
       </div>
       <div className="grid gap-4 lg:grid-cols-2 text-[12px]">
-        <table className="w-full"><tbody>{rows.map(([k, v, n]) => (
-          <tr key={k} className="border-t border-[var(--border)]"><td className="py-1 pr-2 text-[var(--dim)]">{k}</td><td className="py-1 mono text-right">{v}</td><td className="py-1 pl-2 text-[10.5px] text-[var(--dim)]">{n}</td></tr>))}
+        <table className="w-full" data-testid="screen-params"><tbody>{rows.map(([k, v, n, id]) => (
+          <tr key={k} className="border-t border-[var(--border)]"><td className="py-1 pr-2 text-[var(--dim)]">{k}</td><td className="py-1 mono text-right" data-param={id}>{v}</td><td className="py-1 pl-2 text-[10.5px] text-[var(--dim)]">{n}</td></tr>))}
         </tbody></table>
-        <table className="w-full"><tbody>
+        <table className="w-full" data-testid="screen-rules"><tbody>
           {dilute == null ? <tr className="border-t border-[var(--border)]"><td colSpan={2} className="py-2"><div className="skeleton h-10" /></td></tr> : dilute ? (
             <tr className="border-t border-[var(--border)]" data-testid="dilute-guard"><td colSpan={2} className="py-1.5 leading-relaxed">
               <div><Ev k="rule" /> <b>Not applied: this is a dilute alloy.</b> {top} is {(100 * comp[top] / totC).toFixed(1)} at.% of it, above the {(100 * DL.threshold).toFixed(0)} at.% limit. {yz.name} and {guo.name} were scored on multi-principal-element alloys: only {DL.all.n_above} of the {DL.all.n_rows.toLocaleString()} measured rows served on this page ({(100 * DL.all.share).toFixed(1)} %) have a largest atomic fraction above that limit, so their hit rates say nothing reliable in this range and no verdict is shown. The {(100 * DL.threshold).toFixed(0)} at.% limit is this site's own cut-off (one element is the majority of the atoms), not a literature value.</div>
@@ -79,11 +79,11 @@ export function CompositionScreen({ comp }) {
               </div>
             </td></tr>
           ) : <>
-          <tr className="border-t border-[var(--border)]" title={yz.cite}><td className="py-1 pr-2"><Ev k="rule" note={hitNote} /> {yz.name}<div className="text-[10.5px] text-[var(--dim)]">{yz.text}</div></td><td className="py-1 text-right">{verdict(yzOk, yzOk ? 'solid solution' : 'compounds likely')}</td></tr>
-          <tr className="border-t border-[var(--border)]" title={guo.cite}><td className="py-1 pr-2"><Ev k="rule" note={`Names the observed structure of ${(100 * H.guo_accuracy).toFixed(0)} % of ${H.guo_n} solid-solution rows.`} /> {guo.name}<div className="text-[10.5px] text-[var(--dim)]">{guo.text}</div></td><td className="py-1 text-right mono">{guoTxt ?? '–'}</td></tr>
+          <tr className="border-t border-[var(--border)]" title={yz.cite} data-testid="rule-yz"><td className="py-1 pr-2"><Ev k="rule" note={hitNote} /> {yz.name}<div className="text-[10.5px] text-[var(--dim)]">{yz.text}</div></td><td className="py-1 text-right" data-testid="rule-yz-verdict">{verdict(yzOk, yzOk ? 'solid solution' : 'compounds likely')}</td></tr>
+          <tr className="border-t border-[var(--border)]" title={guo.cite}><td className="py-1 pr-2"><Ev k="rule" note={`Names the observed structure of ${(100 * H.guo_accuracy).toFixed(0)} % of ${H.guo_n} solid-solution rows.`} /> {guo.name}<div className="text-[10.5px] text-[var(--dim)]">{guo.text}</div></td><td className="py-1 text-right mono" data-testid="rule-guo-verdict">{guoTxt ?? '–'}</td></tr>
           </>}
-          <tr className="border-t border-[var(--border)]"><td colSpan={2} className="py-1.5 text-[10.5px] text-[var(--dim)] leading-relaxed">
-            Observed on {H.n_rows_used} published rows of Machaka et al. 2021 (CC BY 4.0; this page's tables): Yang &amp; Zhang flags {(100 * H.yz_recall).toFixed(0)}% of the solid-solution rows, and {(100 * H.yz_precision).toFixed(0)}% of the rows it flags are solid solutions; among the {H.guo_n} solid-solution rows the VEC rule names the observed FCC / BCC / FCC + BCC class for {(100 * H.guo_accuracy).toFixed(0)}%.{H.distinct && <> Counting each distinct composition and observed phase once ({H.distinct.n} pairs; many alloys are reported repeatedly): {(100 * H.distinct.yz_recall).toFixed(0)}%, {(100 * H.distinct.yz_precision).toFixed(0)}% and {(100 * H.distinct.guo_accuracy).toFixed(0)}% of {H.distinct.guo_n}.</>}
+          <tr className="border-t border-[var(--border)]"><td colSpan={2} className="py-1.5 text-[10.5px] text-[var(--dim)] leading-relaxed" data-testid="screen-hits">
+            Observed on <span data-hit="n-rows">{H.n_rows_used}</span> published rows of Machaka et al. 2021 (CC BY 4.0; this page's tables): Yang &amp; Zhang flags <span data-hit="yz-recall">{(100 * H.yz_recall).toFixed(0)}%</span> of the solid-solution rows, and <span data-hit="yz-precision">{(100 * H.yz_precision).toFixed(0)}%</span> of the rows it flags are solid solutions; among the {H.guo_n} solid-solution rows the VEC rule names the observed FCC / BCC / FCC + BCC class for <span data-hit="guo-accuracy">{(100 * H.guo_accuracy).toFixed(0)}%</span>.{H.distinct && <> Counting each distinct composition and observed phase once ({H.distinct.n} pairs; many alloys are reported repeatedly): {(100 * H.distinct.yz_recall).toFixed(0)}%, {(100 * H.distinct.yz_precision).toFixed(0)}% and {(100 * H.distinct.guo_accuracy).toFixed(0)}% of {H.distinct.guo_n}.</>}
           </td></tr>
         </tbody></table>
       </div>
@@ -163,7 +163,7 @@ export function MeasuredAlloys({ comp, setComp }) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([[head.join(','), ...lines].join('\n')], { type: 'text/csv' })); a.download = `measured_alloys_${E.join('')}_${scope}.csv`; a.click()
   }
   return (
-    <div className="card p-4 flex flex-col gap-2">
+    <div className="card p-4 flex flex-col gap-2" data-testid="mpea-alloys">
       <div className="flex flex-wrap items-center gap-2">
         <BookOpen size={14} className="text-[var(--accent)]" />
         <div className="text-sm font-semibold">Measured alloys in this element space</div>
@@ -178,7 +178,7 @@ export function MeasuredAlloys({ comp, setComp }) {
         </select>
         <button className="pill" onClick={exportCSV}>CSV</button>
       </div>
-      <div className="text-[12px]">{all.length} rows, {nAlloys} distinct compositions{phase ? `; ${vis.length} with phase ${phase}` : ''}. Sorted by composition distance to the current alloy (half the summed |Δc|); <b>load</b> puts a composition into the designer.</div>
+      <div className="text-[12px]"><span data-testid="mpea-rows">{all.length}</span> rows, <span data-testid="mpea-distinct">{nAlloys}</span> distinct compositions{phase ? `; ${vis.length} with phase ${phase}` : ''}. Sorted by composition distance to the current alloy (half the summed |Δc|); <b>load</b> puts a composition into the designer.</div>
       {vis.length > 0 && <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
         <table className="w-full text-[11.5px]">
           <thead className="text-[var(--dim)] sticky top-0 bg-[var(--panel)]"><tr>
@@ -186,8 +186,8 @@ export function MeasuredAlloys({ comp, setComp }) {
             <th className="text-left font-normal">processing</th><th className="text-left font-normal">mechanical</th><th className="text-left font-normal">source</th><th /></tr></thead>
           <tbody>{vis.slice(0, 300).map(({ r, d }, i) => (
             <tr key={i} className="border-t border-[var(--border)] align-top">
-              <td className="py-1 mono pr-2">{fmtc(r.c)}</td><td className="py-1 mono text-right">{d.toFixed(2)}</td>
-              <td className="py-1 pl-2">{ph(r)}</td><td className="py-1">{proc(r)}</td><td className="py-1 mono text-[10.5px]">{mech(r)}</td>
+              <td className="py-1 mono pr-2">{fmtc(r.c)}</td><td className="py-1 mono text-right" data-col="dist">{d.toFixed(2)}</td>
+              <td className="py-1 pl-2" data-col="phase">{ph(r)}</td><td className="py-1">{proc(r)}</td><td className="py-1 mono text-[10.5px]">{mech(r)}</td>
               <td className="py-1 whitespace-nowrap">{r.doi ? <a className="text-[var(--accent)]" href={`https://doi.org/${r.doi}`} target="_blank" rel="noreferrer">{SRCN[r.s]}</a> : SRCN[r.s]}</td>
               <td className="py-1"><button className="pill !py-0 text-[10.5px]" onClick={() => setComp(Object.fromEntries(Object.entries(r.c).map(([e, x]) => [e, +(x * 100).toFixed(2)])))}>load</button></td>
             </tr>))}</tbody>

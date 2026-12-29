@@ -1,0 +1,121 @@
+{
+  "id": "unassessed",
+  "title": "An unassessed pair: reading a conformal set and deciding what to measure",
+  "summary": "A pair with no assessed diagram: what the classifier's conformal set says, where it is undecided, and how the verify list turns that into a first experiment.",
+  "brief": {
+    "v": 1,
+    "base": "Mg",
+    "sol": [
+      "Mo"
+    ]
+  },
+  "steps": [
+    {
+      "label": "No diagram",
+      "nav": [
+        "design",
+        {
+          "v": "unassessed"
+        }
+      ],
+      "target": "[data-testid=\"unassessed-list\"]",
+      "values": {
+        "n": {
+          "sel": "[data-testid=\"un-count\"]"
+        }
+      },
+      "text": [
+        "{n} binaries of the elements on this site have no CALPHAD assessment here.",
+        "For these the site shows the classifier's probabilities and a conformal set in place of a label, and none of it has been checked against a diagram."
+      ]
+    },
+    {
+      "label": "Reading the set",
+      "nav": [
+        "table",
+        {
+          "a": "Mg",
+          "p": "Mo"
+        }
+      ],
+      "target": "[data-testid=\"unassessed-card\"]",
+      "values": {
+        "alpha": {
+          "sel": "[data-testid=\"unassessed-card\"] [data-predset]",
+          "re": "α = ([\\d.]+)"
+        },
+        "set": {
+          "sel": "[data-testid=\"unassessed-card\"] [data-predset]",
+          "attr": "data-set",
+          "kind": "word"
+        }
+      },
+      "expect": [
+        {
+          "sel": "[data-testid=\"unassessed-card\"] [data-predset]",
+          "attr": "data-set",
+          "re": "\\?"
+        },
+        {
+          "sel": "[data-testid=\"unassessed-card\"] [data-predset]",
+          "attr": "data-set",
+          "re": "(^|, )[A-Za-z ]+(,|$)"
+        }
+      ],
+      "text": [
+        "For magnesium and molybdenum the conformal set at α = {alpha} reads: {set}.",
+        "A class with a question mark is one the set holds both ways: the model commits to one part of the answer and leaves another open."
+      ]
+    },
+    {
+      "label": "Two models",
+      "nav": [
+        "table",
+        {
+          "a": "Mg",
+          "p": "Mo"
+        }
+      ],
+      "target": "[data-testid=\"un-models\"]",
+      "values": {
+        "fa": {
+          "sel": "[data-testid=\"un-f1-MAGh\"]"
+        },
+        "fb": {
+          "sel": "[data-testid=\"un-f1-C9h\"]"
+        },
+        "pa": {
+          "sel": "[data-p=\"MAGh-partial\"]"
+        },
+        "pb": {
+          "sel": "[data-p=\"C9h-partial\"]"
+        }
+      },
+      "text": [
+        "Two models are shown, with an out-of-fold macro-F1 of {fa} and {fb} on the labelled systems; for partial solubility they give {pa} and {pb}.",
+        "Where two reasonable models differ, or a probability sits near one half, the class is open, and neither number is a measurement."
+      ]
+    },
+    {
+      "label": "What to measure",
+      "nav": [
+        "thread",
+        {
+          "step": "verify"
+        }
+      ],
+      "brief": true,
+      "target": "[data-verify=\"edge-unassessed\"]",
+      "values": {
+        "f": {
+          "sel": "[data-verify=\"edge-unassessed\"]",
+          "re": "labelled systems is ([\\d.]+)"
+        }
+      },
+      "text": [
+        "In a design thread the verify list turns the open class into a task: the item is graded Predicted, quotes a macro-F1 of {f}, and gives no composition window.",
+        "First search for a published diagram, then make and characterise an alloy; for this pair even that is hard, since magnesium boils far below the melting point of molybdenum."
+      ]
+    }
+  ]
+}
