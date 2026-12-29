@@ -380,6 +380,8 @@ export default function MachineElements() {
   const mode = el.modes[q.mode] ? q.mode : Object.keys(el.modes)[0]
   const acted = useRef(false)   // the user changed something on this page
   const set = patch => { acted.current = true; navigate('machine', { el: el.id, mode, m: q.m, base: q.base, ...patch }, true) }
+  // choosing a base metal is not a change of the need: a Component designer need stays in the brief
+  const setBaseOnly = b => navigate('machine', { el: el.id, mode, m: q.m, base: b }, true)
   // a design brief in the address (b=) carries the inputs that differ from the defaults, so a link back to the part restores the loads
   const [rawAll, setRawAll] = useState(() => { const d = Object.fromEntries(EL.map(e => [e.id, defaults(e)])); if (brief?.el && d[brief.el] && brief.in && typeof brief.in === 'object') d[brief.el] = { ...d[brief.el], ...Object.fromEntries(Object.entries(brief.in).filter(([k]) => k in d[brief.el])) }; return d })
   const raw = rawAll[el.id]
@@ -566,11 +568,11 @@ export default function MachineElements() {
           <div className="overflow-x-auto" role="region" aria-label="Pass counts by family" tabIndex={0}>
             <table className="w-full text-[12px]"><thead className="text-[var(--dim)]"><tr><th className="text-left font-normal py-1">family</th><th className="text-right font-normal">pass</th>{fatigueMode && <th className="text-right font-normal pl-2">static only</th>}<th className="text-right font-normal pl-2">records</th><th className="text-left font-normal pl-3">base metal</th></tr></thead>
               <tbody>{byFam.map(({ f, n, pass, stat }) => <tr key={f.id} className="border-t border-[var(--border)]"><td className="py-1 pr-2 whitespace-nowrap"><span className="inline-flex items-center gap-1.5"><FamDot id={f.id} />{f.label}</span></td><td className="text-right mono">{pass}</td>{fatigueMode && <td className="text-right mono pl-2">{stat}</td>}<td className="text-right mono pl-2">{n}</td>
-                <td className="pl-3">{BASE_OF[f.id] ? <button className="pill hover:border-[var(--border-strong)]" aria-pressed={base === BASE_OF[f.id]} style={base === BASE_OF[f.id] ? { borderColor: 'var(--accent)', color: 'var(--accent)' } : undefined} onClick={() => { set({ base: BASE_OF[f.id] }); document.getElementById('alloy-base')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>alloy {BASE_OF[f.id]} <ArrowRight size={11} /></button> : <span className="text-[var(--dim)] text-[11px]">–</span>}</td></tr>)}</tbody></table>
+                <td className="pl-3">{BASE_OF[f.id] ? <button className="pill hover:border-[var(--border-strong)]" aria-pressed={base === BASE_OF[f.id]} style={base === BASE_OF[f.id] ? { borderColor: 'var(--accent)', color: 'var(--accent)' } : undefined} onClick={() => { setBaseOnly(BASE_OF[f.id]); document.getElementById('alloy-base')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>alloy {BASE_OF[f.id]} <ArrowRight size={11} /></button> : <span className="text-[var(--dim)] text-[11px]">–</span>}</td></tr>)}</tbody></table>
           </div>
         </div>
 
-        <AlloyBase base={base} setBase={b => set({ base: b })} sel={sel} data={data} MD={MD} own={() => !(brief?.cd && !brief?.el) || acted.current} mkBrief={extra => {
+        <AlloyBase base={base} setBase={setBaseOnly} sel={sel} data={data} MD={MD} own={() => !(brief?.cd && !brief?.el) || acted.current} mkBrief={extra => {
           const d0 = defaults(el)
           const req = [sel.v.req_sy != null ? `σ_y ≥ ${fmtNum(sel.v.req_sy / MPA)} MPa` : null, fatigueMode && sel.v.req_S != null ? `fatigue strength ≥ ${fmtNum(sel.v.req_S / MPA)} MPa` : null, el.id === 'column' && sel.v.req_E != null ? `E ≥ ${fmtNum(sel.v.req_E / GPA)} GPa` : null].filter(Boolean)
           const load = el.inputs.filter(i => i[5]?.g === 'Loads' && shown(i, raw, mode) && raw[i[0]] !== '' && Number(raw[i[0]]) !== 0).slice(0, 4).map(i => `${i[0]} = ${raw[i[0]]}${i[2] ? ` ${i[2]}` : ''}`)
