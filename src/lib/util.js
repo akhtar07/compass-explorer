@@ -1,3 +1,7 @@
+// The paper (arXiv preprint, announced 2026-12-29)
+export const ARXIV_ID = '2612.46080'
+export const ARXIV = `https://arxiv.org/abs/${ARXIV_ID}`
+
 // Viridis colormap (10-stop) for property heatmap overlays
 const VIRIDIS = [
   [68,1,84],[72,40,120],[62,74,137],[49,104,142],[38,130,142],

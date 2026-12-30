@@ -6,6 +6,7 @@ import CommandPalette from './components/CommandPalette'
 import StoryPanel from './components/Story'
 import { STORIES, startStory } from './lib/story'
 import { STEPS } from './lib/thread'
+import { ARXIV, ARXIV_ID } from './lib/util'
 // the landing page (Search) ships in the first chunk; every other page is fetched when first opened
 const PeriodicTable = lazy(() => import('./components/PeriodicTable'))
 const Descriptors = lazy(() => import('./components/Descriptors'))
@@ -215,7 +216,7 @@ function Shell() {
         equilibrium calculations of CALPHAD assessments ({meta?.labels || 'v2.1'}) · {meta?.n_learning} learned, Am systems shown but not learned ·
         descriptors {meta?.descriptors || 'COMPASS-9'} · {nStable.toLocaleString()} DFT-stable compounds from Materials Project, OQMD &amp; JARVIS ·
         every prediction is out-of-fold (leave-one-element-out) · {meta?.n_unassessed} unassessed binaries predicted ·
-        all numbers generated from the paper's result files{meta?.paper_commit ? ` (paper ${meta.paper_commit}, built ${meta.built})` : ''} ·
+        all numbers generated from the result files of the paper (<a className="link" href={ARXIV} target="_blank" rel="noreferrer">arXiv:{ARXIV_ID}</a>){meta?.paper_commit ? ` (paper ${meta.paper_commit}, built ${meta.built})` : ''} ·
         <a className="link ml-1" href={REPO} target="_blank" rel="noreferrer">source</a> · press <span className="kbd">/</span> to jump anywhere, <button className="kbd" onClick={() => setHelp(true)} aria-label="Keyboard shortcuts">?</button> for shortcuts.
       </footer>
     </div>

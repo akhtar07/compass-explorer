@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, ClipboardList, Cog, Download, FileText, FlaskConical, GitCompare, Link2, ListChecks, Plus, Printer, Upload as UploadIcon, Wrench, X } from 'lucide-react'
 import { useApp, useUnassessed, shareUrl, briefNow, lastBrief } from '../lib/app'
-import { CLASS_COLOR, CLASS_LABEL } from '../lib/util'
+import { CLASS_COLOR, CLASS_LABEL, ARXIV } from '../lib/util'
 import { fmtProp, fmtNum, FAMILIES, COMP, compId, CONSTRAINT_LABEL, OBJECTIVES, indexOf, indexText, rankAll, isMix } from '../lib/design'
 import { KIND, EDGE, PTYPE, SK } from '../lib/windows'
 import { STEPS, MAX_SOL, BASE_OF, ALT, pk, makeData, condCounts, alloFlag, winAt, compOf, formulaOf, edgesOf, verifyItems, candInfo, precedent, homOf } from '../lib/thread'
@@ -447,7 +447,7 @@ export function Report() {
         <section className="flex flex-col gap-2"><h2 className="rep-h">6 · What to verify ({items.length})</h2><VerifyList items={items} /></section>
         <section className="flex flex-col gap-1"><h2 className="rep-h">Sources</h2>
           <ul className="text-[11.5px] leading-relaxed list-disc pl-5" data-testid="report-sources">{src.map((t, i) => <li key={i}>{t}</li>)}</ul>
-          <div className="text-[11.5px] leading-relaxed">Phase-behaviour benchmark, labels and model: the COMPASS paper (commit {meta?.paper_commit}); every number on this page is generated from the paper's result files and the open sources above by builder scripts with independent verifiers.</div>
+          <div className="text-[11.5px] leading-relaxed">Phase-behaviour benchmark, labels and model: the COMPASS paper, {ARXIV} (commit {meta?.paper_commit}); every number on this page is generated from the paper's result files and the open sources above by builder scripts with independent verifiers.</div>
           <div className="text-[11px] text-[var(--dim)] break-all" data-testid="report-link">Link to this thread: {shareUrl(window.location.hash.replace('#/report', '#/thread'))}</div></section>
       </div>
     </div>

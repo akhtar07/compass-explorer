@@ -3,6 +3,7 @@ import { CostTable } from './Cost'
 import { Database, Download, ShieldCheck, ExternalLink } from 'lucide-react'
 import { useApp } from '../lib/app'
 import { useExpt } from './ExptPanel'
+import { ARXIV, ARXIV_ID } from '../lib/util'
 
 // Every file the explorer serves, what it holds, how it was made, where its numbers come from, and whose
 // terms apply. Licences are stated only where the source states them; otherwise the source's terms page is linked.
@@ -104,10 +105,15 @@ export default function DataPage() {
   const as = useLazy('alloyspace')
   const co = useLazy('cost')
   const ex = useExpt()
-  const bib = `@misc{compass_explorer,
+  const bib = `@misc{akhtar2026compass,
+  author = {Akhtar, Md Faiz and Gurao, Nilesh P. and Bhowmick, Somnath},
   title  = {Composition statistics, convex-hull stability and orbital descriptors for binary-alloy phase behaviour: a 970-system CALPHAD-labelled benchmark},
   note   = {Explorer and data: https://akhtar07.github.io/compass-explorer/ (paper commit ${meta?.paper_commit || ''}, built ${meta?.built || ''})},
-  year   = {2026}
+  year   = {2026},
+  eprint = {${ARXIV_ID}},
+  archivePrefix = {arXiv},
+  primaryClass  = {cond-mat.mtrl-sci},
+  url    = {${ARXIV}}
 }`
   return (
     <div className="flex flex-col gap-4">
@@ -157,8 +163,9 @@ export default function DataPage() {
       <CostTable />
       <div className="card p-4">
         <div className="text-xs font-semibold mb-2">How to cite</div>
+        <div className="text-[12px] mb-2">Preprint: <a className="link" href={ARXIV} target="_blank" rel="noreferrer">arXiv:{ARXIV_ID}</a> [cond-mat.mtrl-sci]</div>
         <pre className="mono text-[11px] bg-[var(--panel2)] rounded-lg p-3 overflow-x-auto whitespace-pre-wrap">{bib}</pre>
-        <div className="text-[11px] text-[var(--dim)] mt-1">Replace with the journal reference once the paper is published. Source code: github.com/akhtar07/compass-explorer.</div>
+        <div className="text-[11px] text-[var(--dim)] mt-1">The journal reference will replace the preprint once the paper is published. Source code: github.com/akhtar07/compass-explorer.</div>
       </div>
     </div>
   )

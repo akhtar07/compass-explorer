@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, X, Atom, FlaskConical, Boxes, Gem, Sparkles, SlidersHorizontal, Pin, Check, Download, Link2, ArrowUpRight, PieChart, Cog, ArrowRight, Route } from 'lucide-react'
-import { CLASSES, CLASS_COLOR, CLASS_LABEL, dominantClass } from '../lib/util'
+import { CLASSES, CLASS_COLOR, CLASS_LABEL, dominantClass, ARXIV, ARXIV_ID } from '../lib/util'
 import { useApp, shareUrl } from '../lib/app'
 import Overview from './Overview'
 import { PredSet, setText } from './Evidence'
@@ -309,7 +309,7 @@ export default function Selector({ pairs, elements, axes, dft, initialQuery = ''
         <h2 className="text-2xl md:text-[34px] font-extrabold leading-[1.1] tracking-tight max-w-4xl">
           Which alloy for this part, and what is the evidence?
         </h2>
-        <p className="text-[13px] text-[var(--dim)] max-w-3xl leading-relaxed -mt-1">Size a part, pick a base metal, see which elements it dissolves and in what composition and temperature window, read how sure each phase diagram is, and leave with a list of what to measure. Built on <span className="mono">{pairs.length}</span> CALPHAD-assessed binary systems and the paper's phase-behaviour benchmark. It screens; it does not predict the strength of a new alloy.</p>
+        <p className="text-[13px] text-[var(--dim)] max-w-3xl leading-relaxed -mt-1">Size a part, pick a base metal, see which elements it dissolves and in what composition and temperature window, read how sure each phase diagram is, and leave with a list of what to measure. Built on <span className="mono">{pairs.length}</span> CALPHAD-assessed binary systems and the paper's phase-behaviour benchmark (<a className="link" href={ARXIV} target="_blank" rel="noreferrer">arXiv:{ARXIV_ID}</a>). It screens; it does not predict the strength of a new alloy.</p>
         <div className="grid gap-2.5 grid-cols-1 sm:grid-cols-3" data-testid="doors">
           <button className="door" data-testid="door-part" onClick={() => navigate('thread', { step: 'need' })}>
             <span className="flex items-center gap-2 font-semibold text-[14px]"><Cog size={16} className="text-[var(--accent)]" /> Start from a part <ArrowRight size={13} className="ml-auto text-[var(--dim)]" /></span>
